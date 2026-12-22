@@ -137,8 +137,9 @@ for the caller, and the agent publishing into two calls at once.
 **Inbound DTMF.** The agent cannot hear a caller pressing keys, which is what an agent
 running its *own* menu would need. That is a webhook per vendor and a route to receive it.
 
-**Transfer to a SIP address or a queue.** Only a phone number can be transferred to, because
-`Provider.Dial` takes a number. An in-app agent would be a different destination type.
+**Transfer to a queue or an in-app agent.** A call can be transferred to a phone number or,
+on a Telnyx or Twilio number, to a SIP address from `sip_destinations`. An in-app agent would
+be a different destination type.
 
 **One caller per number.** The default route template puts every caller to a number into one
 Stream call. Pinning a transfer to a live call id assumes that call has one caller in it,

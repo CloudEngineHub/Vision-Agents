@@ -3495,5 +3495,8 @@ func (s Spec) destinations() []agent.Destination {
 	for _, d := range s.Calls.Transfer.Destinations {
 		destinations = append(destinations, agent.Destination{Name: d.Name, Number: d.Number, When: d.When, Warm: d.Warm})
 	}
+	for _, d := range s.Calls.Transfer.SipDestinations {
+		destinations = append(destinations, agent.Destination{Name: d.Name, SipURI: d.SipURI, When: d.When, Warm: d.Warm})
+	}
 	return destinations
 }

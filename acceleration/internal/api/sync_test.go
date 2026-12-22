@@ -1576,3 +1576,14 @@ func (s *ProxiedSyncSuite) syncNamed(hash, organizationName, appName string) {
 	s.Require().Equal(http.StatusOK, backend.do(http.MethodPost, "/v1/agents/sync",
 		map[string]any{"name": "support", "hash": hash, "instructions": "Be brief."}, &result))
 }
+
+func (s *SyncSuite) TestASyncRefusesASipAddressThatAVendorMustNotDial() {
+	status, refusal := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sync", map[string]any{
+		"name": "support", "hash": "v1", "calls": map[string]any{"transfer": map[string]any{
+			"sip_destinations": []any{map[string]any{"name": "Queue", "sip_uri": "sip:queue@10.0.0.5"}}}}})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal("validation_failed", refusal.Code)
+	s.Contains(refusal.ExceptionFields, "calls.transfer.sip_destinations.0.sip_uri")
+	s.Empty(s.configsNamed("support"))
+}

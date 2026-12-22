@@ -33,6 +33,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/mcpevents"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/sipuri"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
@@ -95,9 +96,10 @@ func (r *AgentConfigRequest) Resolve(ctx huma.Context, prefix *huma.PathBuffer) 
 	return found
 }
 
-// Validate refuses a tool definition that its group cannot hold.
+// Validate refuses a tool definition that its group cannot hold, and a SIP destination that
+// sipDestinationErrors refuses.
 func (r *AgentConfigRequest) Validate(context.Context) error {
-	return toolDefinitionErrors(r.Tools).Err()
+	return append(toolDefinitionErrors(r.Tools), sipDestinationErrors(r.Calls)...).Err()
 }
 
 // listAgentConfigs returns the calling customer's configs, newest first.
@@ -2282,7 +2284,7 @@ type AgentConfigRequest struct {
 	Review             *AgentReview             `json:"review,omitempty" doc:"How the router reviews a finished call of this agent. If you do not set it in an update, the stored instructions do not change."`
 	Tools              *[]ToolGroup             `json:"tools,omitempty" maxItems:"64" doc:"The SDK functions that the agent can use, in named groups. The agent can use a function only if a group lists it. If you do not set it in an update, the stored groups do not change."`
 	Scheduling         *AgentScheduling         `json:"scheduling,omitempty" doc:"The settings that let the agent schedule tasks for its users. An update changes only the fields of this object that you set."`
-	Calls              *AgentCalls              `json:"calls,omitempty" doc:"The tools of the agent on a phone call: end the call, press keys, hear keys and transfer. If you do not set a tool in an update, the stored settings of that tool do not change. A tool that you set replaces all stored settings of that tool."`
+	Calls              *AgentCalls              `json:"calls,omitempty" doc:"The tools of the agent on a phone call: end the call, press keys, hear keys and transfer. If you do not set a tool in an update, the stored settings of that tool do not change. A tool that you set replaces all stored settings of that tool, except that a transfer sent without sip_destinations keeps the stored SIP destinations."`
 	Limits             *AgentLimits             `json:"limits,omitempty" doc:"Safety limits on concurrent sessions, voice session duration, and voice idle timeout. If you do not set it in an update, the stored limits do not change. If you set it, it replaces all stored limits. With an empty object, the router resets every limit to its default."`
 	ResumeHistory      *ResumeHistory           `json:"resume_history,omitempty" doc:"How the router sends the conversation history to the model when a session of this agent continues the conversation. Each field that you set has priority over the policies of the app and the organization. An update changes only the fields of this object that you set."`
 	FloorControl       *FloorControl            `json:"floor_control,omitempty" doc:"The model that decides when the agent speaks (the floor) in the sessions of this agent, and the maximum wait after the caller stops. By default, the router uses its own rules. An empty object has the same effect. If you do not set it in an update, the stored value does not change."`
@@ -2861,7 +2863,7 @@ type AgentCalls struct {
 }
 
 func (*AgentCalls) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "The tools of an agent on a phone call: end the call, press keys, hear keys and transfer. A tool that you set replaces all stored settings of that tool."
+	schema.Description = "The tools of an agent on a phone call: end the call, press keys, hear keys and transfer. A tool that you set replaces all stored settings of that tool, except that a transfer sent without sip_destinations keeps the stored SIP destinations."
 	return schema
 }
 
@@ -2886,14 +2888,23 @@ type KeypadSettings struct {
 
 // TransferSettings is the transfer tool.
 type TransferSettings struct {
-	Enabled      *bool                 `json:"enabled,omitempty" doc:"If true, the agent gets the tool. Defaults to true."`
-	Destinations []TransferDestination `json:"destinations,omitempty" maxItems:"20" doc:"The numbers that the agent can transfer the call to, each with a name. The names must be unique. The router compares them without letter case and without spaces at the start and the end."`
+	Enabled         *bool                     `json:"enabled,omitempty" doc:"If true, the agent gets the tool. Defaults to true."`
+	Destinations    []TransferDestination     `json:"destinations,omitempty" maxItems:"20" doc:"The numbers that the agent can transfer the call to, each with a name. The names must be unique, also among sip_destinations. The router compares them without letter case and without spaces at the start and the end."`
+	SipDestinations *[]SipTransferDestination `json:"sip_destinations,omitempty" maxItems:"20" doc:"The SIP addresses that the agent can transfer the call to, each with a name. The names must be unique, also among destinations. If you do not set it in an update, the stored SIP destinations do not change."`
 }
 
 // TransferDestination is a number the agent may transfer a call to.
 type TransferDestination struct {
 	Name   string `json:"name" minLength:"1" doc:"The name of the destination for the agent, for example Sales."`
 	Number string `json:"number" pattern:"^\\+[1-9][0-9]{6,14}$" patternDescription:"an E.164 number, such as +15550001111" doc:"The phone number of the destination, in E.164 format."`
+	When   string `json:"when,omitempty" maxLength:"1000" doc:"The condition for the agent to transfer the call to this destination, in plain words."`
+	Warm   bool   `json:"warm,omitempty" doc:"If true, the agent tells the person who answers about the caller before it connects the call."`
+}
+
+// SipTransferDestination is a SIP address the agent may transfer a call to.
+type SipTransferDestination struct {
+	Name   string `json:"name" minLength:"1" doc:"The name of the destination for the agent, for example Support."`
+	SipURI string `json:"sip_uri" minLength:"1" maxLength:"255" doc:"The SIP address of the destination, for example sips:queue@pbx.example.com. Use sips: for TLS. The host must be a name, not an IP address. Only a call on a Telnyx or Twilio number can transfer to it."`
 	When   string `json:"when,omitempty" maxLength:"1000" doc:"The condition for the agent to transfer the call to this destination, in plain words."`
 	Warm   bool   `json:"warm,omitempty" doc:"If true, the agent tells the person who answers about the caller before it connects the call."`
 }
@@ -2942,6 +2953,19 @@ func callsOr(stored store.AgentCalls, calls *AgentCalls) store.AgentCalls {
 				Warm:   destination.Warm,
 			})
 		}
+		// A client that does not know sip_destinations sends transfer without it, and its save
+		// must not delete the SIP destinations it never saw.
+		if calls.Transfer.SipDestinations == nil && stored.Transfer != nil {
+			transfer.SipDestinations = stored.Transfer.SipDestinations
+		}
+		for _, destination := range value(calls.Transfer.SipDestinations) {
+			transfer.SipDestinations = append(transfer.SipDestinations, store.SipTransferDestination{
+				Name:   strings.TrimSpace(destination.Name),
+				SipURI: destination.SipURI,
+				When:   strings.TrimSpace(destination.When),
+				Warm:   destination.Warm,
+			})
+		}
 		stored.Transfer = transfer
 	}
 	return stored
@@ -2968,8 +2992,29 @@ func renderedCalls(stored store.AgentCalls) *AgentCalls {
 		for _, destination := range stored.Transfer.Destinations {
 			rendered.Transfer.Destinations = append(rendered.Transfer.Destinations, TransferDestination(destination))
 		}
+		if len(stored.Transfer.SipDestinations) > 0 {
+			sip := make([]SipTransferDestination, 0, len(stored.Transfer.SipDestinations))
+			for _, destination := range stored.Transfer.SipDestinations {
+				sip = append(sip, SipTransferDestination(destination))
+			}
+			rendered.Transfer.SipDestinations = &sip
+		}
 	}
 	return rendered
+}
+
+// sipDestinationErrors refuses a SIP destination whose sip_uri a vendor must not dial.
+func sipDestinationErrors(calls *AgentCalls) field.Errors {
+	if calls == nil || calls.Transfer == nil {
+		return nil
+	}
+	var errs field.Errors
+	for i, destination := range value(calls.Transfer.SipDestinations) {
+		if problem := sipuri.Problem(destination.SipURI); problem != "" {
+			errs = append(errs, *field.Invalid(fmt.Sprintf("calls.transfer.sip_destinations[%d].sip_uri", i), problem, destination.SipURI))
+		}
+	}
+	return errs
 }
 
 // callsComplaint refuses what the schema cannot check on its own: a name that is blank
@@ -2979,17 +3024,28 @@ func callsComplaint(calls store.AgentCalls) (string, bool) {
 	if calls.Transfer == nil {
 		return "", true
 	}
+	// The agent picks a destination by name from both lists, so a name is unique across them.
 	seen := map[string]bool{}
-	for i, destination := range calls.Transfer.Destinations {
-		at := fmt.Sprintf("calls.transfer.destinations[%d]", i)
-		if destination.Name == "" {
+	named := func(at, name string) (string, bool) {
+		if name == "" {
 			return at + ".name must not be empty", false
 		}
-		name := strings.ToLower(destination.Name)
-		if seen[name] {
-			return fmt.Sprintf("%s.name %q is already the name of another destination", at, quote.Value(destination.Name)), false
+		key := strings.ToLower(name)
+		if seen[key] {
+			return fmt.Sprintf("%s.name %q is already the name of another destination", at, quote.Value(name)), false
 		}
-		seen[name] = true
+		seen[key] = true
+		return "", true
+	}
+	for i, destination := range calls.Transfer.Destinations {
+		if complaint, ok := named(fmt.Sprintf("calls.transfer.destinations[%d]", i), destination.Name); !ok {
+			return complaint, false
+		}
+	}
+	for i, destination := range calls.Transfer.SipDestinations {
+		if complaint, ok := named(fmt.Sprintf("calls.transfer.sip_destinations[%d]", i), destination.Name); !ok {
+			return complaint, false
+		}
 	}
 	return "", true
 }

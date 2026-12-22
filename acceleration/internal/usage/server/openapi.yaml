@@ -121,7 +121,7 @@ components:
           minimum: 0
           type: integer
         countries:
-          description: The destination countries allowed, as ISO 3166-1 alpha-2 codes. Absent or empty allows any; in overrides, a non-empty list replaces the tier's.
+          description: The destination countries allowed, as ISO 3166-1 alpha-2 codes. Absent or empty allows any; in overrides, a non-empty list replaces the tier's. A call transferred to a SIP address is not checked against it, since a SIP address has no country.
           items:
             type: string
           nullable: true

@@ -30,6 +30,12 @@ func TestPhone(t *testing.T) { suite.Run(t, new(PhoneSuite)) }
 
 func (s *PhoneSuite) SetupTest() { s.ctx = context.Background() }
 
+func (s *PhoneSuite) TestALegToASipAddressIsRecordedUnderSIPNotACountry() {
+	s.Equal("SIP", Country("sips:queue@pbx.example.com"))
+	s.Equal("SIP", Country("SIP:queue@pbx.example.com"))
+	s.Equal("US", Country("+15125550123"))
+}
+
 func (s *PhoneSuite) TestTheBuiltInVendorListDeclaresEveryVendorProperly() {
 	config, err := DefaultConfig()
 	s.Require().NoError(err)

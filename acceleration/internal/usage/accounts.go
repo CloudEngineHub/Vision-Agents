@@ -97,7 +97,7 @@ type ChannelLimits struct {
 	_                struct{} `additionalProperties:"false"`
 	PerDay           *int     `json:"per_day,omitempty" minimum:"0" doc:"How many a UTC day: messages, or minutes for a calling channel."`
 	RecipientsPerDay *int     `json:"recipients_per_day,omitempty" minimum:"0" doc:"How many distinct recipients a UTC day."`
-	Countries        []string `json:"countries,omitempty" doc:"The destination countries allowed, as ISO 3166-1 alpha-2 codes. Absent or empty allows any; in overrides, a non-empty list replaces the tier's."`
+	Countries        []string `json:"countries,omitempty" doc:"The destination countries allowed, as ISO 3166-1 alpha-2 codes. Absent or empty allows any; in overrides, a non-empty list replaces the tier's. A call transferred to a SIP address is not checked against it, since a SIP address has no country."`
 	Concurrent       *int     `json:"concurrent,omitempty" minimum:"0" doc:"How many at once, for a calling channel."`
 }
 

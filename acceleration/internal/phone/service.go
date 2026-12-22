@@ -22,6 +22,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dlc"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/outcome"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/sipbridge"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/sipuri"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -2498,12 +2499,17 @@ func joinFeatures(features []CallFeature) string {
 	return strings.Join(rendered, " or ")
 }
 
+// sipVendors are the vendors that dial a SIP address for a transfer. A customer's own SIP trunk
+// is not one, since the router would send the INVITE to any host from its own network.
+var sipVendors = []string{"telnyx", "twilio"}
+
 // TransferRequest hands a live call to a human.
 type TransferRequest struct {
 	Owner routing.Owner
 	// From is the customer's number the human is called from, which is what they see.
 	From string
-	// To is the human being brought onto the call.
+	// To is the human being brought onto the call: a phone number, or a SIP address on a
+	// number of one of sipVendors.
 	To string
 	// CallID is the Stream call to bring them into, which is the one the agent and the
 	// caller are already on.
@@ -2531,7 +2537,12 @@ func (s *Service) Transfer(ctx context.Context, request TransferRequest) (Dialed
 	if err := s.Suspended(ctx, request.Owner.CustomerID); err != nil {
 		return Dialed{}, err
 	}
-	if request.To != "" {
+	sip := sipuri.Is(request.To)
+	if sip {
+		if problem := sipuri.Problem(request.To); problem != "" {
+			return Dialed{}, stack.Wrap(Invalid(errors.New("to " + problem)))
+		}
+	} else if request.To != "" {
 		if err := Dialable(request.To); err != nil {
 			return Dialed{}, err
 		}
@@ -2568,7 +2579,12 @@ func (s *Service) Transfer(ctx context.Context, request TransferRequest) (Dialed
 	if err != nil {
 		return Dialed{}, stack.Wrap(err)
 	}
-	if err := called(held.Vendor, request.To); err != nil {
+	if sip {
+		if !slices.Contains(sipVendors, held.Vendor) {
+			return Dialed{}, stack.Wrap(Invalid(fmt.Errorf("a SIP address can be called only from a number on %s, and the number %q is on %q: use a number on one of them",
+				quote.OneOf(sipVendors), request.From, held.Vendor)))
+		}
+	} else if err := called(held.Vendor, request.To); err != nil {
 		return Dialed{}, err
 	}
 	provider, trunk, err := s.dialVendor(ctx, held, request.StreamApp)

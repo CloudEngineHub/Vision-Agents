@@ -15,6 +15,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/goroutine"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/sipuri"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -153,11 +154,13 @@ type EndDeferred struct{ Reason string }
 
 func (e *EndDeferred) Error() string { return "agent: hanging up is put off: " + e.Reason }
 
-// Destination is a number the agent may hand the caller to, which the model asks for by
-// Name and never sees the Number of.
+// Destination is a number or a SIP address the agent may transfer the caller to. The model asks
+// for it by Name and never sees the number or address.
 type Destination struct {
 	Name   string
 	Number string
+	// SipURI is the SIP address to call in place of Number.
+	SipURI string
 	// When tells the model what to transfer to this destination for.
 	When string
 	// Warm has the agent introduce the caller to whoever answers. Otherwise it just leaves.
@@ -1137,6 +1140,12 @@ func (a *Agent) refusedTransfer(record []llm.Message, call llm.ToolCall, told st
 	if len(a.options.Destinations) > 0 {
 		return "", false
 	}
+	// A SIP address has no digits, so the number checks below cannot find it. The operator can
+	// name one only as a destination.
+	var arguments transferArguments
+	if call.Name == toolTransfer && json.Unmarshal([]byte(call.Arguments), &arguments) == nil && sipuri.Is(arguments.To) {
+		return sipTransferResult, true
+	}
 	// Anyone can put a number on a web page or in a connector's result, so an agent that has
 	// read them takes a number only from what the operator wrote.
 	if a.searched.Load() || a.options.ReadsOutsideText {
@@ -1374,7 +1383,7 @@ func (a *Agent) transfer(ctx context.Context, call llm.ToolCall) (string, bool, 
 			return fmt.Sprintf(didNotWork+"%q is not somewhere you can transfer to. Choose one of: %s.",
 				arguments.Destination, strings.Join(a.destinationNames(), ", ")), false, nil
 		}
-		arguments.To = chosen.Number
+		arguments.To = cmp.Or(chosen.SipURI, chosen.Number)
 		if !chosen.Warm {
 			arguments.Summary = ""
 		}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/config"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/region"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/sipuri"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage"
@@ -58,7 +59,9 @@ func (g *Gate) withinTier(ctx context.Context, admission routing.Admission, cust
 // already is not counted against the calls allowed at once. Without Redis the daily counts
 // are not kept, so they are not checked.
 func (g *Gate) overTier(ctx context.Context, organization, channel, to string, into Call, limits usage.ChannelLimits) (error, string) {
-	if len(limits.Countries) > 0 {
+	// A SIP address has no country, so the country limit skips it. Only a voice transfer to a SIP
+	// destination in an agent config can name one.
+	if len(limits.Countries) > 0 && !(channel == Voice && sipuri.Is(to)) {
 		country := region.Of(to)
 		if country == "" {
 			return refused(codeCountry, stack.Wrap(marked{fmt.Errorf("the channel limits of the organization allow %q only to %s, "+

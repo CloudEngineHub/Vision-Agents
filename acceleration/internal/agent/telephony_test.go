@@ -657,6 +657,79 @@ func (s *AgentSuite) TestTheModelIsOfferedDestinationsNotNumbers() {
 		Parameters["properties"], "summary")
 }
 
+func (s *AgentSuite) TestATransferToASipDestinationHandsOverItsAddress() {
+	s.onACall()
+	s.offerDestinations(
+		Destination{Name: "Sales", Number: "+15550001111"},
+		Destination{Name: "Queue", SipURI: "sips:queue@pbx.example.com", When: "broken"},
+	)
+	s.join(false)
+	s.model.reply = []string{"One moment."}
+	s.asksFor("transfer", `{"destination":"Queue"}`)
+	participant := stt.Participant{ID: "alice"}
+	s.speak(participant)
+
+	s.says(participant, "it is broken")
+
+	s.eventually(func() bool { return len(s.line.handedOver()) == 1 }, "nobody was dialled")
+	s.Equal([]string{"sips:queue@pbx.example.com"}, s.line.handedOver())
+	s.eventually(s.left, "the agent stayed on a call it had handed over")
+}
+
+func (s *AgentSuite) TestTheModelIsOfferedASipDestinationByNameOnly() {
+	s.onACall()
+	s.offerDestinations(Destination{Name: "Queue", SipURI: "sips:queue@pbx.example.com", When: "broken"})
+	s.join(false)
+
+	tool, ok := s.offeredTool("transfer")
+	s.Require().True(ok)
+	encoded, err := json.Marshal(tool)
+	s.Require().NoError(err)
+	s.Contains(string(encoded), "Queue")
+	s.NotContains(string(encoded), "pbx.example.com")
+}
+
+func (s *AgentSuite) TestAFailedTransferToASipDestinationDoesNotTellTheModelTheAddress() {
+	s.onACall()
+	s.line.transferErr = errors.New("sips:queue@pbx.example.com refused")
+	s.offerDestinations(Destination{Name: "Queue", SipURI: "sips:queue@pbx.example.com"})
+	s.join(false)
+	s.model.reply = []string{"One moment."}
+	s.asksFor("transfer", `{"destination":"Queue"}`)
+	participant := stt.Participant{ID: "alice"}
+	s.speak(participant)
+	s.says(participant, "the queue please")
+
+	ran := s.awaitToolRan()
+	s.Contains(ran.Result, "Queue")
+	s.NotContains(ran.Result, "pbx.example.com")
+}
+
+func (s *AgentSuite) TestASipAddressTheModelWritesIsNeverDialled() {
+	for _, to := range []string{"sip:queue@pbx.example.com", "SIPS:queue@pbx.example.com", " sips:queue@pbx.example.com"} {
+		s.Run(to, func() {
+			s.onFakeClock(func() {
+				s.onACall()
+				s.join(false)
+				// The agent does not dial a SIP address that the model writes, even one the operator
+				// wrote in the prompt, since only a SIP destination is dialled.
+				s.agent.prompt = "Hand callers who want a person to sips:queue@pbx.example.com."
+				s.model.reply = []string{"Putting you through."}
+				s.asksFor("transfer", fmt.Sprintf(`{"to":%q}`, to))
+				participant := stt.Participant{ID: "alice"}
+				s.speak(participant)
+
+				s.says(participant, "Please put me through to a person")
+
+				ran := s.awaitToolRan()
+				s.Contains(ran.Result, "SIP destination")
+				s.Empty(s.line.attempted(), "a SIP address the model wrote was dialled")
+				s.never(s.left, "the agent left a call it never transferred")
+			})
+		})
+	}
+}
+
 func (s *AgentSuite) TestATransferToANumberOnlyTheCallerSaidIsRefused() {
 	for _, said := range []string{
 		"+44 20 7946 0958",

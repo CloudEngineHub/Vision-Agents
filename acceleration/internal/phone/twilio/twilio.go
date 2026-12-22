@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/sipuri"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/twiliosig"
 )
@@ -452,7 +453,7 @@ func (p *Provider) Dial(ctx context.Context, outbound phone.Outbound) (phone.Dia
 
 	form := url.Values{
 		"From": {outbound.From},
-		"To":   {outbound.To},
+		"To":   {sipuri.Dialed(outbound.To)},
 		// Twiml carries the instruction inline, so answering does not have to fetch it.
 		"Twiml": {instructions},
 	}

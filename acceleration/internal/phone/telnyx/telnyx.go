@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/sipuri"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -257,6 +258,11 @@ func (p *Provider) ConfigureInbound(ctx context.Context, inbound phone.Inbound) 
 // StreamLeg is the number's own line, with the call id on the leg.
 func (p *Provider) StreamLeg() phone.StreamLeg { return phone.StreamLegShared }
 
+// dialsSIPS says whether Telnyx is asked to call a sips: address, sent as sip: with
+// ;transport=tls. Telnyx documents no transport for a SIP URI in a TeXML call, so set it to
+// false to refuse sips: on Telnyx numbers if a call shows that Telnyx does not take it.
+const dialsSIPS = true
+
 // Dial places a call to a SIP address, which for an agent is the Stream trunk. Stream's
 // SIP is inbound only, so the vendor originates and the agent is already waiting on it.
 func (p *Provider) Dial(ctx context.Context, outbound phone.Outbound) (phone.Dialed, error) {
@@ -278,6 +284,9 @@ func (p *Provider) Dial(ctx context.Context, outbound phone.Outbound) (phone.Dia
 	if len(outbound.Headers) > 0 {
 		return phone.Dialed{}, stack.Wrap(phone.Invalid(errors.New("the vendor \"telnyx\" cannot send custom SIP headers")))
 	}
+	if sipuri.Secure(outbound.To) && !dialsSIPS {
+		return phone.Dialed{}, stack.Wrap(phone.Invalid(errors.New("the vendor \"telnyx\" cannot call a sips: address: use sip:")))
+	}
 	if !p.PlaysDigits(outbound.InitialDigits) {
 		return phone.Dialed{}, stack.Wrap(phone.Invalid(fmt.Errorf(
 			"initial_digits must contain only the keys %q for the vendor \"telnyx\"", playableDigits)))
@@ -291,7 +300,7 @@ func (p *Provider) Dial(ctx context.Context, outbound phone.Outbound) (phone.Dia
 	}
 	request := texmlCall{
 		From:    outbound.From,
-		To:      outbound.To,
+		To:      sipuri.Dialed(outbound.To),
 		Texml:   string(texml),
 		Timeout: seconds,
 	}

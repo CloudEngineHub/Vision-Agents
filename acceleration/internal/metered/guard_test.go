@@ -117,6 +117,7 @@ var notVendors = map[string]string{
 	"internal/phone/siptrunk":          "the customer's own SIP trunk, which is no vendor of Stream's",
 	"internal/phone/vendors":           "the phone vendors' registry",
 	"internal/phone/region":            "which country a phone number is in, for prices and the channel limits",
+	"internal/phone/sipuri":            "whether a SIP address may be dialled, whichever vendor dials it",
 	"internal/phone/outcome":           "how a placed call ended, whichever vendor placed it",
 	"internal/knowledge/extract":       "how a PDF or an office file is read into text, before any store is written",
 	"internal/knowledge/files":         "the uploaded files read into passages in the background, written through internal/metered",

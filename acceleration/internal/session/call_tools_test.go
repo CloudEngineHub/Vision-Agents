@@ -125,6 +125,22 @@ func (s *CallToolsSuite) TestAPhoneSessionWithDestinationsOffersThemByName() {
 	}, spec.destinations())
 }
 
+func (s *CallToolsSuite) TestAPhoneSessionOffersTheSipDestinationsBesideTheNumbers() {
+	config := store.AgentConfig{ID: "cfg-1", Calls: store.AgentCalls{Transfer: &store.TransferSettings{
+		Enabled:         true,
+		Destinations:    []store.TransferDestination{{Name: "billing", Number: "+15551230001"}},
+		SipDestinations: []store.SipTransferDestination{{Name: "queue", SipURI: "sips:queue@pbx.example.com", When: "it is broken", Warm: true}},
+	}}}
+
+	spec := FromConfig(config)
+	spec.Origin = OriginBackend
+
+	s.Equal([]agent.Destination{
+		{Name: "billing", Number: "+15551230001"},
+		{Name: "queue", SipURI: "sips:queue@pbx.example.com", When: "it is broken", Warm: true},
+	}, spec.destinations())
+}
+
 func (s *CallToolsSuite) TestASessionsOwnTransferIgnoresTheConfigsDestinations() {
 	config := store.AgentConfig{ID: "cfg-1", Calls: store.AgentCalls{Transfer: &store.TransferSettings{
 		Enabled:      true,

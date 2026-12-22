@@ -13,9 +13,11 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/callapp"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation/field"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dlc"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/sipuri"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -1717,7 +1719,17 @@ type TransferCallRequest struct {
 	From      string             `json:"from" doc:"One of your phone numbers. The person sees this number."`
 	SessionId string             `json:"session_id" doc:"The ID of the session. The router adds the person to the Stream call of the session."`
 	Tags      *map[string]string `json:"tags,omitempty"`
-	To        string             `json:"to" doc:"The phone number of the person to add to the call."`
+	To        string             `json:"to" doc:"The phone number of the person to add to the call. To transfer to a SIP address, set it as sip_uri in a SIP destination of the agent config."`
+}
+
+// Validate refuses a SIP address in to, since only a transfer destination of an agent config can
+// hold one.
+func (r *TransferCallRequest) Validate(context.Context) error {
+	if !sipuri.Is(r.To) {
+		return nil
+	}
+	return field.List(field.Invalid("to", "must be a phone number in E.164 format: to transfer to a SIP address, "+
+		"set it as sip_uri in a SIP destination of the agent config", nil)).Err()
 }
 
 // UpdateSipTrunkRequest is the UpdateSipTrunkRequest schema. Every field left out keeps

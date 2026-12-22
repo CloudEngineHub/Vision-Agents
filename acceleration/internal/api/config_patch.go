@@ -108,9 +108,10 @@ func (DispatchSetting) Schema(registry huma.Registry) *huma.Schema {
 		string(Enabled), string(Disabled))
 }
 
-// Validate refuses a tool definition that its group cannot hold.
+// Validate refuses a tool definition that its group cannot hold, and a SIP destination that
+// sipDestinationErrors refuses.
 func (p *AgentConfigPatch) Validate(context.Context) error {
-	return toolDefinitionErrors(p.Tools).Err()
+	return append(toolDefinitionErrors(p.Tools), sipDestinationErrors(p.Calls)...).Err()
 }
 
 // Resolve refuses retired fields and any patched field that breaks a rule no tag can say.

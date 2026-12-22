@@ -587,6 +587,10 @@ func unsourcedTransferResult(to string) string {
 		"to transfer to. Do not transfer. Tell the caller you cannot put them through to that number.", to)
 }
 
+// sipTransferResult is the tool result for a transfer whose to is a SIP address that the model wrote.
+const sipTransferResult = didNotWork + "a SIP address is not a number you may transfer to. The operator can " +
+	"add it as a named SIP destination. Do not transfer. Tell the caller you cannot put them through to that address."
+
 // outsideTransferResult is what a transfer is answered with when the agent reads outside text
 // and the number is not in the operator's instructions.
 func outsideTransferResult(to string) string {

@@ -66,7 +66,7 @@ type SyncAgentRequest struct {
 	Tags           *map[string]string `json:"tags,omitempty" doc:"Cost labels that the router adds to each request of a session of this agent. The team tag also sets the team of these sessions if the session and its token do not set one. The value of the team tag must be 1 to 59 letters, digits, _, . and -. Each key must have 1 to 64 characters from A-Z, a-z, 0-9, _, . and -. Each value must have 256 bytes or fewer. A config can have 16 tags or fewer. A config with the tag draft_of is a test copy of the config with that ID."`
 	Agents         *[]ChildAgent      `json:"agents,omitempty" maxItems:"16" doc:"The text agents of the app that this text agent can give work to, as tools of its model. Each agent must be a text agent that has no agents. The list must not contain this agent. Sync these agents first. It replaces the stored list. With an empty list, the router removes it."`
 	Tools          *[]ToolGroup       `json:"tools,omitempty" maxItems:"64" doc:"The SDK functions that the agent can use, in named groups. The agent can use a function only if a group lists it. They replace the stored groups. With an empty list, the router removes all groups."`
-	Calls          *AgentCalls        `json:"calls,omitempty" doc:"The tools of the agent on a phone call: end the call, press keys, hear keys and transfer. If you do not set a tool, the stored settings of that tool do not change. A tool that you set replaces all stored settings of that tool."`
+	Calls          *AgentCalls        `json:"calls,omitempty" doc:"The tools of the agent on a phone call: end the call, press keys, hear keys and transfer. If you do not set a tool, the stored settings of that tool do not change. A tool that you set replaces all stored settings of that tool, except that a transfer sent without sip_destinations keeps the stored SIP destinations."`
 	Limits         *AgentLimits       `json:"limits,omitempty" doc:"Safety limits on concurrent sessions, voice session duration, and voice idle timeout. It replaces all stored limits. With an empty object, the router resets every limit to its default. If you do not set it, the stored limits do not change."`
 	Scheduling     *AgentScheduling   `json:"scheduling,omitempty" doc:"The settings that let the agent schedule tasks for its users. A sync changes only the fields of this object that you set."`
 	ResumeHistory  *ResumeHistory     `json:"resume_history,omitempty" doc:"How the router sends the conversation history to the model when a session of this agent continues the conversation. Each field that you set has priority over the policies of the app and the organization. A sync changes only the fields of this object that you set."`
@@ -789,9 +789,10 @@ func missesDefinitions(sent *[]ToolGroup, stored []store.ToolGroup) bool {
 	return false
 }
 
-// Validate refuses a tool definition that its group cannot hold.
+// Validate refuses a tool definition that its group cannot hold, and a SIP destination that
+// sipDestinationErrors refuses.
 func (r *SyncAgentRequest) Validate(context.Context) error {
-	return toolDefinitionErrors(r.Tools).Err()
+	return append(toolDefinitionErrors(r.Tools), sipDestinationErrors(r.Calls)...).Err()
 }
 
 // syncComplaint reports what is wrong with the settings a directory declared, if

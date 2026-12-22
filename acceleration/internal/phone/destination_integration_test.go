@@ -3,9 +3,12 @@
 package phone
 
 import (
+	"time"
+
 	"github.com/nyaruka/phonenumbers"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
 // finnish is a number in a country the deployment's vendor accounts do not call.
@@ -167,4 +170,78 @@ func (s *AppsSuite) TestACallToAUSAreaCodeThePhoneLibraryDoesNotKnowReachesTheVe
 
 	s.Require().NoError(err)
 	s.Equal("+12005550123", s.vendor.dialed.To)
+}
+
+func (s *AppsSuite) TestATransferToASipAddressSkipsTheCountriesAndReachesTheVendor() {
+	s.ownApp()
+
+	_, err := s.service.Transfer(s.ctx, TransferRequest{
+		Owner: routing.Owner{CustomerID: s.customer}, From: s.e164, To: "sips:queue@pbx.example.com",
+		CallID: "call-1", StreamApp: 4242,
+	})
+
+	s.Require().NoError(err, "a SIP address has no country to refuse")
+	s.Equal("sips:queue@pbx.example.com", s.vendor.dialed.To)
+}
+
+func (s *AppsSuite) TestATransferToASipAddressThroughACustomersOwnTrunkIsRefusedBeforeAnythingIsMade() {
+	s.ownApp()
+	e164 := aNumber()
+	trunk := s.onATrunk(s.customer, e164, StreamLegShared)
+	before := len(s.own.Requests(s.own.Key))
+
+	_, err := trunk.service.Transfer(s.ctx, TransferRequest{
+		Owner: routing.Owner{CustomerID: s.customer}, From: e164, To: "sip:queue@pbx.example.com",
+		CallID: "call-1", StreamApp: 4242,
+	})
+
+	s.ErrorIs(err, ErrInvalid)
+	s.ErrorContains(err, `"sip_trunk"`)
+	s.Empty(trunk.vendor.dialed.To, "the router sent no INVITE to the host")
+	s.Len(s.own.Requests(s.own.Key), before, "nothing was asked of Stream")
+}
+
+func (s *AppsSuite) TestATransferToASipAddressOnAnIPAddressIsRefused() {
+	s.ownApp()
+
+	_, err := s.service.Transfer(s.ctx, TransferRequest{
+		Owner: routing.Owner{CustomerID: s.customer}, From: s.e164, To: "sip:queue@10.0.0.5",
+		CallID: "call-1", StreamApp: 4242,
+	})
+
+	s.ErrorIs(err, ErrInvalid)
+	s.Empty(s.vendor.dialed.To)
+}
+
+func (s *AppsSuite) TestOnlyTelnyxAndTwilioNumbersTransferToASipAddress() {
+	s.ownApp()
+	for vendor, dials := range map[string]bool{"telnyx": true, "twilio": true, "plivo": false, "vonage": false} {
+		s.Run(vendor, func() {
+			number := &stub{vendor: vendor, leg: StreamLegShared}
+			registry := NewRegistry(s.config())
+			registry.Register(vendor, func() (Provider, error) { return number, nil })
+			for _, name := range s.credentials(vendor) {
+				s.T().Setenv(name, "set")
+			}
+			service, err := NewService(ServiceOptions{Registry: registry, Store: s.store, Apps: s.apps, PublicURL: "https://router.example"})
+			s.Require().NoError(err)
+			e164 := aNumber()
+			s.Require().NoError(s.store.PhoneNumbers.Insert(s.ctx, &store.PhoneNumber{
+				E164: e164, Vendor: vendor, Country: "US", CustomerID: s.customer, PurchasedAt: time.Now().UTC(),
+			}))
+
+			_, err = service.Transfer(s.ctx, TransferRequest{
+				Owner: routing.Owner{CustomerID: s.customer}, From: e164, To: "sips:queue@pbx.example.com",
+				CallID: "call-1", StreamApp: 4242,
+			})
+
+			if dials {
+				s.Require().NoError(err)
+				s.Equal("sips:queue@pbx.example.com", number.dialed.To)
+				return
+			}
+			s.ErrorIs(err, ErrInvalid)
+			s.Empty(number.dialed.To, "nothing is dialled from a number on another vendor")
+		})
+	}
 }

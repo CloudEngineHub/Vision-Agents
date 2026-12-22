@@ -1566,6 +1566,17 @@ func (s *DLCSuite) TestATransferToSomebodyWhoOptedOutIsRefusedAsACallRefused() {
 	s.Contains(refusal.Message, "opted out")
 }
 
+func (s *DLCSuite) TestATransferToASipAddressIsRefusedWithWhereTheAddressBelongs() {
+	for _, to := range []string{"sip:queue@pbx.example.com", "SIPS:queue@pbx.example.com", " sips:queue@pbx.example.com"} {
+		status, refusal := s.serverClient.failureDetail(http.MethodPost, "/v1/phone/calls/transfer",
+			TransferCallRequest{From: "+15550000001", To: to, SessionId: s.data.storedSession()})
+		s.Equal(http.StatusBadRequest, status, to)
+		s.Equal("validation_failed", refusal.Code, to)
+		s.Contains(refusal.Message, "SIP destination of the agent config", to)
+		s.Contains(refusal.ExceptionFields, "to", to)
+	}
+}
+
 func (s *DLCSuite) TestASandboxedAppTransfersOnlyToItsRecipients() {
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/phone/sandbox/recipients",
 		SetSandboxRecipientsRequest{Recipients: []string{"+15551110000"}}, nil))

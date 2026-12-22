@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/sipbridge"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/sipuri"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -641,7 +642,11 @@ func (o Outbound) Validate() error {
 	if o.From == "" || o.To == "" {
 		return stack.Wrap(Invalid(errors.New("from and to must not be empty")))
 	}
-	if err := Dialable(o.To); err != nil {
+	if sipuri.Is(o.To) {
+		if problem := sipuri.Problem(o.To); problem != "" {
+			return stack.Wrap(Invalid(errors.New("to " + problem)))
+		}
+	} else if err := Dialable(o.To); err != nil {
 		return err
 	}
 	if err := o.Bridge.Validate(); err != nil {

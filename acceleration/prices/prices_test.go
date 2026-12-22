@@ -18,6 +18,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/sipuri"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 )
 
@@ -52,6 +53,19 @@ func (s *PricesSuite) TestTheVendorFileIsAValidList() {
 
 	s.Require().NoError(err)
 	s.NotEmpty(Vendor().Entries)
+}
+
+func (s *PricesSuite) TestAnOutboundLegToASipAddressIsPricedOnTheVendorsThatDialOne() {
+	list, err := pricing.NewList("vendor", Vendor().Entries, slog.New(slog.DiscardHandler))
+	s.Require().NoError(err)
+
+	for _, vendor := range []string{"telnyx", "twilio"} {
+		quote := list.Quote(pricing.Item{Modality: "phone", Provider: vendor, Model: "call_minutes", Region: pricing.RegionUS,
+			Attributes: map[string]string{"direction": "outbound", "country": sipuri.Country}},
+			pricing.Quantities{pricing.CallSeconds: 61})
+		s.False(quote.Unpriced, vendor)
+		s.Positive(quote.CostMicros, vendor)
+	}
 }
 
 // TestEveryClaudeModelPricesAnHourLongCacheWriteAtTwiceItsInput follows Anthropic's list:

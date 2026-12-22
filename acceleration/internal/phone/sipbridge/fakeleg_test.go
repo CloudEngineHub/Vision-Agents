@@ -13,6 +13,7 @@ type fakeLeg struct {
 	reinviteAnswer []byte
 	reinviteErr    error
 	reinviteErrs   []error // consumed one per Reinvite call; nil entry or past end means reinviteErr
+	reinviteBlocks bool    // Reinvite waits for ctx to end, like a peer that never answers
 	ackErr         error
 	byeErr         error
 	byeBlocks      bool // Bye waits for ctx to end, like a trunk that does not answer
@@ -47,8 +48,12 @@ func (f *fakeLeg) Ack(_ context.Context, body []byte) error {
 	return f.ackErr
 }
 
-func (f *fakeLeg) Reinvite(_ context.Context, body []byte) ([]byte, error) {
+func (f *fakeLeg) Reinvite(ctx context.Context, body []byte) ([]byte, error) {
 	f.record("reinvite", body)
+	if f.reinviteBlocks {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	err := f.reinviteErr

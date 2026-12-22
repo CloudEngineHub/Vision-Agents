@@ -78,6 +78,50 @@ func (s *Service) checkAgent(ctx context.Context, leg store.CallLeg) {
 	}
 }
 
+// endIfOnlyPhones ends the call when a phone leaves and one phone is left, because after a
+// transfer nothing else hangs up the other side (a SIP address can stay on for four hours).
+// Only a session with a leg of this call is a phone, since apps can give any user a phone's id.
+// It ignores a cancelled hook request, because Stream delivers the leave again, finds the leg
+// ended, and never calls this function a second time.
+func (s *Service) endIfOnlyPhones(ctx context.Context, scope store.AppScope, leg store.CallLeg) {
+	ctx = context.WithoutCancel(ctx)
+	attributes := []any{"session_id", leg.CallID, "app_id", leg.CustomerID, "vendor", leg.Vendor, "left", leg.ParticipantSession}
+	reading, cancel := context.WithTimeout(ctx, agentCheckTimeout)
+	defer cancel()
+	participants, err := s.callParticipants(reading, leg.CustomerID, leg.StreamAppPK, leg.CallType, leg.CallID)
+	if err != nil {
+		s.logger.Warn("could not ask Stream who is left in the call; the call continues", append(attributes, "error", err)...)
+		return
+	}
+	phones := 0
+	for _, participant := range participants {
+		if participant == leg.ParticipantSession {
+			// Stream can still list the phone that left.
+			continue
+		}
+		phone, err := s.store.CallLegs.HasParticipant(ctx, scope, leg.CallType, leg.CallID, participant)
+		if err != nil {
+			s.logger.Warn("could not tell who is left in the call; the call continues", append(attributes, "error", err)...)
+			return
+		}
+		if !phone {
+			s.logger.Debug("someone besides phones is left in the call", attributes...)
+			return
+		}
+		phones++
+	}
+	if phones != 1 {
+		return
+	}
+	s.logger.Info("one phone is left in the call; ending it", attributes...)
+	ending, cancel := context.WithTimeout(ctx, agentCheckTimeout)
+	defer cancel()
+	if err := s.EndCall(ending, leg.CustomerID, leg.StreamAppPK, leg.CallType, leg.CallID); err != nil {
+		s.logger.Warn("could not end a call with one phone left; it continues until that phone hangs up",
+			append(attributes, "error", err)...)
+	}
+}
+
 // callParticipants are the user sessions in a call now, in the app the customer's line is in.
 func (s *Service) callParticipants(ctx context.Context, customer string, app int64, callType, callID string) ([]string, error) {
 	stream, err := s.streamForApp(ctx, customer, app)

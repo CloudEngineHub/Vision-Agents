@@ -3236,7 +3236,7 @@ func (AgentConnectorSelectionType) Schema(registry huma.Registry) *huma.Schema {
 // (session.Manager.pinGrants, store.ConnectorToolPin).
 type ConnectorToolGrant struct {
 	Name         string `json:"name" minLength:"1" doc:"The name of the tool in the connector."`
-	SchemaDigest string `json:"schema_digest,omitempty" pattern:"^[a-f0-9]{64}$" doc:"The SHA-256 of the name, description and input schema of the tool. If the schema changes, the agent no longer gets the tool. You must set it in a fixed binding. In a session binding, by default, the first session of each connection pins the current digest."`
+	SchemaDigest string `json:"schema_digest,omitempty" pattern:"^[a-f0-9]{64}$" doc:"The SHA-256 of the name, description and input schema of the tool. If the schema changes, the agent no longer gets the tool. Save the config again with the new digest. Stream's approval of a new schema does not give the tool back while you set the digest here. You must set it in a fixed binding. In a session binding, by default, the first session of each connection pins the current digest."`
 }
 
 func (*ConnectorToolGrant) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {

@@ -13,7 +13,7 @@ A tool that an http source of the manifest defines (`http_tools`, such as Slack'
 
 A digest that an agent config writes is never counted, because an app can write any digest there. Only a pin of a tool an MCP source lists holds a digest the provider listed.
 
-A tool the provider does not list is not counted, and neither is a tool whose digest did not change. The digest is not a label, because Slack's digests differ for each signed-in user.
+A tool the provider does not list is not counted, and neither is a tool whose digest did not change. A tool whose new digest Stream approved in the connector's latest revision is not counted either, because the session offers it and validate does not report it (`approved_digests`, `core/AGENTS.md`). The digest is not a label, because Slack's digests differ for each signed-in user.
 
 ## The Sentry event
 

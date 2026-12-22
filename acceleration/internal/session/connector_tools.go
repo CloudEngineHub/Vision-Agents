@@ -464,7 +464,7 @@ func (m *Manager) openBinding(ctx context.Context, spec Spec, binding store.Conn
 	digests := make(map[string]string, len(binding.Tools))
 	if binding.ToolPatterns != nil {
 		var reason string
-		grants, patternMiss, reason, err = m.patternGrants(ctx, binding, connection, resolved)
+		grants, patternMiss, reason, err = m.patternGrants(ctx, binding, connection, resolved, reads.latestManifest(binding.ConnectorID))
 		if reason != "" || err != nil {
 			return reason, err
 		}
@@ -483,12 +483,17 @@ func (m *Manager) openBinding(ctx context.Context, spec Spec, binding store.Conn
 			if reason != "" || err != nil {
 				return reason, err
 			}
+			reason, err = m.approveNamed(ctx, binding, connection, resolved, grants, reads.latestManifest(binding.ConnectorID))
+			if reason != "" || err != nil {
+				return reason, err
+			}
 		}
 	}
 	timeout := defaultConnectorTimeout
 	if binding.TimeoutMs > 0 {
 		timeout = time.Duration(binding.TimeoutMs) * time.Millisecond
 	}
+	maskedDigests := map[string]string{}
 	for _, kind := range sourceKinds(manifest) {
 		source, found := registry.ToolSources[kind]
 		if !found {
@@ -501,6 +506,9 @@ func (m *Manager) openBinding(ctx context.Context, spec Spec, binding store.Conn
 			return unavailableOpenFailed, nil
 		}
 		d.toolsets = append(d.toolsets, toolset)
+		if masking, found := toolset.(interface{ MaskedDigests() map[string]string }); found {
+			maps.Copy(maskedDigests, masking.MaskedDigests())
+		}
 		offered := false
 		for _, tool := range toolset.Tools() {
 			name, found := strings.CutPrefix(tool.Name, binding.Name+mcp.Separator)
@@ -537,8 +545,8 @@ func (m *Manager) openBinding(ctx context.Context, spec Spec, binding store.Conn
 	}
 	if len(changed) > 0 {
 		m.logger.Warn("a granted tool is not offered: the connection no longer lists it with the schema it was "+
-			"granted against or pinned at, and approving it (POST .../tools/approve), a reconnect or a config "+
-			"saved at its new schema gives it back", "connector", binding.Name, "connection", connection.ID, "tools", changed)
+			"granted against or pinned at, and approving it (POST .../tools/approve), a reconnect, Stream approving the new schema "+
+			"of a pinned tool in the manifest, or a config saved at its new schema gives it back", append([]any{"connector", binding.Name, "connection", connection.ID, "tools", changed}, digestAttr(changed, maskedDigests)...)...)
 	}
 	if reason, err := m.sandboxGrant(ctx, binding, connection, manifest, scheme, d); err != nil || reason != "" || (len(patternMiss) == 0 && len(changed) == 0) {
 		return reason, err
@@ -673,28 +681,28 @@ const patternToolCap = 128
 // patternGrants lists the connection's tools, keeps those binding.ToolPatterns names
 // (core.Offered), and pins each unpinned match at the
 // digest listed now. A match already pinned at another digest is left out: the schema moved,
-// and a reconnect pins again. More than patternToolCap matches keeps the first that many by
-// name and warns once. It says why the binding cannot be used when the provider cannot list
-// its tools; an error is the store failing.
+// and a reconnect pins again. When latest, the connector's latest manifest, approves the digest
+// listed now, the match is granted at that digest instead. More than patternToolCap matches
+// keeps the first that many by name and warns once. It says why the binding cannot be used
+// when the provider cannot list its tools; an error is the store failing.
 //
 // The list is a separate tools/list from the one Open does. Folding the match into Open is
 // left for later.
-func (m *Manager) patternGrants(ctx context.Context, binding store.ConnectorBinding, connection store.ConnectorConnection, resolved core.ResolvedBinding) ([]core.ToolGrant, []string, string, error) {
-	listed := map[string]string{}
-	for _, kind := range sourceKinds(resolved.Manifest) {
-		source, found := m.options.Connectors.Registry.ToolSources[kind]
-		if !found {
-			m.logger.Warn("a connector binding cannot be opened: no such tool source", "connector", binding.Name, "source", kind)
-			return nil, nil, unavailableOpenFailed, nil
+func (m *Manager) patternGrants(ctx context.Context, binding store.ConnectorBinding, connection store.ConnectorConnection,
+	resolved core.ResolvedBinding, latest core.Manifest) ([]core.ToolGrant, []string, string, error) {
+	listed := map[string]core.ToolSpec{}
+	mcpListed := core.MCPListed{}
+	lists := core.ListedDigests{}
+	sources, reason := m.discover(ctx, binding.Name, resolved)
+	if reason != "" {
+		return nil, nil, reason, nil
+	}
+	for _, source := range sources {
+		for _, spec := range source.specs {
+			listed[spec.Name] = spec
 		}
-		specs, err := source.Discover(ctx, resolved)
-		if err != nil {
-			m.logger.Warn("a connector binding cannot be opened", "connector", binding.Name, "error", err)
-			return nil, nil, unavailableOpenFailed, nil
-		}
-		for _, spec := range specs {
-			listed[spec.Name] = spec.SchemaDigest
-		}
+		mcpListed.Add(source.kind, source.specs)
+		lists.Add(source.specs)
 	}
 	patterns := []string{}
 	if binding.ToolPatterns != nil {
@@ -719,7 +727,7 @@ func (m *Manager) patternGrants(ctx context.Context, binding store.ConnectorBind
 	first := map[string]string{}
 	for _, name := range matched {
 		if _, pinned := pins[name]; !pinned {
-			first[name] = listed[name]
+			first[name] = listed[name].SchemaDigest
 		}
 	}
 	if len(first) > 0 {
@@ -729,21 +737,114 @@ func (m *Manager) patternGrants(ctx context.Context, binding store.ConnectorBind
 		}
 	}
 	var missed []string
+	maskedDigests := map[string]string{}
 	grants := make([]core.ToolGrant, 0, len(matched))
 	for _, name := range matched {
 		pin, pinned := pins[name]
-		if !pinned || pin != listed[name] {
+		spec := listed[name]
+		// A pin that some source lists for the tool is the tool the connection was granted, whichever source
+		// comes last. A pin no source lists is granted as the mcp source lists the tool when Stream approved
+		// that, and the pin stays as it is. Only a tool the mcp source listed can be approved, since the latest
+		// revision may name an http tool of an earlier one.
+		if pinned && pin != spec.SchemaDigest {
+			if lists.Lists(name, pin) {
+				spec.SchemaDigest = pin
+			} else if approved, ok := latest.ApprovedSpec(mcpListed, name, connection.Metadata); ok {
+				spec, pin = approved, approved.SchemaDigest
+			}
+		}
+		if !pinned || pin != spec.SchemaDigest {
 			missed = append(missed, name)
+			if digest, ok := latest.MaskedDigest(mcpListed, name, connection.Metadata); ok {
+				maskedDigests[name] = digest
+			}
 			continue
 		}
 		grants = append(grants, core.ToolGrant{Name: name, SchemaDigest: pin})
 	}
 	if len(missed) > 0 {
 		m.logger.Warn("a tool a pattern matches is not offered: the connection no longer lists it with the "+
-			"schema it was pinned at, validate reports it as needs_reapproval, and approving it (POST .../tools/approve) or a reconnect gives it back",
-			"connector", binding.Name, "connection", connection.ID, "tools", missed)
+			"schema it was pinned at, validate reports it as needs_reapproval, and approving it (POST .../tools/approve), a reconnect or Stream approving the new schema in the manifest gives it back",
+			append([]any{"connector", binding.Name, "connection", connection.ID, "tools", missed}, digestAttr(missed, maskedDigests)...)...)
 	}
 	return grants, missed, "", nil
+}
+
+// digestAttr is the log attribute masked_digests, "name=digest" for each of names that digests
+// holds, so a log line says what Stream approves to give the tool back. It is nil when none.
+func digestAttr(names []string, digests map[string]string) []any {
+	var lines []string
+	for _, name := range names {
+		if digest, found := digests[name]; found {
+			lines = append(lines, name+"="+digest)
+		}
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+	return []any{"masked_digests", lines}
+}
+
+// discovered are the tools one tool source of a binding lists.
+type discovered struct {
+	kind  string
+	specs []core.ToolSpec
+}
+
+// discover lists the tools of each tool source of the connection's manifest, in the manifest's
+// order. It says why the binding cannot be used when a source is missing or cannot list.
+func (m *Manager) discover(ctx context.Context, alias string, resolved core.ResolvedBinding) ([]discovered, string) {
+	var sources []discovered
+	for _, kind := range sourceKinds(resolved.Manifest) {
+		source, found := m.options.Connectors.Registry.ToolSources[kind]
+		if !found {
+			m.logger.Warn("a connector binding cannot be opened: no such tool source", "connector", alias, "source", kind)
+			return nil, unavailableOpenFailed
+		}
+		specs, err := source.Discover(ctx, resolved)
+		if err != nil {
+			m.logger.Warn("a connector binding cannot be opened", "connector", alias, "error", err)
+			return nil, unavailableOpenFailed
+		}
+		sources = append(sources, discovered{kind: kind, specs: specs})
+	}
+	return sources, ""
+}
+
+// approveNamed gives each session grant of binding that names its tool alone, and that pinGrants
+// pinned, the approval of latest, the connector's latest manifest. A grant with a digest that the
+// config wrote takes none, since that digest is for its admin to change, and neither does a tool
+// with no pin, which the list pinGrants read did not hold. A pin that a source lists for the tool
+// takes none either: it is that tool, so an approval of another source's tool of the same name
+// never offers it too. Only a tool with approved digests, on a manifest with a source beside the
+// mcp one, needs the list. It says why the binding cannot be used when the provider cannot list
+// its tools.
+func (m *Manager) approveNamed(ctx context.Context, binding store.ConnectorBinding, connection store.ConnectorConnection,
+	resolved core.ResolvedBinding, grants []core.ToolGrant, latest core.Manifest) (string, error) {
+	var listed core.ListedDigests
+	for i, grant := range binding.Tools {
+		if grant.SchemaDigest != "" || grants[i].SchemaDigest == "" {
+			continue
+		}
+		approval := latest.Approval(grant.Name, connection.Metadata)
+		if len(approval.Digests) > 0 && len(sourceKinds(resolved.Manifest)) > 1 {
+			if listed == nil {
+				sources, reason := m.discover(ctx, binding.Name, resolved)
+				if reason != "" {
+					return reason, nil
+				}
+				listed = core.ListedDigests{}
+				for _, source := range sources {
+					listed.Add(source.specs)
+				}
+			}
+			if listed.Lists(grant.Name, grants[i].SchemaDigest) {
+				approval = core.ToolApproval{}
+			}
+		}
+		grants[i].Approval = approval
+	}
+	return "", nil
 }
 
 // pinGrants gives each of a session binding's grants that names its tool alone the digest the
@@ -773,18 +874,12 @@ func (m *Manager) pinGrants(ctx context.Context, alias string, connection store.
 	}
 	if slices.ContainsFunc(named, func(i int) bool { _, pinned := pins[grants[i].Name]; return !pinned }) {
 		listed := map[string]string{}
-		for _, kind := range sourceKinds(resolved.Manifest) {
-			source, found := m.options.Connectors.Registry.ToolSources[kind]
-			if !found {
-				m.logger.Warn("a connector binding cannot be opened: no such tool source", "connector", alias, "source", kind)
-				return unavailableOpenFailed, nil
-			}
-			specs, err := source.Discover(ctx, resolved)
-			if err != nil {
-				m.logger.Warn("a connector binding cannot be opened", "connector", alias, "error", err)
-				return unavailableOpenFailed, nil
-			}
-			for _, spec := range specs {
+		sources, reason := m.discover(ctx, alias, resolved)
+		if reason != "" {
+			return reason, nil
+		}
+		for _, source := range sources {
+			for _, spec := range source.specs {
 				listed[spec.Name] = spec.SchemaDigest
 			}
 		}

@@ -3468,7 +3468,7 @@ components:
           description: If true, the tool only reads data on the latest revision of the connector. For an HTTP tool, it also only reads on the connection's revision at this digest. For an MCP tool, it also only reads on the connection's revision if a later revision changes fields that the connection uses. Beside a sensitive connector, an agent config accepts such a tool without require_approval by name for MCP, or at the latest revision's schema_digest for HTTP.
           type: boolean
         schema_digest:
-          description: The SHA-256 digest of the tool definition. If an agent config grants the tool without a schema_digest, a session pins the tool at this digest. If the digest changes, sessions do not use the tool until you approve it again.
+          description: 'The SHA-256 digest of the tool definition. If an agent config grants the tool without a schema_digest, a session pins the tool at this digest. If the digest changes, sessions do not use the tool until you approve it again. For a tool of a built-in connector, Stream may have approved the new definition already. Then sessions keep using the tool and you do not approve it. If the description holds a value of the connection, such as the id of the signed-in user, Stream approves the digest with that value replaced, so the approved digest is not this one: a session that leaves the tool out logs it as masked_digests. A digest that an agent config sets is not covered by Stream''s approval: save the config again with the new digest.'
           type: string
       required:
         - name
@@ -3548,7 +3548,7 @@ components:
       description: The result of a validate of a connection. The router asks the provider for the tools with the credential of the connection.
       properties:
         changed_tools:
-          description: The names of the pinned tools whose schema at the provider changed, sorted. It is present only with needs_reapproval. The name (instructions) means that the MCP server of a custom connector changed its instructions.
+          description: The names of the pinned tools whose schema at the provider changed, sorted. A tool of a built-in connector that Stream approved at its new schema is not in the list. It is present only with needs_reapproval. The name (instructions) means that the MCP server of a custom connector changed its instructions.
           items:
             type: string
           nullable: true
@@ -3592,7 +3592,7 @@ components:
           type: array
       type: object
     ConnectionValidationStatus:
-      description: 'The result of a validate. With connected, the credential works and the router listed the tools. With pending, the connection has no credentials. With needs_reauthorization, the provider does not accept the credential: connect the connection again. If the code is connector_credential_rejected, save the credentials again. With needs_scopes, the grant does not have all the scopes that the tools need: missing_scopes has them. With needs_reapproval, the provider changed the schema of a pinned tool, and sessions do not use the tool until you approve it again: changed_tools has the tools. With failed, the router could not list the tools, or the provider refused a consent (code connector_consent_refused): error has the reason.'
+      description: 'The result of a validate. With connected, the credential works and the router listed the tools. With pending, the connection has no credentials. With needs_reauthorization, the provider does not accept the credential: connect the connection again. If the code is connector_credential_rejected, save the credentials again. With needs_scopes, the grant does not have all the scopes that the tools need: missing_scopes has them. With needs_reapproval, the provider changed the schema of a pinned tool, and sessions do not use the tool until you approve it again: changed_tools has the tools. A tool of a built-in connector that Stream approved at its new schema is not one of them. With failed, the router could not list the tools, or the provider refused a consent (code connector_consent_refused): error has the reason.'
       enum:
         - connected
         - pending
@@ -4348,7 +4348,7 @@ components:
           minLength: 1
           type: string
         schema_digest:
-          description: The SHA-256 of the name, description and input schema of the tool. If the schema changes, the agent no longer gets the tool. You must set it in a fixed binding. In a session binding, by default, the first session of each connection pins the current digest.
+          description: The SHA-256 of the name, description and input schema of the tool. If the schema changes, the agent no longer gets the tool. Save the config again with the new digest. Stream's approval of a new schema does not give the tool back while you set the digest here. You must set it in a fixed binding. In a session binding, by default, the first session of each connection pins the current digest.
           pattern: ^[a-f0-9]{64}$
           type: string
       required:
@@ -17016,7 +17016,7 @@ paths:
   /v1/agents/connections/{id}/tools/approve:
     post:
       description: |-
-        Pins tools of the connection at their current schema, for the current grant of the connection. A session pins a tool when it first offers the tool to the model. If the provider later lists the tool with a different schema, sessions do not use the tool, and a validate gives needs_reapproval. This operation gives the tools back to sessions. An OAuth connection can also connect again, which starts a new grant.
+        Pins tools of the connection at their current schema, for the current grant of the connection. A session pins a tool when it first offers the tool to the model. If the provider later lists the tool with a different schema, sessions do not use the tool, and a validate gives needs_reapproval. This operation gives the tools back to sessions. An OAuth connection can also connect again, which starts a new grant. For a built-in connector, Stream can approve a new schema of a tool itself. Then sessions use the tool and you do not need this operation. That approval does not apply to a schema_digest that an agent config grants.
 
         Each tool must be in the list of GET .../tools, with the schema_digest of that list. If a tool is not in the list, the response is a 400. If a schema_digest is different, the response is a 409. If a pin or the grant changes during the approval, the response is a 409. If the router refuses the approval, it approves no tools. The next session uses the approved tools. last_validation does not change until the next validate. The router records one tool_reapproved audit row with the tools and their digests. To change a schema_digest that an agent config grants, update the agent config.
 
@@ -17075,7 +17075,7 @@ paths:
       summary: Approve the tools of a connection again
   /v1/agents/connections/{id}/validate:
     post:
-      description: 'Gets the credential of the connection and asks the provider for the tools of the connection. The router renews the credential if necessary. GET .../tools then shows the tools. If the connection is not connected, the router does not ask the provider. The router compares the granted scopes with the scopes that the tools need: all tools, or the tools in the body. If scopes are missing, the status is needs_scopes. The router also compares the pinned tools with the list. If a tool has a different schema, the status is needs_reapproval, and sessions do not use the tool. If both occur, the status is needs_scopes. A pinned tool that the provider does not list now is not in changed_tools. If the instructions of the MCP server changed, sessions do not add them to the prompt of the agent. A validate does not pin tools again: use POST .../tools/approve. After the approval, or after an OAuth connection connects again, sessions use the changed tools and instructions. If the caller cannot read the connection, the response is a 404. If the connector no longer takes the owner.type of the connection, the response is a 409. A client device cannot call it.'
+      description: 'Gets the credential of the connection and asks the provider for the tools of the connection. The router renews the credential if necessary. GET .../tools then shows the tools. If the connection is not connected, the router does not ask the provider. The router compares the granted scopes with the scopes that the tools need: all tools, or the tools in the body. If scopes are missing, the status is needs_scopes. The router also compares the pinned tools with the list. If a tool has a different schema, the status is needs_reapproval, and sessions do not use the tool. If both occur, the status is needs_scopes. A tool of a built-in connector that Stream approved at the schema listed now is no change: a session that pinned the tool uses it, and it is not in changed_tools. Stream approves a description that holds a value of the connection, such as the id of the signed-in user, with that value replaced, so GET .../tools can show another digest than the one Stream approved. A pinned tool that the provider does not list now is not in changed_tools. If the instructions of the MCP server changed, sessions do not add them to the prompt of the agent. A validate does not pin tools again: use POST .../tools/approve. After the approval, or after an OAuth connection connects again, sessions use the changed tools and instructions. If the caller cannot read the connection, the response is a 404. If the connector no longer takes the owner.type of the connection, the response is a 409. A client device cannot call it.'
       operationId: validateConnection
       parameters:
         - description: The ID of the connection.

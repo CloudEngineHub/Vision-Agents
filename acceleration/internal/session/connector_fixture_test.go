@@ -6,14 +6,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -522,6 +525,37 @@ func (p *accountsProvider) redescribe(account, description string) {
 	changed := *toolWhoami
 	changed.Description = description
 	p.servers[account].AddTool(&changed, whoami(account))
+}
+
+// hideFromTheNextList has account's server leave name out of its next tools/list only, until
+// forget rebuilds the server.
+func (p *accountsProvider) hideFromTheNextList(account, name string) {
+	var hidden atomic.Bool
+	p.servers[account].AddReceivingMiddleware(func(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+		return func(ctx context.Context, method string, request mcpsdk.Request) (mcpsdk.Result, error) {
+			result, err := next(ctx, method, request)
+			if listed, ok := result.(*mcpsdk.ListToolsResult); ok && err == nil && hidden.CompareAndSwap(false, true) {
+				kept := *listed
+				kept.Tools = slices.DeleteFunc(slices.Clone(listed.Tools), func(tool *mcpsdk.Tool) bool { return tool.Name == name })
+				return &kept, nil
+			}
+			return result, err
+		}
+	})
+}
+
+// failTheNextList has account's server answer its next tools/list with an error, and later ones as
+// they were, until forget rebuilds the server.
+func (p *accountsProvider) failTheNextList(account string) {
+	var failed atomic.Bool
+	p.servers[account].AddReceivingMiddleware(func(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+		return func(ctx context.Context, method string, request mcpsdk.Request) (mcpsdk.Result, error) {
+			if method == "tools/list" && failed.CompareAndSwap(false, true) {
+				return nil, errors.New("the provider cannot list its tools")
+			}
+			return next(ctx, method, request)
+		}
+	})
 }
 
 // streamFirst has the provider answer tools/call as an SSE stream whose headers go out first.

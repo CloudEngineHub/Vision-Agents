@@ -33,6 +33,16 @@ type Toolset struct {
 	targets map[string]target
 	// instructions are what the server answered initialize with.
 	instructions string
+	// maskedDigests are the digests, with the grant's masks applied, of the granted tools that
+	// Open left out because their schema changed, by name.
+	maskedDigests map[string]string
+}
+
+// MaskedDigests is what Stream approves to give back a granted tool that Open left out because
+// its schema changed: the tool's digest after the grant's masks, by name. A grant with no masks
+// has none, since the tool's own digest is what GET .../tools shows.
+func (t *Toolset) MaskedDigests() map[string]string {
+	return t.maskedDigests
 }
 
 var _ core.Toolset = (*Toolset)(nil)

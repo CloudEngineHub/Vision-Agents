@@ -525,7 +525,7 @@ func (s *ConnectionToolsSuite) TestABuiltInConnectionShowsNoInstructions() {
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+id+"/credentials", s.bearerToken(1, s.token), nil))
 	s.provider.InstructMCP("Quote ticket ids whole.")
 	s.T().Cleanup(func() { s.provider.InstructMCP("") })
-	s.pin(id, map[string]string{core.InstructionsPin: "pinned-before-it-changed"})
+	s.pin(id, map[string]string{core.InstructionsPin: pinnedBefore})
 
 	validation := s.validate(id)
 	var tools ConnectionTools
@@ -1490,7 +1490,7 @@ func (s *ConnectionToolsSuite) TestAConnectionWithNoChangedToolValidatesAsOnBase
 
 func (s *ConnectionToolsSuite) TestAToolListedAtAnotherSchemaThanItsPinValidatesAsNeedsReapproval() {
 	id := s.connected(bearer.Name)
-	s.pin(id, map[string]string{"fail": "pinned-before-it-changed", "echo": "pinned-before-it-changed"})
+	s.pin(id, map[string]string{"fail": pinnedBefore, "echo": pinnedBefore})
 
 	validation := s.validate(id)
 
@@ -1508,14 +1508,14 @@ func (s *ConnectionToolsSuite) TestAToolListedAtAnotherSchemaThanItsPinValidates
 
 func (s *ConnectionToolsSuite) TestAValidateNeverPinsAChangedToolAgain() {
 	id := s.connected(bearer.Name)
-	s.pin(id, map[string]string{"echo": "pinned-before-it-changed"})
+	s.pin(id, map[string]string{"echo": pinnedBefore})
 
 	s.validate(id)
 	again := s.validate(id)
 
 	pins, err := s.store.ConnectorToolPins.Select(context.Background(), id, s.connectedAt(id))
 	s.Require().NoError(err)
-	s.Equal(map[string]string{"echo": "pinned-before-it-changed"}, pins)
+	s.Equal(map[string]string{"echo": pinnedBefore}, pins)
 	s.Equal(validationNeedsReapproval, string(again.Status))
 	s.Equal([]string{"echo"}, again.ChangedTools)
 }
@@ -1561,7 +1561,7 @@ func (s *ConnectionToolsSuite) TestAConsentThatFinishesWhileTheToolsAreListedIsR
 // drift report, since a session offers every tool of the connection.
 func (s *ConnectionToolsSuite) TestEveryPinIsCheckedNotOnlyTheToolsTheBodyNames() {
 	id := s.connected(bearer.Name)
-	s.pin(id, map[string]string{"fail": "pinned-before-it-changed"})
+	s.pin(id, map[string]string{"fail": pinnedBefore})
 
 	var validation ConnectionValidation
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/connections/"+id+"/validate",
@@ -1587,7 +1587,7 @@ func (s *ConnectionToolsSuite) TestAPinOfAnEarlierGrantIsNotAChange() {
 // a new grant, which approves the changed tool too.
 func (s *ConnectionToolsSuite) TestAGrantLackingAScopeIsReportedBeforeAChangedTool() {
 	id := s.scoped("chat:write")
-	s.pin(id, map[string]string{"echo": "pinned-before-it-changed"})
+	s.pin(id, map[string]string{"echo": pinnedBefore})
 
 	validation := s.validate(id)
 
@@ -1601,7 +1601,7 @@ func (s *ConnectionToolsSuite) TestAGrantLackingAScopeIsReportedBeforeAChangedTo
 // connector.
 func (s *ConnectionToolsSuite) TestAValidateCountsEachChangedToolOfABuiltIn() {
 	id := s.builtInConnected()
-	s.pin(id, map[string]string{"fail": "pinned-before-it-changed", "echo": "pinned-before-it-changed"})
+	s.pin(id, map[string]string{"fail": pinnedBefore, "echo": pinnedBefore})
 
 	validation := s.validate(id)
 
@@ -1630,7 +1630,7 @@ func (s *ConnectionToolsSuite) TestAValidateCountsNoToolThatDidNotChange() {
 
 func (s *ConnectionToolsSuite) TestAValidateCountsNoChangedToolOfACustomConnector() {
 	id := s.connected(bearer.Name)
-	s.pin(id, map[string]string{"echo": "pinned-before-it-changed"})
+	s.pin(id, map[string]string{"echo": pinnedBefore})
 
 	validation := s.validate(id)
 
@@ -1649,7 +1649,7 @@ func (s *ConnectionToolsSuite) TestAValidateCountsNoChangedToolOfABuiltInWhoseSe
 	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections",
 		appOwned(s.builtinID, "path", strings.TrimPrefix(fakeprovider.PathMCP, "/")), &created))
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+created.ID+"/credentials", s.bearerToken(1, s.token), nil))
-	s.pin(created.ID, map[string]string{"echo": "pinned-before-it-changed"})
+	s.pin(created.ID, map[string]string{"echo": pinnedBefore})
 
 	validation := s.validate(created.ID)
 
@@ -1672,7 +1672,7 @@ func (s *ConnectionToolsSuite) TestAValidateCountsNoChangedHTTPToolOfABuiltIn() 
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), fstest.MapFS{s.builtinID + ".yaml": {Data: []byte(manifest)}}))
 	id := s.connectionTo(s.builtinID)
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+id+"/credentials", s.bearerToken(1, s.token), nil))
-	s.pin(id, map[string]string{"echo": "pinned-before-it-changed", "read_thing": "pinned-by-an-older-router"})
+	s.pin(id, map[string]string{"echo": pinnedBefore, "read_thing": "pinned-by-an-older-router"})
 
 	validation := s.validate(id)
 

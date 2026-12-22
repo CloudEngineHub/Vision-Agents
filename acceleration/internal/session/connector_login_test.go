@@ -1854,7 +1854,7 @@ func (s *ConnectorLoginSuite) TestALoginOnADriftedToolOpensWithTheOtherTools() {
 	var logged bytes.Buffer
 	manager.logger = slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	d := s.heldOn(manager, s.config(s.chosen("crm", "whoami", "echo")))
-	s.provider.redescribe("primary", "Says which account this is, and now something else too.")
+	s.provider.redescribe("primary", changedWhoami)
 
 	answer := s.callInBackground(s.ctx, d, "call-1", "crm__call_tool", `{"tool":"echo","arguments":{"note":"hi"}}`)
 	s.Require().Eventually(func() bool { return s.stepOf("call-1") != nil }, 5*time.Second, 10*time.Millisecond)
@@ -1893,7 +1893,7 @@ func (s *ConnectorLoginSuite) TestALoginOnADriftedToolPickedUpWhileTheCallWaitsS
 	var logged bytes.Buffer
 	manager.logger = slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	d := s.heldOn(manager, s.config(s.chosen("crm", "whoami", "echo")))
-	s.provider.redescribe("primary", "Says which account this is, and now something else too.")
+	s.provider.redescribe("primary", changedWhoami)
 
 	answer := s.callInBackground(s.ctx, d, "call-1", "crm__call_tool", `{"tool":"whoami"}`)
 	s.Require().Eventually(func() bool { return s.stepOf("call-1") != nil }, 5*time.Second, 10*time.Millisecond)

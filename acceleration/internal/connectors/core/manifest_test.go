@@ -433,14 +433,14 @@ func (s *ManifestSuite) TestARevisionThatReplacesAClientRegistrationReadsOtherwi
 }
 
 // readsAsConnectionIgnores is every field ReadsAsConnection leaves out, by name. Any other
-// field of Manifest, Input or SourceRule counts, so one added later counts until it is named here
+// field of Manifest, Input, SourceRule or ToolRule counts, so one added later counts until it is named here
 // with the check that reads it.
 var readsAsConnectionIgnores = map[string]bool{
 	"Revision": true, "BrokenRevisions": true, "Sensitive": true, "Owners": true,
 	"Category": true, "Description": true, "Setup": true, "ProviderApp": true,
 	"Input.Label": true, "Input.Description": true,
-	"SourceRule.Outbound": true, "SourceRule.ReadOnlyTools": true,
-	"SandboxRule.Reads": true, "ReplyRule.Flags": true,
+	"SourceRule.Outbound": true, "SourceRule.ReadOnlyTools": true, "SourceRule.MaskedCaptures": true,
+	"ToolRule.ApprovedDigests": true, "SandboxRule.Reads": true, "ReplyRule.Flags": true,
 }
 
 // filled is a non-zero value of t, every field of a struct set.
@@ -505,6 +505,21 @@ func (s *ManifestSuite) TestEveryFieldCountsForAConnectionUnlessItIsNamedAsIgnor
 		check("SourceRule."+f.Name, func(m *Manifest) {
 			reflect.ValueOf(&m.ToolSources[0]).Elem().Field(i).Set(filled(f.Type))
 		})
+	}
+	// A tool rule of a later revision that needs no scope only approves digests, so each case
+	// starts from a rule that needs one.
+	tt := reflect.TypeFor[ToolRule]()
+	for i := range tt.NumField() {
+		f := tt.Field(i)
+		name := "ToolRule." + f.Name
+		seen[name] = true
+		rule := func() Manifest {
+			return Manifest{ToolSources: []SourceRule{{Tools: []ToolRule{{NeedsScopes: []string{"read"}}}}}}
+		}
+		base, changed := rule(), rule()
+		reflect.ValueOf(&changed.ToolSources[0].Tools[0]).Elem().Field(i).Set(filled(f.Type))
+		s.Equal(readsAsConnectionIgnores[name], base.ReadsAsConnection(changed), name)
+		s.Equal(readsAsConnectionIgnores[name], changed.ReadsAsConnection(base), name)
 	}
 	it := reflect.TypeFor[Input]()
 	for i := range it.NumField() {

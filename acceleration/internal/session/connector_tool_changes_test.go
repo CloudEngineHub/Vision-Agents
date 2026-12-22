@@ -26,7 +26,7 @@ func (s *AttachConnectorsSuite) TestEachNamedGrantWhoseToolChangedSinceItsPinIsC
 	spec := s.spec(s.config(byName(s.chosen("crm", "whoami", "secret", "slow"))), "alice", map[string]string{"crm": alice})
 	_, _, _, err := s.attach(spec)
 	s.Require().NoError(err)
-	s.provider.redescribe("primary", "Says which account this is, and now something else too.")
+	s.provider.redescribe("primary", changedWhoami)
 	s.provider.addTool("primary", "secret", "Reads the secret, and now something else too.")
 
 	_, tools, unavailable, err := s.attach(spec)
@@ -46,7 +46,7 @@ func (s *AttachConnectorsSuite) TestAPatternMatchedToolChangedSinceItsPinIsCount
 	spec := s.spec(s.config(withPatterns(s.chosen("crm"), "*")), "alice", map[string]string{"crm": alice})
 	_, _, _, err := s.attach(spec)
 	s.Require().NoError(err)
-	s.provider.redescribe("primary", "Says which account this is, and now something else too.")
+	s.provider.redescribe("primary", changedWhoami)
 
 	_, tools, unavailable, err := s.attach(spec)
 
@@ -68,7 +68,7 @@ func (s *AttachConnectorsSuite) TestOnlyAPinCountsAToolAConfigGrantsAtADigest() 
 	s.Require().NoError(err)
 	fixed := s.fixed("crm", s.connection("", "primary"), "secret", "whoami", "slow")
 	fixed.Tools[0].SchemaDigest = staleDigest
-	s.provider.redescribe("primary", "Says which account this is, and now something else too.")
+	s.provider.redescribe("primary", changedWhoami)
 
 	_, tools, unavailable, err := s.attach(s.spec(s.config(fixed), "", nil))
 
@@ -93,7 +93,7 @@ func (s *AttachConnectorsSuite) TestAChangedToolOfACustomConnectorIsNotCounted()
 		_, _, _, err := s.attach(spec)
 		s.Require().NoError(err)
 	}
-	s.provider.redescribe("primary", "Says which account this is, and now something else too.")
+	s.provider.redescribe("primary", changedWhoami)
 
 	for _, spec := range []Spec{named, patterned, s.spec(s.config(stale), "", nil)} {
 		_, tools, _, err := s.attach(spec)
@@ -115,7 +115,7 @@ func (s *AttachConnectorsSuite) TestAChangedToolOfABuiltInWhoseServerTheConnecti
 		_, _, _, err := s.attach(spec)
 		s.Require().NoError(err)
 	}
-	s.provider.redescribe("primary", "Says which account this is, and now something else too.")
+	s.provider.redescribe("primary", changedWhoami)
 
 	for _, spec := range []Spec{named, patterned} {
 		_, tools, unavailable, err := s.attach(spec)
@@ -204,10 +204,8 @@ func (s *AttachConnectorsSuite) TestAnHTTPToolTheManifestWritesIsNotCountedWhenI
 		_, _, _, err := s.attach(spec)
 		s.Require().NoError(err)
 	}
-	_, err := s.store.GlobalDB().ExecContext(s.ctx,
-		"UPDATE connector_tool_pins SET schema_digest = ? WHERE connection_id = ? AND tool_name = ?", staleDigest, alice, "postit")
-	s.Require().NoError(err)
-	s.provider.redescribe("primary", "Says which account this is, and now something else too.")
+	s.stalePins(alice, "postit")
+	s.provider.redescribe("primary", changedWhoami)
 
 	for _, spec := range []Spec{named, patterned} {
 		_, tools, unavailable, err := s.attach(spec)

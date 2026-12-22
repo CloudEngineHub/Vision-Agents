@@ -133,6 +133,7 @@ func (ConnectionValidationStatus) Schema(registry huma.Registry) *huma.Schema {
 			"With needs_scopes, the grant does not have all the scopes that the tools need: missing_scopes has them. "+
 			"With needs_reapproval, the provider changed the schema of a pinned tool, and sessions do not use the tool "+
 			"until you approve it again: changed_tools has the tools. "+
+			"A tool of a built-in connector that Stream approved at its new schema is not one of them. "+
 			"With failed, the router could not list the tools, or the provider refused a consent "+
 			"(code connector_consent_refused): error has the reason.",
 		validationConnected, validationPending, validationNeedsReauthorization, validationNeedsScopes,
@@ -161,7 +162,7 @@ type ConnectionValidation struct {
 	Status        ConnectionValidationStatus `json:"status"`
 	Code          string                     `json:"code,omitempty" doc:"The code for a status other than connected. With needs_scopes, the code is connector_scope_required. With needs_reapproval, the code is connector_tool_schema_changed. With needs_reauthorization, the code is connector_credential_rejected for a bearer, api_key or none connection: save the credentials again with PUT .../credentials."`
 	MissingScopes []string                   `json:"missing_scopes,omitempty" doc:"The scopes that the checked tools need and that the grant does not have, sorted. Only with needs_scopes."`
-	ChangedTools  []string                   `json:"changed_tools,omitempty" doc:"The names of the pinned tools whose schema at the provider changed, sorted. It is present only with needs_reapproval. The name (instructions) means that the MCP server of a custom connector changed its instructions."`
+	ChangedTools  []string                   `json:"changed_tools,omitempty" doc:"The names of the pinned tools whose schema at the provider changed, sorted. A tool of a built-in connector that Stream approved at its new schema is not in the list. It is present only with needs_reapproval. The name (instructions) means that the MCP server of a custom connector changed its instructions."`
 	Error         string                     `json:"error,omitempty" doc:"The reason for a status other than connected, for a person to read."`
 	ToolsDigest   string                     `json:"tools_digest,omitempty" doc:"The digest of the tool list in GET .../tools. It is absent if the validate did not list the tools."`
 	CheckedAt     *time.Time                 `json:"checked_at,omitempty" doc:"The time when the router listed the tools. It is absent if the validate did not list the tools."`
@@ -181,7 +182,7 @@ type ConnectionTool struct {
 	Name         string         `json:"name" doc:"The name of the tool at the provider. An agent config grants the tool by this name."`
 	Description  string         `json:"description"`
 	InputSchema  map[string]any `json:"input_schema" doc:"The JSON Schema of the arguments."`
-	SchemaDigest string         `json:"schema_digest" doc:"The SHA-256 digest of the tool definition. If an agent config grants the tool without a schema_digest, a session pins the tool at this digest. If the digest changes, sessions do not use the tool until you approve it again."`
+	SchemaDigest string         `json:"schema_digest" doc:"The SHA-256 digest of the tool definition. If an agent config grants the tool without a schema_digest, a session pins the tool at this digest. If the digest changes, sessions do not use the tool until you approve it again. For a tool of a built-in connector, Stream may have approved the new definition already. Then sessions keep using the tool and you do not approve it. If the description holds a value of the connection, such as the id of the signed-in user, Stream approves the digest with that value replaced, so the approved digest is not this one: a session that leaves the tool out logs it as masked_digests. A digest that an agent config sets is not covered by Stream's approval: save the config again with the new digest."`
 	NeedsScopes  []string       `json:"needs_scopes,omitempty" doc:"The scopes that the connector declares for a call of the tool."`
 	ReadOnly     bool           `json:"read_only" doc:"If true, the tool only reads data on the latest revision of the connector. For an HTTP tool, it also only reads on the connection's revision at this digest. For an MCP tool, it also only reads on the connection's revision if a later revision changes fields that the connection uses. Beside a sensitive connector, an agent config accepts such a tool without require_approval by name for MCP, or at the latest revision's schema_digest for HTTP."`
 }
@@ -247,6 +248,10 @@ func (s *Server) registerConnectionTools(route *apirouting.Router) {
 			"If scopes are missing, the status is needs_scopes. " +
 			"The router also compares the pinned tools with the list. If a tool has a different schema, the status is " +
 			"needs_reapproval, and sessions do not use the tool. If both occur, the status is needs_scopes. " +
+			"A tool of a built-in connector that Stream approved at the schema listed now is no change: " +
+			"a session that pinned the tool uses it, and it is not in changed_tools. " +
+			"Stream approves a description that holds a value of the connection, such as the id of the signed-in user, " +
+			"with that value replaced, so GET .../tools can show another digest than the one Stream approved. " +
 			"A pinned tool that the provider does not list now is not in changed_tools. " +
 			"If the instructions of the MCP server changed, sessions do not add them to the prompt of the agent. " +
 			"A validate does not pin tools again: use POST .../tools/approve. " +
@@ -531,7 +536,7 @@ func (s *Server) validateConnection(ctx context.Context, request *validateConnec
 			response, err = s.validationAfter(ctx, connection, err, nil)
 		} else {
 			revision = credential.Revision
-			response, err = s.checkConnection(ctx, connection, credential, request.Body, answered)
+			response, err = s.checkConnection(ctx, connection, credential, request.Body, answered, latest.Manifest)
 			if err == nil {
 				// The transport resolves its own credential on every request (core/transport.go), so
 				// one saved or renewed during the check may be what the provider saw and echoed, and
@@ -570,9 +575,10 @@ func (s *Server) validateConnection(ctx context.Context, request *validateConnec
 
 // checkConnection lists the connection's tools through each of its sources with credential,
 // the one Resolve gave, stores the list, and compares the granted scopes with what the tools
-// need. answered is told the provider's answers.
+// need. answered is told the provider's answers. latest is the connector's latest manifest,
+// whose approved digests a changed tool is checked against.
 func (s *Server) checkConnection(ctx context.Context, connection store.ConnectorConnection, credential core.AccessCredential,
-	body *ConnectionValidationRequest, answered *lastAnswer) (*validationResponse, error) {
+	body *ConnectionValidationRequest, answered *lastAnswer, latest core.Manifest) (*validationResponse, error) {
 	ref := core.ConnectionRef{CustomerID: connection.CustomerID, ConnectionID: connection.ID}
 	scheme, found := s.connectors.Schemes[connection.AuthScheme]
 	if !found {
@@ -606,6 +612,7 @@ func (s *Server) checkConnection(ctx context.Context, connection store.Connector
 	// line of a refused credential, as a session's tool call does (session.dispatcher.send).
 	observed, exchange := core.WithExchange(ctx)
 	var specs []core.ToolSpec
+	mcpListed := core.MCPListed{}
 	// What a custom connector's server says about its tools goes into the agent's instructions
 	// (session.instructionsPinned), so it is stored beside the tools and checked against its pin.
 	var said []store.ConnectorTool
@@ -635,6 +642,7 @@ func (s *Server) checkConnection(ctx context.Context, connection store.Connector
 			return s.afterRefusal(ctx, connection, credential, err, answered, exchange, refused)
 		}
 		specs = append(specs, listed...)
+		mcpListed.Add(kind, listed)
 		if says {
 			said = append(said, store.ConnectorTool{Name: core.InstructionsPin, Description: text,
 				SchemaDigest: core.InstructionsDigest(text)})
@@ -701,7 +709,10 @@ func (s *Server) checkConnection(ctx context.Context, connection store.Connector
 	for _, instructions := range said {
 		specs = append(specs, core.ToolSpec{Name: instructions.Name, SchemaDigest: instructions.SchemaDigest})
 	}
-	changed := changedTools(specs, pins)
+	changed := changedTools(specs, pins, func(spec core.ToolSpec) bool {
+		_, approved := latest.ApprovedSpec(mcpListed, spec.Name, resolved.Metadata)
+		return approved
+	})
 	toolchanges.Count(definition.Manifest, changed)
 	validation := ConnectionValidation{ConnectionID: connection.ID, Status: validationConnected,
 		ToolsDigest: digest, CheckedAt: &listedAt}
@@ -781,10 +792,11 @@ func checkCredential(ctx context.Context, client *http.Client, manifest core.Res
 // changedTools is the listed tools pinned at another schema digest than the one listed now, by
 // name, sorted. A pinned tool specs does not hold is left out: the provider dropped it, and
 // approving it again cannot bring it back, so a session not offering it is no drift to report.
-func changedTools(specs []core.ToolSpec, pins map[string]string) []string {
+// A tool that Stream approved as listed is left out too, since a session offers it.
+func changedTools(specs []core.ToolSpec, pins map[string]string, approved func(core.ToolSpec) bool) []string {
 	var changed []string
 	for _, spec := range specs {
-		if pin, pinned := pins[spec.Name]; pinned && pin != spec.SchemaDigest {
+		if pin, pinned := pins[spec.Name]; pinned && pin != spec.SchemaDigest && !approved(spec) {
 			changed = append(changed, spec.Name)
 		}
 	}

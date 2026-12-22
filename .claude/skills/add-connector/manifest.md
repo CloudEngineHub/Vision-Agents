@@ -126,6 +126,28 @@ apps that Stream staff link to it (`connectors` skill, section 1). Do not copy t
   revision that drops another scheme, its `scheme_endpoints` and an input nothing else names
   leaves a connection of the remaining scheme `current`. A stored value of a dropped input is
   left out when the connection is read, so its next consent works.
+- **To approve a provider's edit of a tool**, add its new digest to the tool's `approved_digests`
+  under `tool_sources[].tools[]`, in a new revision. Such a rule needs no `needs_scopes`. Only a
+  tool of the first `mcp` source can be approved: `Validate` refuses a name that an `http` source of
+  the manifest defines, and `approved_digests` or `masked_captures` on any other source. Take the digest from `schema_digest` in `listConnectionTools`
+  (`GET /v1/agents/connections/{id}/tools`) of a connection that validated after the change.
+  A tool whose description holds a value that `masked_captures` names (Slack's `user_id`) is
+  different, since that `schema_digest` holds the user's id. The router logs the digest to approve,
+  with the id replaced, when a session leaves a pinned tool out: the line says `masked_digests`,
+  as `name=digest`. Copy it from there, and never compute it by hand.
+- **An approval reaches every connection, and only the pins.** Every connection reads the latest
+  revision, so none needs a reconnect and none shows `outdated`. A session that pinned the tool
+  uses it, unless the pin is a tool that a source of the connection lists: then the session offers
+  that tool, and an approval of an mcp tool never offers an http tool of the same name. A session whose agent config fixes the tool's digest still leaves it out, until its
+  admin saves the config again. To withdraw the approval, remove the digest in a new revision: a
+  session opened after it leaves the tool out again, and a session already open keeps the tool
+  (`providers/AGENTS.md`).
+- **Ship the first approval only after every router runs this build.** A build from before
+  `approved_digests` reads a revision that only adds a rule with `approved_digests` and no
+  `needs_scopes` as a change, so every connection shows `outdated`. The sensitive rule then also
+  judges the revision each connection is on (`internal/connectors/sensitive/sensitive.go:164`),
+  which can refuse a config that the latest revision alone allows. A rollback below this build
+  while such a revision is stored does the same.
 - **To retire a broken revision**, the new revision lists it in `broken_revisions` with a
   reason. Connections on it are asked to sign in again.
 - **Never delete a file to remove a connector.** Its revisions stay for the connections that

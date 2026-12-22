@@ -6,8 +6,6 @@ package mcp
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -122,9 +120,10 @@ func (s *Source) DiscoverInstructions(ctx context.Context, b core.ResolvedBindin
 }
 
 // Open lists the server's tools and keeps only the granted ones whose schema digest still
-// matches the grant, each offered to the model as the binding's alias, Separator and its
-// name. A tool not granted, or whose schema changed since it was granted, is not offered and
-// never called; nor is one whose input schema does not compile.
+// matches the grant, or that the grant's approval approves (Approved), each offered to the
+// model as the binding's alias, Separator and its name. A tool not granted, or whose schema
+// changed since it was granted and is not approved, is not offered and never called; nor is
+// one whose input schema does not compile.
 //
 // The alias must not hold Separator, so the name a model calls splits back into one alias
 // and one tool: two bindings cannot offer the same name.
@@ -137,23 +136,29 @@ func (s *Source) Open(ctx context.Context, b core.ResolvedBinding, grants []core
 	if err != nil {
 		return nil, err
 	}
-	granted := make(map[string]string, len(grants))
+	granted := make(map[string]core.ToolGrant, len(grants))
 	for _, grant := range grants {
-		granted[grant.Name] = grant.SchemaDigest
+		granted[grant.Name] = grant
 	}
 	set := &Toolset{session: session, timeout: b.Binding.Timeout, targets: map[string]target{},
-		instructions: strings.TrimSpace(session.InitializeResult().Instructions)}
+		instructions: strings.TrimSpace(session.InitializeResult().Instructions), maskedDigests: map[string]string{}}
 	for _, tool := range listed {
-		want, found := granted[tool.Name]
+		grant, found := granted[tool.Name]
 		if !found {
 			continue
 		}
 		digest, err := ToolSchemaDigest(tool)
-		if err != nil || digest != want {
+		if err != nil {
 			continue
 		}
 		schema, err := schemaObject(tool.InputSchema)
 		if err != nil {
+			continue
+		}
+		if spec := (core.ToolSpec{Name: tool.Name, Description: tool.Description, InputSchema: schema}); digest != grant.SchemaDigest && !grant.Approval.Approves(spec) {
+			if masked, err := grant.Approval.MaskedDigest(spec); err == nil && len(grant.Approval.Masks) > 0 {
+				set.maskedDigests[tool.Name] = masked
+			}
 			continue
 		}
 		validator, err := compileSchema(schema)
@@ -167,21 +172,9 @@ func (s *Source) Open(ctx context.Context, b core.ResolvedBinding, grants []core
 	return set, nil
 }
 
-// ToolSchemaDigest is the SHA-256, in hex, of the JSON of a tool's name, description and input
-// schema: everything the model is shown. encoding/json writes map keys sorted, so the same
-// schema has the same digest whatever order the server sent it in. The prototype's
-// (internal/mcp/mcp.go:166-178 at cf62af0d).
+// ToolSchemaDigest is core.MCPToolDigest of tool: the digest a grant pins.
 func ToolSchemaDigest(tool *mcp.Tool) (string, error) {
-	data, err := json.Marshal(struct {
-		Name        string `json:"name"`
-		Description string `json:"description"`
-		InputSchema any    `json:"input_schema"`
-	}{Name: tool.Name, Description: tool.Description, InputSchema: tool.InputSchema})
-	if err != nil {
-		return "", stack.Wrap(fmt.Errorf("the input schema of the MCP tool %q is not valid JSON", tool.Name))
-	}
-	digest := sha256.Sum256(data)
-	return hex.EncodeToString(digest[:]), nil
+	return core.MCPToolDigest(tool.Name, tool.Description, tool.InputSchema)
 }
 
 // callClient is the connection's client for an opened Toolset: the same client, with a

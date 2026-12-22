@@ -160,23 +160,39 @@ func (s *SlackSuite) TestRevision15OnlyEnablesRevokeOnDeleteWithAccessToken() {
 // connections on 10 to 15 show as outdated and none is marked broken. Defects caught: a change a
 // connection reads slipped into 16 beside the tools, or a revision marked broken.
 func (s *SlackSuite) TestRevision16OnlyAddsTheScopesOfTenToolsToRevision15() {
-	s.Require().Equal(16, s.manifest.Revision)
-	broken := s.manifest.Broken()
+	sixteen := s.stored(16)
+	broken := sixteen.Broken()
 	for _, revision := range []int{10, 11, 12, 13, 14, 15} {
-		s.False(s.stored(revision).ReadsAsConnection(s.manifest), revision)
+		s.False(s.stored(revision).ReadsAsConnection(sixteen), revision)
 		s.NotContains(broken, revision)
 	}
 	added := []string{"slack_add_list_comment", "slack_add_list_record", "slack_add_reaction", "slack_create_conversation",
 		"slack_create_list", "slack_read_list_comments", "slack_schedule_message", "slack_update_list",
 		"slack_update_list_comment", "slack_update_list_record"}
 
-	without := s.manifest
+	without := sixteen
 	without.Revision = 15
 	without.ToolSources = slices.Clone(without.ToolSources)
 	without.ToolSources[0].Tools = slices.DeleteFunc(slices.Clone(without.ToolSources[0].Tools), func(tool core.ToolRule) bool {
 		return slices.Contains(added, tool.Name)
 	})
 	s.Equal(s.stored(15), without)
+}
+
+// Revision 17 only masks the signed-in user's id, which a session and a validate read from the
+// latest revision, so a connection on 16 stays current. Defects caught: another change slipped
+// into 17, the mask left out, or a revision marked broken.
+func (s *SlackSuite) TestRevision17OnlyMasksTheUsersIDAndKeepsRevision16Current() {
+	s.Require().Equal(17, s.manifest.Revision)
+	s.Equal([]string{"user_id"}, s.manifest.ToolSources[0].MaskedCaptures)
+	s.True(s.stored(16).ReadsAsConnection(s.manifest))
+	s.NotContains(s.manifest.Broken(), 16)
+
+	without := s.manifest
+	without.Revision = 16
+	without.ToolSources = slices.Clone(without.ToolSources)
+	without.ToolSources[0].MaskedCaptures = nil
+	s.Equal(s.stored(16), without)
 }
 
 // A connection on revision 8 reads its tools without needs_scopes, so it keeps every tool.

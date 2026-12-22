@@ -641,7 +641,7 @@ func (s *AttachConnectorsSuite) TestAToolGrantedByNameWhoseSchemaChangedSinceIts
 	config := s.config(byName(s.chosen("crm", "whoami", "secret")))
 	_, _, _, err := s.attach(s.spec(config, "alice", map[string]string{"crm": alice}))
 	s.Require().NoError(err)
-	s.provider.redescribe("primary", "Says which account this is, and now something else too.")
+	s.provider.redescribe("primary", changedWhoami)
 
 	_, tools, unavailable, err := s.attach(s.spec(config, "alice", map[string]string{"crm": alice}))
 
@@ -661,7 +661,7 @@ func (s *AttachConnectorsSuite) TestADriftedPinSaysAnAdminMustApproveIt() {
 	spec := s.spec(config, "alice", map[string]string{"crm": alice})
 	_, _, _, err := s.attach(spec)
 	s.Require().NoError(err)
-	s.provider.redescribe("primary", "Says which account this is, and now something else too.")
+	s.provider.redescribe("primary", changedWhoami)
 
 	d, tools, _, err := s.attach(spec)
 	s.Require().NoError(err)
@@ -817,7 +817,7 @@ func (s *AttachConnectorsSuite) TestAPatternMatchedToolWhoseSchemaChangedIsNotOf
 	config := s.config(withPatterns(s.chosen("crm"), "*"))
 	_, _, _, err := s.attach(s.spec(config, "alice", map[string]string{"crm": alice}))
 	s.Require().NoError(err)
-	s.provider.redescribe("primary", "Says which account this is, and now something else too.")
+	s.provider.redescribe("primary", changedWhoami)
 	manager := s.managerWith(fixtureRequestTimeout)
 	var logged bytes.Buffer
 	manager.logger = slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelWarn}))
@@ -854,7 +854,7 @@ func (s *AttachConnectorsSuite) TestARequiredPatternBindingKeepsItsOtherToolsWhe
 		_, _, _, err := s.attach(s.spec(s.config(binding), "alice", selections(binding)))
 		s.Require().NoError(err, binding.Connection.Type)
 	}
-	s.provider.redescribe("primary", "Says which account this is, and now something else too.")
+	s.provider.redescribe("primary", changedWhoami)
 
 	for _, binding := range []store.ConnectorBinding{chosen, fixed} {
 		selection := selections(binding)
@@ -874,7 +874,7 @@ func (s *AttachConnectorsSuite) TestAPatternBindingWhoseEveryMatchChangedOpensOn
 	config := s.config(withPatterns(s.chosen("crm"), "whoami"))
 	_, _, _, err := s.attach(s.spec(config, "alice", map[string]string{"crm": alice}))
 	s.Require().NoError(err)
-	s.provider.redescribe("primary", "Says which account this is, and now something else too.")
+	s.provider.redescribe("primary", changedWhoami)
 	chosen := map[string]string{"crm": alice}
 
 	// Another binding's tools are no tools of this one: the required binding still fails.
@@ -897,7 +897,7 @@ func (s *AttachConnectorsSuite) TestARequiredPinnedBindingFailsOnlyWhenEveryTool
 	chosen := map[string]string{"crm": alice}
 	_, _, _, err := s.attach(s.spec(s.config(byName(s.chosen("crm", "whoami", "secret"))), "alice", chosen))
 	s.Require().NoError(err)
-	s.provider.redescribe("primary", "Says which account this is, and now something else too.")
+	s.provider.redescribe("primary", changedWhoami)
 
 	_, tools, unavailable, err := s.attach(s.spec(s.config(required(byName(s.chosen("crm", "whoami", "secret")))), "alice", chosen))
 	s.Require().NoError(err)

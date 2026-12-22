@@ -2,7 +2,9 @@ package core
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -149,7 +151,9 @@ type Manifest struct {
 //   - sandbox.reads: a session reads it from the latest revision (sandboxGrant,
 //     internal/session/sandbox_grants.go);
 //   - channel.reply.flags: a reply reads it from the latest revision (Bridge.send,
-//     internal/channelbridge).
+//     internal/channelbridge);
+//   - each source's masked_captures and each tool's approved_digests: a session and a validate
+//     read them from the latest revision (Manifest.Approval).
 //
 // A client.registration in other that only adds methods to m's reads the same too, since the
 // client a connection's grant came from is still one other takes. One that drops or replaces
@@ -178,7 +182,8 @@ func (m Manifest) connectionReads() Manifest {
 	}
 	m.ToolSources = slices.Clone(m.ToolSources)
 	for i := range m.ToolSources {
-		m.ToolSources[i].Outbound, m.ToolSources[i].ReadOnlyTools = nil, nil
+		m.ToolSources[i].Outbound, m.ToolSources[i].ReadOnlyTools, m.ToolSources[i].MaskedCaptures = nil, nil, nil
+		m.ToolSources[i].Tools = connectionToolRules(m.ToolSources[i].Tools)
 		m.ToolSources[i].HTTPTools = slices.Clone(m.ToolSources[i].HTTPTools)
 		for j := range m.ToolSources[i].HTTPTools {
 			m.ToolSources[i].HTTPTools[j].ReadOnly = false
@@ -195,6 +200,20 @@ func (m Manifest) connectionReads() Manifest {
 		m.Channel = &channel
 	}
 	return m
+}
+
+// connectionToolRules returns rules without approved_digests. It drops a rule that has
+// approved_digests and no needs_scopes, so a source that only approves a tool compares equal to
+// one that never names it.
+func connectionToolRules(rules []ToolRule) []ToolRule {
+	var kept []ToolRule
+	for _, rule := range rules {
+		if len(rule.NeedsScopes) > 0 {
+			rule.ApprovedDigests = nil
+			kept = append(kept, rule)
+		}
+	}
+	return kept
 }
 
 // ReadsAsSchemeConnection is ReadsAsConnection for a connection of scheme pinned to m. Such a
@@ -469,6 +488,10 @@ type SourceRule struct {
 	// them, so the manifest does. No other kind sets them. Left out of the JSON when empty, so
 	// the JSON of every manifest stored before it stays as it was.
 	HTTPTools []HTTPTool `yaml:"http_tools,omitempty" json:"http_tools,omitempty"`
+	// MaskedCaptures names captured values that the provider writes into tool descriptions, such
+	// as the signed-in user's id. Each is replaced by {metadata.<name>} before the digest is
+	// compared with approved_digests.
+	MaskedCaptures []string `yaml:"masked_captures,omitempty" json:"masked_captures,omitempty"`
 }
 
 // SendsOut reports whether a tool of the source may send data out of the conversation.
@@ -511,6 +534,113 @@ type ToolRule struct {
 	// scopes.list does not hold is never asked for at consent, so the source leaves it out
 	// (AI-1394).
 	NeedsScopes []string `yaml:"needs_scopes" json:"needs_scopes"`
+	// ApprovedDigests are the schema digests of the tool that Stream reviewed after the provider
+	// changed it. A connection whose pin is older is offered the tool at any of them, and its pin
+	// stays.
+	ApprovedDigests []string `yaml:"approved_digests,omitempty" json:"approved_digests,omitempty"`
+}
+
+// Approval is what m approves for the tool called name of its mcp source, for a connection whose
+// captured values are metadata. The masks come with the source, so they are there for a tool
+// that has no approved digest yet. A captured value that is empty is not masked, since replacing
+// "" would write the placeholder between every two characters.
+func (m Manifest) Approval(name string, metadata map[string]string) ToolApproval {
+	source := MCPSource(m.ToolSources)
+	if source == nil {
+		return ToolApproval{}
+	}
+	var approval ToolApproval
+	if index := slices.IndexFunc(source.Tools, func(rule ToolRule) bool { return rule.Name == name }); index >= 0 {
+		approval.Digests = slices.Clone(source.Tools[index].ApprovedDigests)
+	}
+	for _, capture := range source.MaskedCaptures {
+		if value := metadata[capture]; value != "" {
+			approval.Masks = append(approval.Masks, value, "{metadata."+capture+"}")
+		}
+	}
+	return approval
+}
+
+// MCPListed are the tools that the mcp source of a connection lists, by name. Stream can approve
+// only these, whichever source of the manifest lists a tool of the same name.
+type MCPListed map[string]ToolSpec
+
+// Add records specs, which the source of kind listed. The specs of another kind are left out.
+func (l MCPListed) Add(kind string, specs []ToolSpec) {
+	if kind != SourceKindMCP {
+		return
+	}
+	for _, spec := range specs {
+		l[spec.Name] = spec
+	}
+}
+
+// ListedDigests are the schema digests that the sources of a connection list for each tool name,
+// whichever kind of source lists it.
+type ListedDigests map[string][]string
+
+// Add records specs, which one source listed.
+func (l ListedDigests) Add(specs []ToolSpec) {
+	for _, spec := range specs {
+		l[spec.Name] = append(l[spec.Name], spec.SchemaDigest)
+	}
+}
+
+// Lists reports whether a source lists the tool called name at digest.
+func (l ListedDigests) Lists(name, digest string) bool {
+	return slices.Contains(l[name], digest)
+}
+
+// ApprovedSpec returns the spec of the tool called name as listed says the mcp source lists it,
+// and true, when m approves it for a connection whose captured values are metadata. m is the
+// connector's latest manifest.
+func (m Manifest) ApprovedSpec(listed MCPListed, name string, metadata map[string]string) (ToolSpec, bool) {
+	spec, found := listed[name]
+	return spec, found && m.Approval(name, metadata).Approves(spec)
+}
+
+// MaskedDigest is the digest to approve for the tool called name as listed says the mcp source
+// lists it, with the connection's captured values replaced. It is false when the source masks no
+// value, since GET .../tools shows the tool's own digest then, and when the mcp source lists no
+// such tool.
+func (m Manifest) MaskedDigest(listed MCPListed, name string, metadata map[string]string) (string, bool) {
+	spec, found := listed[name]
+	approval := m.Approval(name, metadata)
+	if !found || len(approval.Masks) == 0 {
+		return "", false
+	}
+	digest, err := approval.MaskedDigest(spec)
+	return digest, err == nil
+}
+
+// Approves reports whether spec, as the provider lists it now, is one that a approves: its digest,
+// with a's masks applied to its description, is one of a's digests.
+func (a ToolApproval) Approves(spec ToolSpec) bool {
+	digest, err := a.MaskedDigest(spec)
+	return err == nil && slices.Contains(a.Digests, digest)
+}
+
+// MaskedDigest is the digest of spec with a's masks applied to its description: what an approved
+// digest is compared with, and so what Stream approves.
+func (a ToolApproval) MaskedDigest(spec ToolSpec) (string, error) {
+	return MCPToolDigest(spec.Name, strings.NewReplacer(a.Masks...).Replace(spec.Description), spec.InputSchema)
+}
+
+// MCPToolDigest is the SHA-256, in hex, of the JSON of an MCP tool's name, description and input
+// schema: everything the model is shown. encoding/json writes map keys sorted, so the same
+// schema has the same digest whatever order the server sent it in. The prototype's
+// (internal/mcp/mcp.go:166-178 at cf62af0d).
+func MCPToolDigest(name, description string, inputSchema any) (string, error) {
+	data, err := json.Marshal(struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		InputSchema any    `json:"input_schema"`
+	}{Name: name, Description: description, InputSchema: inputSchema})
+	if err != nil {
+		return "", stack.Wrap(fmt.Errorf("the input schema of the MCP tool %q is not valid JSON", name))
+	}
+	digest := sha256.Sum256(data)
+	return hex.EncodeToString(digest[:]), nil
 }
 
 // SourceKindMCP is the tool_sources[].kind of the mcp source.
@@ -709,12 +839,21 @@ var (
 	revokeTokens = []string{RevokeTokenAccess}
 )
 
+// firstMCPOnly is what Validate says about approved_digests or masked_captures on a source that
+// Manifest.Approval does not read, which is every source but the first one of kind mcp.
+const firstMCPOnly = "must be empty on a source of kind %q: only the first mcp source takes it"
+
+// namedTwice is what Validate says about a name that a list holds twice.
+const namedTwice = "%q is named twice"
+
 var (
 	identifier  = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 	hookName    = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$`)
 	envPrefix   = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 	jsonPath    = regexp.MustCompile(`^\$(\.[A-Za-z0-9_-]+)+$`)
 	placeholder = regexp.MustCompile(`\{([^{}]*)\}`)
+	// schemaDigest is what a source's ToolSchemaDigest returns: SHA-256 in lowercase hex.
+	schemaDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	// unreserved is RFC 3986 section 2.3: a value of only these characters cannot add a
 	// path segment, a query, a port or userinfo to the URL it is put in. It can still be a
 	// dot segment, which render refuses on its own.
@@ -1100,6 +1239,12 @@ func (m Manifest) problems() error {
 		fail("revoke_token", "%q is not one of %v", m.RevokeToken, revokeTokens)
 	}
 
+	httpTools := map[string]int{}
+	for i, source := range m.ToolSources {
+		for _, tool := range source.HTTPTools {
+			httpTools[tool.Name] = i
+		}
+	}
 	for i, source := range m.ToolSources {
 		field := fmt.Sprintf("tool_sources[%d]", i)
 		if !identifier.MatchString(source.Kind) {
@@ -1140,11 +1285,25 @@ func (m Manifest) problems() error {
 				fail(field+".name", "is required")
 			}
 			if named[tool.Name] {
-				fail(field+".name", "%q is named twice", tool.Name)
+				fail(field+".name", namedTwice, tool.Name)
 			}
 			named[tool.Name] = true
-			if len(tool.NeedsScopes) == 0 {
-				fail(field+".needs_scopes", "is required: a tool that needs no scope is left out")
+			if len(tool.NeedsScopes) == 0 && len(tool.ApprovedDigests) == 0 {
+				fail(field+".needs_scopes", "is required when approved_digests is empty: a tool that needs no scope is left out")
+			}
+			if httpSource, found := httpTools[tool.Name]; found && len(tool.ApprovedDigests) > 0 {
+				fail(field+".approved_digests", "must be empty: %q is a tool of tool_sources[%d], an http source, and only a tool of an mcp source can be approved", tool.Name, httpSource)
+			}
+			approved := map[string]bool{}
+			for k, digest := range tool.ApprovedDigests {
+				field := fmt.Sprintf("%s.approved_digests[%d]", field, k)
+				if !schemaDigest.MatchString(digest) {
+					fail(field, "%q is not a SHA-256 in lowercase hex", digest)
+				}
+				if approved[digest] {
+					fail(field, namedTwice, digest)
+				}
+				approved[digest] = true
 			}
 		}
 		if source.Kind == SourceKindHTTP {
@@ -1160,6 +1319,27 @@ func (m Manifest) problems() error {
 		} else if len(source.HTTPTools) > 0 {
 			fail(field+".http_tools", "is set only on a source of kind %s", SourceKindHTTP)
 		}
+		if source.Kind != SourceKindHTTP && MCPSource(m.ToolSources) != &m.ToolSources[i] {
+			if len(source.MaskedCaptures) > 0 {
+				fail(field+".masked_captures", firstMCPOnly, source.Kind)
+			}
+			for j, tool := range source.Tools {
+				if len(tool.ApprovedDigests) > 0 {
+					fail(fmt.Sprintf("%s.tools[%d].approved_digests", field, j), firstMCPOnly, source.Kind)
+				}
+			}
+		}
+		masked := map[string]bool{}
+		for j, capture := range source.MaskedCaptures {
+			field := fmt.Sprintf("%s.masked_captures[%d]", field, j)
+			if _, found := captures[capture]; !found {
+				fail(field, "%q is not a capture of the manifest", capture)
+			}
+			if masked[capture] {
+				fail(field, namedTwice, capture)
+			}
+			masked[capture] = true
+		}
 		readOnly := map[string]bool{}
 		for j, tool := range source.ReadOnlyTools {
 			field := fmt.Sprintf("%s.read_only_tools[%d]", field, j)
@@ -1167,7 +1347,7 @@ func (m Manifest) problems() error {
 				fail(field, "is empty")
 			}
 			if readOnly[tool] {
-				fail(field, "%q is named twice", tool)
+				fail(field, namedTwice, tool)
 			}
 			readOnly[tool] = true
 		}

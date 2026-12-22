@@ -40,12 +40,9 @@ stt:
     # request", and show as opted out in their own usage logs, so this is auditable
     # rather than taken on trust.
     #
-    # Neither Flux model declares profanity_filter or verbatim, and the reason is our own
-    # code rather than the vendor's. Deepgram's pages disagree three ways about whether
-    # Flux accepts profanity_filter and filler_words, but the question does not arise:
-    # FluxTranscriptionOptions in the Go SDK has neither field and there is no escape
-    # hatch for an extra query parameter, so this package cannot send them. supports is a
-    # promise about what the provider package really transmits, so it stays quiet.
+    # Neither Flux model declares profanity_filter or verbatim: deepgram.go does not send
+    # profanity_filter or filler_words yet, and supports is a promise about what the
+    # provider package really transmits, so it stays quiet.
     - provider: deepgram
       model: flux-general-en
       description: "Deepgram's live transcriber with built-in turn detection, the one the others are measured against. English only."
@@ -58,12 +55,53 @@ stt:
         trains_on_data: "no"
         retention: none
 
+    # Flux 1.5 versioned English model, launched 2026-12-17 at the same $0.462/hr regular
+    # PAYG rate as flux-general-en (deepgram.com/pricing also lists an open-ended $0.39/hr
+    # promo; we keep the regular rate so we never under-bill when the promo ends).
+    # Unversioned aliases still serve v1.0; kept explicit_only so pinning -v1.5 opts into
+    # Flux 1.5 on the US endpoint without altering unpinned shortcuts or stacking duplicate
+    # Deepgram candidates in failover chains.
+    - provider: deepgram
+      model: flux-general-en-v1.5
+      description: "Deepgram Flux 1.5 English pinned release: improved turn prediction and accuracy on the Flux socket."
+      languages: [en]
+      realtime: true
+      tier: low-latency
+      explicit_only: true
+      supports: [keyterms, endpointing]
+      data_policy:
+        trains_on_data: "no"
+        retention: none
+
     - provider: deepgram
       model: flux-general-multi
       description: "The multilingual Flux: the same turn detection in 12 languages."
       languages: [en, es, fr, de, hi, it, ja, ko, nl, pt, ru, zh]
       realtime: true
       tier: low-latency
+      supports: [keyterms, endpointing]
+      data_policy:
+        trains_on_data: "no"
+        retention: none
+
+    # Flux 1.5 versioned multilingual model, launched 2026-12-17 at the same $0.468/hr rate
+    # as flux-general-multi (developers.deepgram.com/docs/flux/versions, read 2026-12-21).
+    # Expands coverage from 12 to 55 languages (54 base ISO codes here because nl and nl-BE
+    # share nl, zh-HK maps to yue, zh-CN to zh, tl to fil; deepgram.go translates zh/yue/fil
+    # back to zh-CN/zh-HK/tl on the wire) and emits per-word language tags on code-switched
+    # turns. Kept explicit_only so callers opt in by pinning -v1.5.
+    - provider: deepgram
+      model: flux-general-multi-v1.5
+      description: "Deepgram Flux 1.5 multilingual pinned release: 55 languages, improved turn prediction, and per-word language detection."
+      languages:
+        [
+          af, ar, be, bg, bn, bs, ca, cs, da, de, el, en, es, et, fa, fi, fil, fr, gl, gu,
+          he, hi, hr, hu, id, it, ja, kn, ko, lt, lv, mk, mr, ms, nl, no, pl, pt, ro, ru,
+          sk, sl, sr, sv, ta, te, th, tr, uk, vi, xh, yue, zh, zu,
+        ]
+      realtime: true
+      tier: low-latency
+      explicit_only: true
       supports: [keyterms, endpointing]
       data_policy:
         trains_on_data: "no"
@@ -773,9 +811,10 @@ stt:
         ]
       realtime: true
       tier: low-latency
-      # The same two as v2, because they are what this package sends. v3 also offers a
-      # turn_prediction commit strategy, multilang_mode, a 10,000-term keyterm library and
-      # realtime diarize, and declares none of them: nothing here sends them yet.
+      # Supports keyterms, endpointing, and semantic turn_prediction (with eager_end_of_turn
+      # via the shared eager_end_of_turn option or end_of_turn_threshold /
+      # eager_end_of_turn_threshold overwrites). multilang_mode, the 10,000-term keyterm
+      # library and realtime diarize are not yet wired here.
       supports: [keyterms, endpointing]
       # ElevenLabs' account, the same answer as v2 above.
       data_policy:

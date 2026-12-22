@@ -64,11 +64,23 @@ const apiKeyHeader = "xi-api-key"
 const audioFormat16k = "pcm_16000"
 
 // The strategies for deciding when a segment is settled. CommitOnVAD leaves the boundary
-// to the server's voice activity detection, which is what a call wants; CommitManually
-// settles only what the client asks it to, chunk by chunk.
+// to the server's voice activity detection, which is what a call wants by default;
+// CommitOnTurnPrediction uses Scribe v3 Live's semantic turn-prediction model (with
+// optional eager end-of-turn); CommitManually settles only what the client asks it to,
+// chunk by chunk.
 const (
-	CommitOnVAD    = "vad"
-	CommitManually = "manual"
+	CommitOnVAD            = "vad"
+	CommitOnTurnPrediction = "turn_prediction"
+	CommitManually         = "manual"
+)
+
+// Turn-prediction threshold bounds accepted by Scribe v3 Live.
+const (
+	minEndOfTurnThreshold      = 0.7
+	maxEndOfTurnThreshold      = 0.95
+	defaultEndOfTurnThreshold  = 0.9
+	minEagerEndOfTurnThreshold = 0.3
+	maxEagerEndOfTurnThreshold = 0.95
 )
 
 // Client frame types.
@@ -78,6 +90,8 @@ const clientTypeAudioChunk = "input_audio_chunk"
 const (
 	eventSessionStarted                 = "session_started"
 	eventPartialTranscript              = "partial_transcript"
+	eventEagerEndOfTurn                 = "eager_end_of_turn"
+	eventTurnResumed                    = "turn_resumed"
 	eventCommittedTranscript            = "committed_transcript"
 	eventCommittedTranscriptWithTimings = "committed_transcript_with_timestamps"
 	eventCommittedTranscriptEntities    = "committed_transcript_entities"
@@ -116,9 +130,19 @@ type Options struct {
 	// LanguageHints are the languages to expect, as ISO codes. The first is the language
 	// the session is for and the rest are the ones it may switch into.
 	LanguageHints []string
-	// CommitStrategy is CommitOnVAD or CommitManually. Empty means CommitOnVAD, since a
-	// call has no other way of finding where a turn ended.
+	// CommitStrategy is CommitOnVAD, CommitOnTurnPrediction (scribe_v3_live only), or
+	// CommitManually. Empty means CommitOnVAD, since a call has no other way of finding
+	// where a turn ended.
 	CommitStrategy string
+	// EndOfTurnThreshold is the probability threshold [0.7, 0.95] at which Scribe v3 Live
+	// commits a turn when CommitStrategy is CommitOnTurnPrediction. Zero leaves the
+	// server's default (0.9).
+	EndOfTurnThreshold float64
+	// EagerEndOfTurnThreshold is the probability threshold [0.3, 0.95] at which Scribe v3
+	// Live emits eager_end_of_turn before the turn is final. Zero leaves eager end-of-turn
+	// off. Requires CommitOnTurnPrediction and must not exceed EndOfTurnThreshold (or 0.9
+	// when EndOfTurnThreshold is zero).
+	EagerEndOfTurnThreshold float64
 	// VadSilenceThresholdSecs is how much silence ends a segment. Zero leaves the
 	// server's own default.
 	VadSilenceThresholdSecs float64
@@ -151,9 +175,12 @@ type clientMessage struct {
 type serverMessage struct {
 	MessageType string `json:"message_type"`
 	SessionID   string `json:"session_id"`
-	// Text is the transcript, on the partial and committed frames. It restates the
-	// segment rather than carrying only what is new.
+	// Text is the transcript, on the partial, eager_end_of_turn, and committed frames. It
+	// restates the segment rather than carrying only what is new.
 	Text string `json:"text"`
+	// TurnProbability is Scribe v3 Live's end-of-turn probability on partial_transcript
+	// and eager_end_of_turn frames when turn_prediction is enabled.
+	TurnProbability float64 `json:"turn_probability"`
 	// LanguageCode is the language the server detected, on the timestamped frame.
 	LanguageCode string `json:"language_code"`
 	// Error is why a failure frame was sent, and Warning why a warning was.
@@ -234,10 +261,42 @@ func New(options Options) (*STT, error) {
 		options.CommitStrategy = CommitOnVAD
 	}
 	switch options.CommitStrategy {
-	case CommitOnVAD, CommitManually:
+	case CommitOnVAD, CommitOnTurnPrediction, CommitManually:
 	default:
-		return nil, stack.Wrap(fmt.Errorf("elevenlabs: commit strategy must be %s or %s, got %s",
-			CommitOnVAD, CommitManually, options.CommitStrategy))
+		return nil, stack.Wrap(fmt.Errorf("elevenlabs: commit strategy must be %s, %s or %s, got %s",
+			CommitOnVAD, CommitOnTurnPrediction, CommitManually, options.CommitStrategy))
+	}
+	if options.CommitStrategy == CommitOnTurnPrediction && options.Model != LiveModel {
+		return nil, stack.Wrap(fmt.Errorf("elevenlabs: commit strategy %s requires model %s, got %s",
+			CommitOnTurnPrediction, LiveModel, options.Model))
+	}
+	if options.EndOfTurnThreshold != 0 {
+		if options.CommitStrategy != CommitOnTurnPrediction {
+			return nil, stack.Wrap(fmt.Errorf("elevenlabs: end_of_turn_threshold requires commit strategy %s",
+				CommitOnTurnPrediction))
+		}
+		if options.EndOfTurnThreshold < minEndOfTurnThreshold || options.EndOfTurnThreshold > maxEndOfTurnThreshold {
+			return nil, stack.Wrap(fmt.Errorf("elevenlabs: end_of_turn_threshold must be between %.2f and %.2f, got %v",
+				minEndOfTurnThreshold, maxEndOfTurnThreshold, options.EndOfTurnThreshold))
+		}
+	}
+	if options.EagerEndOfTurnThreshold != 0 {
+		if options.CommitStrategy != CommitOnTurnPrediction {
+			return nil, stack.Wrap(fmt.Errorf("elevenlabs: eager_end_of_turn_threshold requires commit strategy %s",
+				CommitOnTurnPrediction))
+		}
+		if options.EagerEndOfTurnThreshold < minEagerEndOfTurnThreshold || options.EagerEndOfTurnThreshold > maxEagerEndOfTurnThreshold {
+			return nil, stack.Wrap(fmt.Errorf("elevenlabs: eager_end_of_turn_threshold must be between %.2f and %.2f, got %v",
+				minEagerEndOfTurnThreshold, maxEagerEndOfTurnThreshold, options.EagerEndOfTurnThreshold))
+		}
+		effectiveEot := options.EndOfTurnThreshold
+		if effectiveEot == 0 {
+			effectiveEot = defaultEndOfTurnThreshold
+		}
+		if options.EagerEndOfTurnThreshold > effectiveEot {
+			return nil, stack.Wrap(fmt.Errorf("elevenlabs: eager_end_of_turn_threshold (%v) must not exceed end_of_turn_threshold (%v)",
+				options.EagerEndOfTurnThreshold, effectiveEot))
+		}
 	}
 	options.Keyterms = stt.CleanKeyterms(options.Keyterms)
 	if len(options.Keyterms) > maxKeyterms {
@@ -403,6 +462,12 @@ func (s *STT) endpoint() string {
 			query.Add("secondary_languages", secondary)
 		}
 	}
+	if s.options.EndOfTurnThreshold > 0 {
+		query.Set("end_of_turn_threshold", seconds(s.options.EndOfTurnThreshold))
+	}
+	if s.options.EagerEndOfTurnThreshold > 0 {
+		query.Set("eager_end_of_turn_threshold", seconds(s.options.EagerEndOfTurnThreshold))
+	}
 	if s.options.VadSilenceThresholdSecs > 0 {
 		query.Set("vad_silence_threshold_secs", seconds(s.options.VadSilenceThresholdSecs))
 	}
@@ -560,8 +625,13 @@ func (s *STT) handleReadError(err error) {
 
 func (s *STT) handleMessage(message serverMessage) (fatal bool) {
 	switch message.MessageType {
-	case eventPartialTranscript:
-		s.heard(message.Text)
+	case eventPartialTranscript, eventEagerEndOfTurn:
+		// Both partials and eager_end_of_turn restate the current utterance without
+		// settling it; an eager end-of-turn may still be revoked by turn_resumed.
+		s.heard(message.Text, message.TurnProbability)
+	case eventTurnResumed:
+		// Scribe v3 Live sends turn_resumed when the speaker kept talking after an
+		// eager_end_of_turn; the utterance is still open under the same number.
 	case eventCommittedTranscript, eventCommittedTranscriptWithTimings:
 		s.settle(message.MessageType, message.Text, message.LanguageCode)
 	case eventCommittedTranscriptEntities:
@@ -609,14 +679,14 @@ func (s *STT) handleMessage(message serverMessage) (fatal bool) {
 	return false
 }
 
-// heard reports what the caller seems to be saying. A partial restates the segment, so it
-// is a replacement, and it is the frame that tells a settled segment from the next one
-// beginning.
-func (s *STT) heard(text string) {
+// heard reports what the caller seems to be saying. A partial or eager_end_of_turn
+// restates the segment, so it is a replacement, and it is the frame that tells a settled
+// segment from the next one beginning.
+func (s *STT) heard(text string, confidence float64) {
 	if strings.TrimSpace(text) == "" {
 		return
 	}
-	s.sendTranscript("", text, "", stt.ModeReplacement)
+	s.sendTranscript("", text, "", confidence, stt.ModeReplacement)
 }
 
 // settle reports the segment the server has committed.
@@ -639,17 +709,18 @@ func (s *STT) settle(kind, text, language string) {
 		s.reachedABoundary()
 		return
 	}
-	s.sendTranscript(kind, text, language, stt.ModeFinal)
+	s.sendTranscript(kind, text, language, 0, stt.ModeFinal)
 	s.reachedABoundary()
 }
 
-func (s *STT) sendTranscript(kind, text, language string, mode stt.Mode) {
+func (s *STT) sendTranscript(kind, text, language string, confidence float64, mode stt.Mode) {
 	participant, utterance, latencyMs := s.snapshot(kind, text, mode)
 	s.emitter.Send(stt.Transcript{
 		Participant:      participant,
 		Mode:             mode,
 		Utterance:        utterance,
 		Text:             strings.TrimSpace(text),
+		Confidence:       confidence,
 		Language:         language,
 		Provider:         ProviderName,
 		Model:            s.options.Model,

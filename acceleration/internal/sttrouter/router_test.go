@@ -13,6 +13,8 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/stt/deepgram"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/stt/elevenlabs"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt/gemini"
 )
 
@@ -456,6 +458,111 @@ func (s *STTRouterSuite) TestAFluxEagerThresholdOverwriteWinsOverTheSharedOption
 		"an overwrite alone still turns it on, as it did before the shared option")
 }
 
+func (s *STTRouterSuite) TestScribeV3TurnsOnTurnPredictionAndEagerEndOfTurnWhenAsked() {
+	yes := true
+	strategy, eot, eager := scribeTurnPrediction(
+		routing.Spec{Model: elevenlabs.LiveModel, STT: options.STT{EagerEndOfTurn: &yes}},
+		elevenlabsSettings{},
+	)
+
+	s.Equal(elevenlabs.CommitOnTurnPrediction, strategy)
+	s.Zero(eot)
+	s.InDelta(0.6, eager, 0.001)
+}
+
+func (s *STTRouterSuite) TestScribeV3ThresholdOverwritesSelectTurnPredictionAutomatically() {
+	strategy, eot, eager := scribeTurnPrediction(
+		routing.Spec{Model: elevenlabs.LiveModel},
+		elevenlabsSettings{EndOfTurnThreshold: 0.85, EagerEndOfTurnThreshold: 0.55},
+	)
+
+	s.Equal(elevenlabs.CommitOnTurnPrediction, strategy)
+	s.InDelta(0.85, eot, 0.001)
+	s.InDelta(0.55, eager, 0.001)
+}
+
+func (s *STTRouterSuite) TestScribeV2IgnoresSharedEagerEndOfTurn() {
+	yes := true
+	strategy, eot, eager := scribeTurnPrediction(
+		routing.Spec{Model: elevenlabs.DefaultModel, STT: options.STT{EagerEndOfTurn: &yes}},
+		elevenlabsSettings{},
+	)
+
+	s.Empty(strategy)
+	s.Zero(eot)
+	s.Zero(eager)
+}
+
+func (s *STTRouterSuite) TestRegistryPassesLanguageHintsToFlux15MultilingualAndDropsThemOnEnglish() {
+	registry := DefaultRegistry()
+	s.T().Setenv("DEEPGRAM_API_KEY", "test-key")
+
+	multi, err := registry.Build("deepgram", routing.Spec{
+		Model:         deepgram.MultilingualV1_5Model,
+		LanguageHints: []string{"en", "es", "zh", "yue", "fil"},
+	})
+	s.Require().NoError(err)
+	s.Equal(deepgram.MultilingualV1_5Model, multi.Model())
+
+	// deepgram.New rejects language hints on English Flux models, so building without error
+	// proves the registry drops LanguageHints on flux-general-en-v1.5.
+	en, err := registry.Build("deepgram", routing.Spec{
+		Model:         deepgram.EnglishV1_5Model,
+		LanguageHints: []string{"en"},
+	})
+	s.Require().NoError(err)
+	s.Equal(deepgram.EnglishV1_5Model, en.Model())
+}
+
+func (s *STTRouterSuite) TestFlux15ModelsAreExplicitOnlyAndReachableByName() {
+	router := s.newRouter()
+
+	for _, shortcut := range []string{"multilingual-low-latency", "en-high-accuracy", "multilingual-high-accuracy"} {
+		candidates, err := router.Resolve(s.ctx, shortcut, nil)
+		s.Require().NoError(err)
+		for _, candidate := range candidates {
+			s.NotEqual(deepgram.EnglishV1_5Model, candidate.Config.Model, "shortcut %s must not pull in explicit_only flux-general-en-v1.5", shortcut)
+			s.NotEqual(deepgram.MultilingualV1_5Model, candidate.Config.Model, "shortcut %s must not pull in explicit_only flux-general-multi-v1.5", shortcut)
+		}
+	}
+
+	en, err := router.Resolve(s.ctx, "deepgram/"+deepgram.EnglishV1_5Model, nil)
+	s.Require().NoError(err)
+	s.Require().Len(en, 1)
+	s.Equal(deepgram.EnglishV1_5Model, en[0].Config.Model)
+
+	multi, err := router.Resolve(s.ctx, "deepgram/"+deepgram.MultilingualV1_5Model, []string{"zh", "yue", "fil"})
+	s.Require().NoError(err)
+	s.Require().Len(multi, 1)
+	s.Equal(deepgram.MultilingualV1_5Model, multi[0].Config.Model)
+}
+
+func (s *STTRouterSuite) TestRegistryBuildsScribeV3WithEagerEndOfTurnAndRefusesV2TurnPredictionOverwrite() {
+	registry := DefaultRegistry()
+	s.T().Setenv("ELEVENLABS_API_KEY", "test-key")
+	yes := true
+
+	v3, err := registry.Build("elevenlabs", routing.Spec{
+		Model: elevenlabs.LiveModel,
+		STT:   options.STT{EagerEndOfTurn: &yes},
+	})
+	s.Require().NoError(err)
+	s.Equal(elevenlabs.LiveModel, v3.Model())
+
+	v2, err := registry.Build("elevenlabs", routing.Spec{
+		Model: elevenlabs.DefaultModel,
+		STT:   options.STT{EagerEndOfTurn: &yes},
+	})
+	s.Require().NoError(err, "low-latency eager default must not break scribe_v2_realtime")
+	s.Equal(elevenlabs.DefaultModel, v2.Model())
+
+	_, err = registry.Build("elevenlabs", routing.Spec{
+		Model:      elevenlabs.DefaultModel,
+		Overwrites: json.RawMessage(`{"commit_strategy":"turn_prediction"}`),
+	})
+	s.ErrorContains(err, "requires model scribe_v3_live")
+}
+
 func (s *STTRouterSuite) TestRegistryRefusesAnOverwriteTheProviderHasNoFieldFor() {
 	registry := DefaultRegistry()
 	s.T().Setenv("DEEPGRAM_API_KEY", "test-key")
@@ -602,7 +709,7 @@ func (s *STTRouterSuite) TestALiveSessionPinnedToABatchModelIsRefusedBeforeAnyVe
 
 	s.Require().ErrorIs(err, routing.ErrRequest, "the caller's to change")
 	s.EqualError(err, `the model "deepgram/nova-3" is a batch model for recordings: for a live call, use `+
-		`"deepgram/flux-general-en" or "deepgram/flux-general-multi" or "stt-fast" or "stt-accurate"`)
+		`"deepgram/flux-general-en" or "deepgram/flux-general-en-v1.5" or "deepgram/flux-general-multi" or "deepgram/flux-general-multi-v1.5" or "stt-fast" or "stt-accurate"`)
 	s.Empty(*built, "nothing was built, so nothing was dialled or recorded")
 }
 

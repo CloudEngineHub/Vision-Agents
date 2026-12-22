@@ -1317,7 +1317,7 @@ func (s start) names(modality routing.Modality) bool {
 func sttFrame(event stt.Event) (frame, bool) {
 	switch typed := event.(type) {
 	case stt.Transcript:
-		return frame{
+		encoded := frame{
 			"type":       "transcript",
 			"text":       typed.Text,
 			"final":      typed.Final(),
@@ -1331,7 +1331,11 @@ func sttFrame(event stt.Event) (frame, bool) {
 			"model":              typed.Model,
 			"processing_time_ms": typed.ProcessingTimeMs,
 			"audio_duration_ms":  typed.AudioDurationMs,
-		}, true
+		}
+		if len(typed.Words) > 0 {
+			encoded["words"] = sttWordFrames(typed.Words)
+		}
+		return encoded, true
 	case stt.Error:
 		return errorFrame(socketFailure(typed.Err), frame{
 			"context": typed.Context,
@@ -1348,6 +1352,31 @@ func sttFrame(event stt.Event) (frame, bool) {
 	default:
 		return nil, false
 	}
+}
+
+// sttWordFrames encodes streaming word-level metadata (including per-word language on
+// Deepgram Flux 1.5 multilingual) without adding empty fields that have no meaning on the
+// streaming path.
+func sttWordFrames(words []stt.Word) []frame {
+	out := make([]frame, len(words))
+	for i, w := range words {
+		item := frame{
+			"text":       w.Text,
+			"confidence": w.Confidence,
+		}
+		if w.Language != "" {
+			item["language"] = w.Language
+		}
+		if w.StartMs > 0 || w.EndMs > 0 {
+			item["start_ms"] = w.StartMs
+			item["end_ms"] = w.EndMs
+		}
+		if w.Speaker != "" {
+			item["speaker"] = w.Speaker
+		}
+		out[i] = item
+	}
+	return out
 }
 
 // audioHeader is the size of the header on every audio frame: a sample rate as a

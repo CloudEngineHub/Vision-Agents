@@ -159,6 +159,26 @@ func (s *ElevenlabsSocketSuite) TestTurnDetectionIsLeftToTheServerWhenNobodyAske
 	query := (<-fake.requests).URL.Query()
 	s.Empty(query.Get("vad_silence_threshold_secs"))
 	s.Empty(query.Get("min_silence_duration_ms"))
+	s.Empty(query.Get("end_of_turn_threshold"))
+	s.Empty(query.Get("eager_end_of_turn_threshold"))
+}
+
+func (s *ElevenlabsSocketSuite) TestScribeV3TurnPredictionAndEagerThresholdsGoInTheQueryString() {
+	fake := newFakeSTT()
+	defer fake.close()
+	provider, _ := s.connect(fake, Options{
+		Model:                   LiveModel,
+		CommitStrategy:          CommitOnTurnPrediction,
+		EndOfTurnThreshold:      0.85,
+		EagerEndOfTurnThreshold: 0.6,
+	})
+	defer func() { _ = provider.Close() }()
+
+	query := (<-fake.requests).URL.Query()
+	s.Equal(LiveModel, query.Get("model_id"))
+	s.Equal(CommitOnTurnPrediction, query.Get("commit_strategy"))
+	s.Equal("0.85", query.Get("end_of_turn_threshold"))
+	s.Equal("0.6", query.Get("eager_end_of_turn_threshold"))
 }
 
 func (s *ElevenlabsSocketSuite) TestTheKeyTravelsInAHeader() {

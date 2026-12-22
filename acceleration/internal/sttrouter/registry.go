@@ -81,8 +81,9 @@ func DefaultRegistry() *Registry {
 		if settings.EotTimeoutMs != 0 {
 			options.EotTimeoutMs = settings.EotTimeoutMs
 		}
-		// Flux only accepts language hints on the multilingual model.
-		if spec.Model == deepgram.MultilingualModel {
+		// Flux only accepts language hints on multilingual models (flux-general-multi and
+		// its versioned releases such as flux-general-multi-v1.5).
+		if deepgram.IsMultilingualModel(spec.Model) {
 			options.LanguageHints = spec.LanguageHints
 		}
 		return deepgram.New(options)
@@ -206,16 +207,20 @@ func DefaultRegistry() *Registry {
 			return nil, err
 		}
 
+		commitStrategy, eotThreshold, eagerThreshold := scribeTurnPrediction(spec, settings)
 		options := elevenlabs.Options{
-			APIKey:               spec.APIKey,
-			URL:                  elevenlabsSTTURL(spec.BaseURL),
-			Model:                spec.Model,
-			Keyterms:             spec.Keyterms,
-			LanguageHints:        spec.LanguageHints,
-			VadThreshold:         settings.VadThreshold,
-			MinSpeechDurationMs:  settings.MinSpeechDurationMs,
-			MinSilenceDurationMs: settings.MinSilenceDurationMs,
-			Logger:               spec.Logger,
+			APIKey:                  spec.APIKey,
+			URL:                     elevenlabsSTTURL(spec.BaseURL),
+			Model:                   spec.Model,
+			Keyterms:                spec.Keyterms,
+			LanguageHints:           spec.LanguageHints,
+			CommitStrategy:          commitStrategy,
+			EndOfTurnThreshold:      eotThreshold,
+			EagerEndOfTurnThreshold: eagerThreshold,
+			VadThreshold:            settings.VadThreshold,
+			MinSpeechDurationMs:     settings.MinSpeechDurationMs,
+			MinSilenceDurationMs:    settings.MinSilenceDurationMs,
+			Logger:                  spec.Logger,
 		}
 		// A segment here is settled by the voice activity detector, and its silence
 		// threshold is the same question endpointing asks, in seconds rather than
@@ -393,9 +398,12 @@ type inworldSettings struct {
 	InactivityTimeoutSeconds     int      `json:"inactivity_timeout_seconds"`
 }
 
-// elevenlabsSettings are Scribe's voice activity detector, which is what decides where one
-// committed segment ends and the next begins.
+// elevenlabsSettings are Scribe's turn-detection settings: voice activity detection on v2
+// and v3, plus semantic turn prediction and eager end-of-turn thresholds on Scribe v3 Live.
 type elevenlabsSettings struct {
+	CommitStrategy          string  `json:"commit_strategy"`
+	EndOfTurnThreshold      float64 `json:"end_of_turn_threshold"`
+	EagerEndOfTurnThreshold float64 `json:"eager_end_of_turn_threshold"`
 	VadThreshold            float64 `json:"vad_threshold"`
 	VadSilenceThresholdSecs float64 `json:"vad_silence_threshold_secs"`
 	MinSpeechDurationMs     int     `json:"min_speech_duration_ms"`
@@ -448,6 +456,40 @@ func fluxEagerEotThreshold(spec routing.Spec, settings deepgramSettings) float64
 		return min(fluxEagerThreshold, settings.EotThreshold)
 	}
 	return fluxEagerThreshold
+}
+
+// scribeEagerThreshold is the default eager_end_of_turn_threshold when a caller asks Scribe
+// v3 Live for eager_end_of_turn without naming an explicit threshold in overwrites.
+const scribeEagerThreshold = 0.6
+
+// scribeTurnPrediction resolves Scribe's commit_strategy and turn-prediction thresholds.
+//
+// Explicit overwrites always pass through so elevenlabs.New validates them (including
+// refusing turn_prediction on scribe_v2_realtime). When no commit_strategy overwrite is
+// set on scribe_v3_live, either turn-prediction threshold overwrite or the shared
+// eager_end_of_turn option activates CommitOnTurnPrediction; on scribe_v2_realtime,
+// eager_end_of_turn is ignored so low-latency shortcuts still fall back to v2 cleanly.
+func scribeTurnPrediction(spec routing.Spec, settings elevenlabsSettings) (string, float64, float64) {
+	commitStrategy := settings.CommitStrategy
+	eotThreshold := settings.EndOfTurnThreshold
+	eagerThreshold := settings.EagerEndOfTurnThreshold
+
+	if spec.Model != elevenlabs.LiveModel {
+		return commitStrategy, eotThreshold, eagerThreshold
+	}
+
+	if eagerThreshold == 0 && spec.STT.EagerEndOfTurn != nil && *spec.STT.EagerEndOfTurn &&
+		(commitStrategy == "" || commitStrategy == elevenlabs.CommitOnTurnPrediction) {
+		commitStrategy = elevenlabs.CommitOnTurnPrediction
+		eagerThreshold = scribeEagerThreshold
+		if eotThreshold != 0 {
+			eagerThreshold = min(eagerThreshold, eotThreshold)
+		}
+	}
+	if commitStrategy == "" && (eotThreshold != 0 || eagerThreshold != 0) {
+		commitStrategy = elevenlabs.CommitOnTurnPrediction
+	}
+	return commitStrategy, eotThreshold, eagerThreshold
 }
 
 // transcriptionMode is what Gemini calls the mode this request asked for. Empty leaves it

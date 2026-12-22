@@ -101,6 +101,9 @@ type Word struct {
 	Confidence float64
 	// Speaker is who said it, when diarization was asked for.
 	Speaker string
+	// Language is the language code attributed to this word (for example "es"), when the
+	// provider detects language per word (such as Deepgram Flux 1.5 multilingual).
+	Language string
 }
 
 // Entity is something the recording named.

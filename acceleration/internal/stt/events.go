@@ -46,6 +46,9 @@ type Transcript struct {
 	Floor            bool
 	Confidence       float64
 	Language         string
+	// Words carries word-level details (text, confidence, and optional per-word language)
+	// when the streaming provider reports them, such as Deepgram Flux.
+	Words            []Word
 	Provider         string
 	Model            string
 	ProcessingTimeMs float64

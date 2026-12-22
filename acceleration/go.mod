@@ -11,7 +11,7 @@ require (
 	github.com/anthropics/anthropic-sdk-go v1.79.0
 	github.com/danielgtaylor/huma/v2 v2.39.1
 	github.com/daytona/clients/sdk-go v0.211.2
-	github.com/deepgram/deepgram-go-sdk/v3 v3.7.0
+	github.com/deepgram/deepgram-go-sdk/v3 v3.13.0
 	github.com/emiago/sipgo v1.7.4
 	github.com/getsentry/sentry-go v0.49.0
 	github.com/go-chi/chi/v5 v5.3.2

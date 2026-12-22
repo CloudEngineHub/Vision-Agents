@@ -30,11 +30,27 @@ import (
 // ProviderName is the stable name used in routing config and stats.
 const ProviderName = "deepgram"
 
-// DefaultModel is the English Flux model.
+// DefaultModel is the unversioned English Flux alias.
 const DefaultModel = "flux-general-en"
 
-// MultilingualModel is the Flux model that accepts language hints.
+// MultilingualModel is the unversioned multilingual Flux alias.
 const MultilingualModel = "flux-general-multi"
+
+// Versioned Flux model identifiers. Passing a versioned name pins the exact Flux release
+// instead of following the unversioned alias.
+const (
+	EnglishV1_0Model      = "flux-general-en-v1.0"
+	EnglishV1_5Model      = "flux-general-en-v1.5"
+	MultilingualV1_0Model = "flux-general-multi-v1.0"
+	MultilingualV1_5Model = "flux-general-multi-v1.5"
+)
+
+// IsMultilingualModel reports whether model is the multilingual Flux alias or one of its
+// versioned releases (such as flux-general-multi-v1.0 or flux-general-multi-v1.5), which
+// are the Flux models that accept language_hint.
+func IsMultilingualModel(model string) bool {
+	return model == MultilingualModel || strings.HasPrefix(model, MultilingualModel+"-")
+}
 
 // keepAlivePeriod is how often the session is pinged. Flux closes a connection it has not
 // been pinged on for 60 seconds and audio does not count towards that, so a conversation
@@ -49,7 +65,8 @@ type Options struct {
 	Model  string
 	// BaseURL overrides the host (e.g. https://api.eu.deepgram.com for EU residency).
 	BaseURL string
-	// LanguageHints is only valid with MultilingualModel.
+	// LanguageHints is only valid with a multilingual Flux model (flux-general-multi or a
+	// versioned release such as flux-general-multi-v1.5).
 	LanguageHints     []string
 	EagerEotThreshold float64
 	EotThreshold      float64
@@ -124,8 +141,10 @@ func New(options Options) (*STT, error) {
 	if options.Model == "" {
 		options.Model = DefaultModel
 	}
-	if len(options.LanguageHints) > 0 && options.Model != MultilingualModel {
-		return nil, stack.Wrap(fmt.Errorf("deepgram: language hints require model %s, got %s", MultilingualModel, options.Model))
+	options.LanguageHints = fluxLanguageHints(options.LanguageHints)
+	if len(options.LanguageHints) > 0 && !IsMultilingualModel(options.Model) {
+		return nil, stack.Wrap(fmt.Errorf("deepgram: language hints require model %s (or a versioned %s-* model), got %s",
+			MultilingualModel, MultilingualModel, options.Model))
 	}
 	logger := options.Logger
 	if logger == nil {
@@ -373,12 +392,94 @@ func (s *STT) sendTranscript(
 		Utterance:        s.utteranceID(turn.TurnIndex),
 		Text:             text,
 		Confidence:       turn.EndOfTurnConfidence,
-		Language:         firstLanguage(turn.Languages),
+		Language:         turnLanguage(turn.Languages, turn.Words),
+		Words:            turnWords(turn.Words),
 		Provider:         ProviderName,
 		Model:            s.options.Model,
 		ProcessingTimeMs: latencyMs,
 		AudioDurationMs:  audioWindowMs(turn),
 	})
+}
+
+// turnWords maps Flux's word list (including per-word language on flux-general-multi-v1.5)
+// onto the shared stt.Word shape.
+func turnWords(raw []msginterfaces.TurnWord) []stt.Word {
+	if len(raw) == 0 {
+		return nil
+	}
+	words := make([]stt.Word, len(raw))
+	for i, w := range raw {
+		words[i] = stt.Word{
+			Text:       w.Word,
+			Confidence: w.Confidence,
+			Language:   w.Language,
+		}
+	}
+	return words
+}
+
+// fluxLanguageHints translates router-level ISO language codes into the codes Deepgram
+// Flux accepts in language_hint. Flux rejects bare "zh" with HTTP 400 (requiring "zh-CN"
+// for Simplified Mandarin), uses "zh-HK" for Cantonese ("yue"), and uses "tl" for Tagalog
+// ("fil"). Explicit locale subtags (such as "zh-CN", "zh-TW", "nl-BE") pass through.
+func fluxLanguageHints(hints []string) []string {
+	if len(hints) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(hints))
+	for _, raw := range hints {
+		hint := strings.TrimSpace(raw)
+		if hint == "" {
+			continue
+		}
+		switch strings.ToLower(hint) {
+		case "zh":
+			out = append(out, "zh-CN")
+		case "yue":
+			out = append(out, "zh-HK")
+		case "fil":
+			out = append(out, "tl")
+		default:
+			out = append(out, hint)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// turnLanguage picks the primary language of a turn. The first non-empty entry in Flux's
+// top-level languages list wins when present; otherwise the most frequent per-word language
+// (breaking ties by first appearance) is used so callers reading Transcript.Language still
+// get an answer on code-switched Flux 1.5 turns.
+func turnLanguage(languages []string, words []msginterfaces.TurnWord) string {
+	for _, lang := range languages {
+		if trimmed := strings.TrimSpace(lang); trimmed != "" {
+			return trimmed
+		}
+	}
+	counts := make(map[string]int)
+	order := make([]string, 0, len(words))
+	for _, w := range words {
+		lang := strings.TrimSpace(w.Language)
+		if lang == "" {
+			continue
+		}
+		if counts[lang] == 0 {
+			order = append(order, lang)
+		}
+		counts[lang]++
+	}
+	var best string
+	var bestCount int
+	for _, lang := range order {
+		if counts[lang] > bestCount {
+			best = lang
+			bestCount = counts[lang]
+		}
+	}
+	return best
 }
 
 // endUtterance marks the current run of speech as over.
@@ -415,13 +516,6 @@ func audioWindowMs(turn *msginterfaces.TurnInfoResponse) float64 {
 	return window * 1000
 }
 
-func firstLanguage(languages []string) string {
-	if len(languages) == 0 {
-		return ""
-	}
-	return languages[0]
-}
-
 // callbacks adapts the SDK's FluxMessageCallback to STT. It is a separate type because
 // the SDK requires a Close(*CloseResponse) method, which would collide with STT.Close.
 type callbacks struct {
@@ -431,7 +525,13 @@ type callbacks struct {
 func (c *callbacks) Open(*msginterfaces.OpenResponse) error { return nil }
 
 func (c *callbacks) Connected(response *msginterfaces.ConnectedResponse) error {
-	c.stt.logger.Debug("flux session ready", "request_id", response.RequestID)
+	resolved := make([]string, 0, len(response.ModelInfo))
+	for _, info := range response.ModelInfo {
+		if info.Name != "" {
+			resolved = append(resolved, info.Name)
+		}
+	}
+	c.stt.logger.Debug("flux session ready", "request_id", response.RequestID, "resolved_models", resolved)
 	c.stt.emitter.Send(stt.Connected{
 		Provider: ProviderName,
 		Model:    c.stt.options.Model,

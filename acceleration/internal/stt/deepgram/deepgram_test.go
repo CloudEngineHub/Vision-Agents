@@ -130,6 +130,107 @@ func (s *DeepgramSuite) TestNewAcceptsLanguageHintsOnMultilingualModel() {
 	s.Equal(MultilingualModel, provider.Model())
 }
 
+func (s *DeepgramSuite) TestNewAcceptsLanguageHintsOnVersionedMultilingualModels() {
+	v15 := s.newSTT(Options{Model: MultilingualV1_5Model, LanguageHints: []string{"en", "es"}})
+	s.Equal(MultilingualV1_5Model, v15.Model())
+
+	v10 := s.newSTT(Options{Model: MultilingualV1_0Model, LanguageHints: []string{"en", "fr"}})
+	s.Equal(MultilingualV1_0Model, v10.Model())
+}
+
+func (s *DeepgramSuite) TestNewRejectsLanguageHintsOnVersionedEnglishModels() {
+	_, err := New(Options{APIKey: "k", Model: EnglishV1_5Model, LanguageHints: []string{"en", "es"}})
+	s.ErrorContains(err, "language hints require model flux-general-multi")
+}
+
+func (s *DeepgramSuite) TestNewTranslatesRouterLanguageCodesForFlux() {
+	provider := s.newSTT(Options{
+		Model:         MultilingualV1_5Model,
+		LanguageHints: []string{"zh", "YUE", " fil ", "zh-TW", "nl-BE", "en", "  "},
+	})
+	s.Equal([]string{"zh-CN", "zh-HK", "tl", "zh-TW", "nl-BE", "en"}, provider.options.LanguageHints)
+}
+
+func (s *DeepgramSuite) TestIsMultilingualModelRecognizesAliasesAndVersionedReleases() {
+	s.True(IsMultilingualModel(MultilingualModel))
+	s.True(IsMultilingualModel(MultilingualV1_0Model))
+	s.True(IsMultilingualModel(MultilingualV1_5Model))
+	s.False(IsMultilingualModel(DefaultModel))
+	s.False(IsMultilingualModel(EnglishV1_0Model))
+	s.False(IsMultilingualModel(EnglishV1_5Model))
+}
+
+func (s *DeepgramSuite) TestPerWordLanguageIsCarriedOnTranscriptWords() {
+	provider := s.newSTT(Options{Model: MultilingualV1_5Model})
+
+	provider.handleTurnInfo(&msginterfaces.TurnInfoResponse{
+		EventType:  msginterfaces.TurnEventEndOfTurn,
+		Transcript: "hola my friend",
+		Languages:  []string{"en", "es"},
+		Words: []msginterfaces.TurnWord{
+			{Word: "hola", Confidence: 0.98, Language: "es"},
+			{Word: "my", Confidence: 0.99, Language: "en"},
+			{Word: "friend", Confidence: 0.97, Language: "en"},
+		},
+	})
+
+	events := s.drain(provider)
+	s.Require().Len(events, 1)
+	transcript := events[0].(stt.Transcript)
+	s.Equal("en", transcript.Language)
+	s.Equal([]stt.Word{
+		{Text: "hola", Confidence: 0.98, Language: "es"},
+		{Text: "my", Confidence: 0.99, Language: "en"},
+		{Text: "friend", Confidence: 0.97, Language: "en"},
+	}, transcript.Words)
+}
+
+func (s *DeepgramSuite) TestPrimaryLanguageFallsBackToMostFrequentWordLanguage() {
+	provider := s.newSTT(Options{Model: MultilingualV1_5Model})
+
+	provider.handleTurnInfo(&msginterfaces.TurnInfoResponse{
+		EventType:  msginterfaces.TurnEventEndOfTurn,
+		Transcript: "okay gracias amigo",
+		Words: []msginterfaces.TurnWord{
+			{Word: "okay", Confidence: 0.95, Language: "en"},
+			{Word: "gracias", Confidence: 0.98, Language: "es"},
+			{Word: "amigo", Confidence: 0.99, Language: "es"},
+		},
+	})
+
+	events := s.drain(provider)
+	s.Require().Len(events, 1)
+	s.Equal("es", events[0].(stt.Transcript).Language)
+}
+
+func (s *DeepgramSuite) TestTurnLanguageSkipsEmptyEntriesAndBreaksTiesByFirstAppearance() {
+	s.Equal("es", turnLanguage([]string{"", "es"}, nil), "leading empty language entries must be skipped")
+	s.Equal("es", turnLanguage([]string{""}, []msginterfaces.TurnWord{{Word: "hola", Language: "es"}}),
+		"empty top-level languages fall back to per-word language")
+	s.Equal("fr", turnLanguage(nil, []msginterfaces.TurnWord{
+		{Word: "bonjour", Language: "fr"},
+		{Word: "hola", Language: "es"},
+		{Word: "amigo", Language: "es"},
+		{Word: "merci", Language: "fr"},
+	}), "ties must break by first appearance rather than first to reach the winning count")
+}
+
+func (s *DeepgramSuite) TestConnectedCallbackHandlesModelInfoFromFlux15() {
+	provider := s.newSTT(Options{Model: EnglishV1_5Model})
+	cb := &callbacks{stt: provider}
+
+	s.Require().NoError(cb.Connected(&msginterfaces.ConnectedResponse{
+		RequestID: "req-1",
+		ModelInfo: []msginterfaces.FluxModelInfo{{UUID: "uuid-1", Name: EnglishV1_5Model}},
+	}))
+
+	events := s.drain(provider)
+	s.Require().Len(events, 1)
+	connected, ok := events[0].(stt.Connected)
+	s.Require().True(ok)
+	s.Equal(EnglishV1_5Model, connected.Model)
+}
+
 func (s *DeepgramSuite) TestProviderIsReported() {
 	provider := s.newSTT(Options{})
 	s.Equal(ProviderName, provider.Provider())

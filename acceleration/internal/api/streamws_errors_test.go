@@ -178,3 +178,28 @@ func TestAStreamSocketFailureFrameKeepsALongRefusalWholeWithoutItsKey(t *testing
 	require.NotContains(t, sent, key)
 	require.Contains(t, sent, long)
 }
+
+func TestSTTFrameIncludesWordLanguagesWhenPresentAndOmitsEmptyWords(t *testing.T) {
+	withoutWords, ok := sttFrame(stt.Transcript{
+		Text: "hello",
+		Mode: stt.ModeFinal,
+	})
+	require.True(t, ok)
+	_, hasWords := withoutWords["words"]
+	require.False(t, hasWords, "words should be omitted when the provider sends none")
+
+	withWords, ok := sttFrame(stt.Transcript{
+		Text:     "hola friend",
+		Mode:     stt.ModeFinal,
+		Language: "es",
+		Words: []stt.Word{
+			{Text: "hola", Confidence: 0.98, Language: "es"},
+			{Text: "friend", Confidence: 0.97, Language: "en"},
+		},
+	})
+	require.True(t, ok)
+	require.Equal(t, []frame{
+		{"text": "hola", "confidence": 0.98, "language": "es"},
+		{"text": "friend", "confidence": 0.97, "language": "en"},
+	}, withWords["words"])
+}

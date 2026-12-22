@@ -102,3 +102,19 @@ func (s *ElevenlabsLiveIntegrationSuite) TestALessPatientDetectorStillSettlesThe
 
 	s.RequireAccurate(s.SettledText(provider))
 }
+
+// TestTurnPredictionAndEagerEndOfTurnAreAcceptedByTheSession backs semantic turn_prediction
+// and eager_end_of_turn_threshold on Scribe v3 Live.
+func (s *ElevenlabsLiveIntegrationSuite) TestTurnPredictionAndEagerEndOfTurnAreAcceptedByTheSession() {
+	provider, err := New(Options{
+		Model:                   LiveModel,
+		CommitStrategy:          CommitOnTurnPrediction,
+		EndOfTurnThreshold:      0.85,
+		EagerEndOfTurnThreshold: 0.6,
+	})
+	s.Require().NoError(err)
+	s.Start(provider)
+	defer s.Hangup(provider)
+
+	s.RequireAccurate(s.SettledText(provider))
+}

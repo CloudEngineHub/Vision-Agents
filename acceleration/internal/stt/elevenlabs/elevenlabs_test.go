@@ -287,3 +287,99 @@ func (s *ElevenlabsSuite) TestBackToBackIdenticalCommittedTurnsWithoutPartialAre
 	s.True(heard[0].Final())
 	s.True(heard[1].Final())
 }
+
+func (s *ElevenlabsSuite) TestTurnPredictionRequiresScribeV3Live() {
+	_, err := New(Options{APIKey: "k", Model: DefaultModel, CommitStrategy: CommitOnTurnPrediction})
+	s.ErrorContains(err, "requires model scribe_v3_live")
+}
+
+func (s *ElevenlabsSuite) TestTurnPredictionThresholdsRequireTurnPredictionStrategy() {
+	_, err := New(Options{APIKey: "k", Model: LiveModel, EndOfTurnThreshold: 0.85})
+	s.ErrorContains(err, "end_of_turn_threshold requires commit strategy turn_prediction")
+
+	_, err = New(Options{APIKey: "k", Model: LiveModel, EagerEndOfTurnThreshold: 0.6})
+	s.ErrorContains(err, "eager_end_of_turn_threshold requires commit strategy turn_prediction")
+}
+
+func (s *ElevenlabsSuite) TestTurnPredictionThresholdsEnforceBoundsAndOrdering() {
+	_, err := New(Options{
+		APIKey:             "k",
+		Model:              LiveModel,
+		CommitStrategy:     CommitOnTurnPrediction,
+		EndOfTurnThreshold: 0.65,
+	})
+	s.ErrorContains(err, "end_of_turn_threshold must be between 0.70 and 0.95")
+
+	_, err = New(Options{
+		APIKey:                  "k",
+		Model:                   LiveModel,
+		CommitStrategy:          CommitOnTurnPrediction,
+		EagerEndOfTurnThreshold: 0.25,
+	})
+	s.ErrorContains(err, "eager_end_of_turn_threshold must be between 0.30 and 0.95")
+
+	_, err = New(Options{
+		APIKey:                  "k",
+		Model:                   LiveModel,
+		CommitStrategy:          CommitOnTurnPrediction,
+		EndOfTurnThreshold:      0.75,
+		EagerEndOfTurnThreshold: 0.8,
+	})
+	s.ErrorContains(err, "must not exceed end_of_turn_threshold")
+
+	_, err = New(Options{
+		APIKey:                  "k",
+		Model:                   LiveModel,
+		CommitStrategy:          CommitOnTurnPrediction,
+		EagerEndOfTurnThreshold: 0.92,
+	})
+	s.ErrorContains(err, "must not exceed end_of_turn_threshold")
+}
+
+func (s *ElevenlabsSuite) TestEagerEndOfTurnRestatesTheTurnAndTurnResumedCarriesOn() {
+	provider, err := New(Options{
+		APIKey:                  "test-key",
+		Model:                   LiveModel,
+		CommitStrategy:          CommitOnTurnPrediction,
+		EndOfTurnThreshold:      0.85,
+		EagerEndOfTurnThreshold: 0.6,
+	})
+	s.Require().NoError(err)
+	provider.participant = stt.Participant{ID: "alice", UserID: "alice"}
+
+	provider.handleMessage(serverMessage{
+		MessageType:     eventPartialTranscript,
+		Text:            "book a table",
+		TurnProbability: 0.32,
+	})
+	provider.handleMessage(serverMessage{
+		MessageType:     eventEagerEndOfTurn,
+		Text:            "book a table",
+		TurnProbability: 0.68,
+	})
+	provider.handleMessage(serverMessage{
+		MessageType: eventTurnResumed,
+		Text:        "book a table",
+	})
+	provider.handleMessage(serverMessage{
+		MessageType:     eventPartialTranscript,
+		Text:            "book a table for four",
+		TurnProbability: 0.55,
+	})
+	provider.handleMessage(serverMessage{
+		MessageType: eventCommittedTranscript,
+		Text:        "Book a table for four.",
+	})
+
+	heard := s.transcripts(provider)
+	s.Require().Len(heard, 4, "turn_resumed keeps the utterance open without duplicating it")
+	s.Equal(stt.ModeReplacement, heard[0].Mode)
+	s.InDelta(0.32, heard[0].Confidence, 0.001)
+	s.Equal(stt.ModeReplacement, heard[1].Mode, "eager_end_of_turn is a replacement that may still be revoked")
+	s.InDelta(0.68, heard[1].Confidence, 0.001)
+	s.Equal(stt.ModeReplacement, heard[2].Mode)
+	s.Equal(stt.ModeFinal, heard[3].Mode)
+	for i, t := range heard {
+		s.Equal(int64(1), t.Utterance, "event %d belongs to the same utterance", i)
+	}
+}

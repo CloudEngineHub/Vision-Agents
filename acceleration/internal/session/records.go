@@ -127,6 +127,9 @@ type recordWrite struct {
 // offers: starting and stopping it belongs to the manager that owns it. Narrowing it here
 // also says plainly what a session may record, which is the list a reader of the event
 // mapping wants.
+//
+// A session calls Responding and Item while it holds turnsMu, so neither may block or call
+// back into the session.
 type recorder interface {
 	// Responding says a turn began.
 	Responding(row store.AgentResponse)

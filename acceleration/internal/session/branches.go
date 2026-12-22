@@ -396,15 +396,16 @@ func (s *Session) branch(ctx context.Context, id, responseID, text, clientID str
 	branched.Index, branched.Count = max(place.Index, 1), max(place.Count, 1)
 
 	s.claim(turn)
+	defer s.unclaim()
 	turnID, err := s.current().RespondTo(ctx, prompt, images, asked)
 	if err != nil {
+		// The claim goes before the cancel, so a turn the agent starts meanwhile cannot take it.
 		s.unclaim()
 		s.persisted.Cancel()
 		return branched, stack.Wrap(err)
 	}
 	s.persisted.BindTurn(receipt.CommandID, turnID)
 	if turnID == "" {
-		s.unclaim()
 		return branched, nil
 	}
 	branched.ResponseID = s.openAskedTurn(turnID, prompt)

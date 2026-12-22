@@ -830,6 +830,7 @@ func (s *ChannelsSuite) TestCodesOfAnotherAgentCountAsWrongCodes() {
 	var minted ChannelLink
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/channels/links",
 		LinkChannelRequest{ConfigId: config.Id, UserId: s.utils.uuid()}, &minted))
+	s.awayFromAWindowEdge()
 	for n := range 5 {
 		s.Require().Equal(http.StatusAccepted, s.deliver(other, guesser, "msg-"+s.utils.uuid(), minted.Code))
 		s.Contains(s.reply(guesser, n+1), "code")
@@ -849,6 +850,7 @@ func (s *ChannelsSuite) TestANumberThatTextsWrongCodesCannotClaimEvenTheRightOne
 	var minted ChannelLink
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/channels/links",
 		LinkChannelRequest{ConfigId: config.Id, UserId: s.utils.uuid()}, &minted))
+	s.awayFromAWindowEdge()
 	for n := range 5 {
 		s.Require().Equal(http.StatusAccepted, s.deliver(line, guesser, "msg-"+s.utils.uuid(), "guess "+strconv.Itoa(n)))
 		s.Contains(s.reply(guesser, n+1), "code")
@@ -873,6 +875,7 @@ func (s *ChannelsSuite) TestNumbersGuessingCodesOnOneLineTogetherCannotClaimOne(
 	var minted ChannelLink
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/channels/links",
 		LinkChannelRequest{ConfigId: config.Id, UserId: s.utils.uuid()}, &minted))
+	s.awayFromAWindowEdge()
 	for n := range 20 {
 		guesser := s.writer()
 		s.Require().Equal(http.StatusAccepted, s.deliver(line, guesser, "msg-"+s.utils.uuid(), "guess "+strconv.Itoa(n)))
@@ -1019,12 +1022,16 @@ func (s *ChannelsSuite) deliverAtOnce(line ChannelAccount, from ...string) {
 	}
 }
 
+// windowEdgeMargin is the time a window must still have left for a test's wrong codes.
+// A burst of deliveries takes about 1 s, but can take far longer under CI load.
+const windowEdgeMargin = 30 * time.Second
+
 // awayFromAWindowEdge waits, when the window wrong codes are counted in ends within the next
-// ten seconds, until the next one has begun: codes texted across an edge count in two windows.
+// windowEdgeMargin, until the next one has begun: codes texted across an edge count in two windows.
 func (s *ChannelsSuite) awayFromAWindowEdge() {
 	s.Require().Eventually(func() bool {
-		return time.Until(time.Now().Truncate(channels.LinkValidFor).Add(channels.LinkValidFor)) > 10*time.Second
-	}, 15*time.Second, 100*time.Millisecond)
+		return time.Until(time.Now().Truncate(channels.LinkValidFor).Add(channels.LinkValidFor)) > windowEdgeMargin
+	}, 45*time.Second, 100*time.Millisecond)
 }
 
 // A code the router cannot write is its own failure: the caller is told so, not what the store said.

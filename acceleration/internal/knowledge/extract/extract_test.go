@@ -172,6 +172,124 @@ func (s *ExtractSuite) TestTwoColumnsAreReadOneAfterTheOther() {
 	s.Less(strings.Index(text, "left column"), strings.Index(text, "right column"))
 }
 
+func (s *ExtractSuite) TestAKernedPairAtTheStartOfALineIsReadOnce() {
+	// A browser printed this page. It draws the "V" of the heading and the "T" of "To make
+	// a claim" as text objects of their own, and their glyph boxes overlap the next
+	// letter's, which PDFium's text of a rect reads in both rects.
+	text := s.page(s.extract("kerned-pairs.pdf"), 1)
+
+	s.Equal("# Vexhollow warranty\n\n"+
+		"Backpacks have a lifetime warranty against manufacturing defects.\n\n"+
+		"Jackets have a 3-year warranty. Sleeping bags have a 5-year warranty.\n\n"+
+		"To make a claim, send proof of purchase with form WQ-7 from the warranty page.\n\n"+
+		"Damage from normal wear and tear is not covered.", text)
+}
+
+func (s *ExtractSuite) TestKernedPairsInTheMiddleOfALineAndAcrossStylesAreReadOnce() {
+	// A browser printed this page in Times, which kerns "Wa", "To", "Ya", "AV" and the
+	// like in the middle of lines and across a change of style ("<b>W</b>Wave" is meant).
+	text := s.page(s.extract("kerned-words.pdf"), 1)
+
+	s.Equal("# Vexhollow warranty\n\n"+
+		"Please send the form to Vexhollow in Toronto. We told Tom Yates that Wavelength Ltd. pays the Tax.\n\n"+
+		"You can write to Yolanda or to Walter. To Tom, Toronto is far. Te Awamutu is in Waikato.\n\n"+
+		"## AVAILABLE WARRANTY TAX TABLE\n\n"+
+		"Total cost of a claim: Today we pay. Ve ry well. To Tom.\n\n"+
+		"T\n\n"+
+		"To\n\n"+
+		"Total\n\n"+
+		"1. Wash your hands\n2. Yield to others\n3. Take a ticket\n\n"+
+		"An of office if iffy f fox To Tom WWave and TThe.", text)
+}
+
+// placed is where PDFium puts a char or a rect, in points.
+func placed(left, right, bottom, top float64) responses.CharPosition {
+	return responses.CharPosition{Left: left, Right: right, Bottom: bottom, Top: top}
+}
+
+func (s *ExtractSuite) TestASpacePDFiumAddsBetweenRectsGoesWithTheCharBeforeIt() {
+	// PDFium adds a space with no box where white divides two text objects that draw none,
+	// here at the left edge of the next rect, and puts it in neither rect. A no-break space
+	// whose box is 0.01 high, as some fonts draw it, is in no rect either. The line break
+	// PDFium adds at the end of a line is no part of the text of a rect.
+	rects := []*responses.GetPageTextStructuredRect{
+		{PointPosition: placed(34, 50, 400, 412)},
+		{PointPosition: placed(54, 90, 400, 412)},
+		{PointPosition: placed(100, 140, 40, 52)},
+	}
+	chars := []*responses.GetPageTextStructuredChar{
+		{Text: "T", PointPosition: placed(34, 41, 400, 412)},
+		{Text: "o", PointPosition: placed(41, 50, 400, 410)},
+		{Text: " ", PointPosition: placed(54, 54, 400, 400)},
+		{Text: "m", PointPosition: placed(54, 66, 400, 410)},
+		{Text: "e", PointPosition: placed(66, 90, 400, 410)},
+		{Text: "\u00a0", PointPosition: placed(100, 103, 40, 40.009995)},
+		{Text: "t", PointPosition: placed(103, 140, 40, 50)},
+		{Text: "\r", PointPosition: placed(140, 140, 40, 40)},
+		{Text: "\n", PointPosition: placed(140, 140, 40, 40)},
+	}
+
+	texts := rectTexts(rects, chars)
+	s.Equal([]string{"To ", "me\u00a0", "t"}, texts)
+}
+
+func (s *ExtractSuite) TestACharInNoRectBeforeAnyOtherIsLeftOut() {
+	rects := []*responses.GetPageTextStructuredRect{
+		{PointPosition: placed(34, 50, 400, 412)},
+	}
+	chars := []*responses.GetPageTextStructuredChar{
+		{Text: "x", PointPosition: placed(300, 310, 100, 110)},
+		{Text: "T", PointPosition: placed(34, 41, 400, 412)},
+		{Text: "o", PointPosition: placed(41, 50, 400, 410)},
+	}
+
+	s.Equal([]string{"To"}, rectTexts(rects, chars))
+}
+
+func (s *ExtractSuite) TestARunEndingInANoBreakSpaceIsAWordApartFromTheNext() {
+	s.Equal("В СЛУЧАЕ", joinRuns([]run{
+		{text: "В\u00a0", left: 34, right: 45, size: 12},
+		{text: "СЛУЧАЕ", left: 45, right: 100, size: 12},
+	}))
+}
+
+func (s *ExtractSuite) TestACharDrawnOverAnEarlierTextIsReadInItsOwnRect() {
+	// A text object drawn over the box of an earlier one, such as a mark set over a line,
+	// has a rect of its own after the earlier rect.
+	rects := []*responses.GetPageTextStructuredRect{
+		{PointPosition: placed(34, 200, 396, 416)},
+		{PointPosition: placed(220, 230, 400, 412)},
+		{PointPosition: placed(60, 68, 400, 412)},
+	}
+	chars := []*responses.GetPageTextStructuredChar{
+		{Text: "A", PointPosition: placed(34, 42, 396, 416)},
+		{Text: "Y", PointPosition: placed(190, 200, 396, 416)},
+		{Text: "Z", PointPosition: placed(220, 230, 400, 412)},
+		{Text: "B", PointPosition: placed(60, 68, 400, 412)},
+	}
+
+	texts := rectTexts(rects, chars)
+	s.Equal([]string{"AY", "Z", "B"}, texts)
+}
+
+func (s *ExtractSuite) TestACharDrawnOverTheTextJustBeforeItIsReadInItsOwnRect() {
+	// The "B" of the text under it lies inside the rect of the "C" drawn over it too, but
+	// comes before the chars that fill the text's rect.
+	rects := []*responses.GetPageTextStructuredRect{
+		{PointPosition: placed(34, 200, 396, 416)},
+		{PointPosition: placed(60, 68, 400, 412)},
+	}
+	chars := []*responses.GetPageTextStructuredChar{
+		{Text: "A", PointPosition: placed(34, 42, 396, 416)},
+		{Text: "B", PointPosition: placed(60, 68, 400, 412)},
+		{Text: "Y", PointPosition: placed(190, 200, 396, 416)},
+		{Text: "C", PointPosition: placed(60, 68, 400, 412)},
+	}
+
+	texts := rectTexts(rects, chars)
+	s.Equal([]string{"ABY", "C"}, texts)
+}
+
 func (s *ExtractSuite) TestAScannedPageIsMarkedAndCanBeDrawn() {
 	document := s.extract("scanned.pdf")
 

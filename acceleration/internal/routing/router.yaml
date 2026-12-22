@@ -3145,12 +3145,12 @@ sts:
     # active session time at $0.09/min audio or $0.105/min audio + video (1 FPS), plus
     # thinking tokens at $1.50/1M input, $0.075/1M implicit cached (95% off), and $7.50/1M
     # output incl. thoughts and function calls (Google launch pricing, read 2026-12-16).
-    # Kept explicit_only while experimental so shortcuts stay on GA models.
     - provider: gemini
       model: gemini-live-duplex-1
       description: "Google's experimental full-duplex Gemini Live model over the Live Interactions API. Listens while speaking, sees images, and calls tools."
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       voices:
+        - { id: Fola, name: Fola, description: "Clear, friendly", gender: female, default: true }
         - { id: Zephyr, name: Zephyr, description: "Bright", gender: female }
         - { id: Puck, name: Puck, description: "Upbeat", gender: male }
         - { id: Charon, name: Charon, description: "Informative", gender: male }
@@ -3183,7 +3183,6 @@ sts:
         - { id: Sulafat, name: Sulafat, description: "Warm", gender: female }
       realtime: true
       tier: low-latency
-      explicit_only: true
       supports: [full_duplex, tools, input_transcript, output_transcript]
       input_modalities: [image]
       data_policy:
@@ -3590,14 +3589,14 @@ sts:
   # the one a conversation gets by default comes first.
   aliases:
     # The shorthand a conversation gets when nobody said which model they wanted: the one
-    # quickest to answer, pinned to Gemini 4 Live for as long as it is up, with the rest
-    # of the tier behind it.
+    # quickest to answer, pinned to Gemini Live Duplex 1 for as long as it is up, with the
+    # rest of the tier behind it.
     sts-fast:
       title: Fast conversational
-      description: "The quickest realtime voice. Prefers Gemini 4 Live and fails over to the rest of the fast tier."
+      description: "The quickest realtime voice. Prefers Gemini Live Duplex 1 and fails over to the rest of the fast tier."
       require_realtime: true
       tier: low-latency
-      prefer: gemini/gemini-4-live
+      prefer: gemini/gemini-live-duplex-1
 
     sts-duplex:
       title: Full duplex

@@ -416,7 +416,7 @@ func (s *STSRouterSuite) TestBuiltProviderCannotClaimFullDuplexAtSessionStart() 
 	s.ErrorContains(err, "declares full_duplex, which its provider cannot express")
 }
 
-func (s *STSRouterSuite) TestFastConversationalLandsOnGemini4Live() {
+func (s *STSRouterSuite) TestFastConversationalLandsOnGeminiLiveDuplex1() {
 	var built []routing.Spec
 	router := s.newStubbedRouter(&built)
 
@@ -426,7 +426,7 @@ func (s *STSRouterSuite) TestFastConversationalLandsOnGemini4Live() {
 
 	s.Require().Len(built, 1)
 	s.Equal("gemini", session.Provider())
-	s.Equal("gemini-4-live", built[0].Model, "the conversation nobody picked a model for gets the one the pin names")
+	s.Equal("gemini-live-duplex-1", built[0].Model, "the conversation nobody picked a model for gets the one the pin names")
 }
 
 func (s *STSRouterSuite) TestAVoiceIdInAnOverwriteDoesNotNarrowTheShortcutAsOnBase() {
@@ -445,7 +445,7 @@ func (s *STSRouterSuite) TestAVoiceIdInAnOverwriteDoesNotNarrowTheShortcutAsOnBa
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = session.Close() })
 
-	s.Equal("gemini/gemini-4-live", session.Provider()+"/"+session.Model())
+	s.Equal("gemini/gemini-live-duplex-1", session.Provider()+"/"+session.Model())
 	s.Require().Len(built, 1)
 	s.Empty(built[0].Voice, "the overwrite is not the spec's voice for STS")
 }
@@ -889,6 +889,12 @@ func (s *STSRouterSuite) TestGeminiLive1AndDuplexBuildWithExpectedCapabilities()
 	s.True(duplex.Capabilities().Tools)
 	s.True(duplex.Capabilities().ToolsMidSession)
 
+	duplexDefaultVoice, err := registry.Build("gemini", routing.Spec{Model: "gemini-live-duplex-1"})
+	s.Require().NoError(err)
+	voiced, ok := duplexDefaultVoice.(sts.Voiced)
+	s.Require().True(ok)
+	s.Equal("Fola", voiced.Voice())
+
 	_, err = registry.Build("gemini", routing.Spec{
 		Model:      "gemini-live-duplex-1",
 		Overwrites: json.RawMessage(`{"start_sensitivity":"HIGH"}`),
@@ -896,7 +902,7 @@ func (s *STSRouterSuite) TestGeminiLive1AndDuplexBuildWithExpectedCapabilities()
 	s.Require().Error(err, "BidiGenerateContent-only overwrites must be rejected on gemini-live-duplex-1")
 }
 
-func (s *STSRouterSuite) TestGeminiLive1AndDuplexTargetsRouteWithoutHijackingShortcuts() {
+func (s *STSRouterSuite) TestGeminiLive1AndDuplexTargetsRouteWithExpectedShortcuts() {
 	var built []routing.Spec
 	router := s.newStubbedRouter(&built)
 
@@ -913,11 +919,10 @@ func (s *STSRouterSuite) TestGeminiLive1AndDuplexTargetsRouteWithoutHijackingSho
 	s.True(duplex.Capabilities().SessionBilled)
 	s.False(duplex.Capabilities().Text)
 
-	// Experimental gemini-live-duplex-1 stays explicit_only so shortcuts remain on GA models.
 	fast, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "sts-fast"})
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = fast.Close() })
-	s.Equal("gemini/gemini-4-live", fast.Provider()+"/"+fast.Model())
+	s.Equal("gemini/gemini-live-duplex-1", fast.Provider()+"/"+fast.Model())
 
 	defaultDuplex, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "sts-duplex"})
 	s.Require().NoError(err)

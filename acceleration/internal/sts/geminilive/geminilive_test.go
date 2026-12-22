@@ -88,14 +88,25 @@ func (s *GeminiLiveSuite) TestNewRequiresAPIKey() {
 	s.Contains(err.Error(), apiKeyEnvVar)
 }
 
-func (s *GeminiLiveSuite) TestNewDefaultsModelURLAndSampleRate() {
+func (s *GeminiLiveSuite) TestNewDefaultsModelVoiceURLAndSampleRate() {
 	provider, err := New(Options{APIKey: "test-key"})
 	s.Require().NoError(err)
 	s.Equal(ProviderName, provider.Provider())
 	s.Equal(DefaultModel, provider.Model())
+	s.Equal(DefaultVoice, provider.Voice())
 	s.Equal(OutputSampleRate, provider.SampleRate())
 	s.Equal(DefaultURL, provider.options.URL)
 	s.Equal(DefaultReplyGap, provider.options.ReplyGap)
+
+	raw, err := json.Marshal(provider.buildCreate())
+	s.Require().NoError(err)
+
+	var body map[string]any
+	s.Require().NoError(json.Unmarshal(raw, &body))
+	gen := body["generation_config"].(map[string]any)
+	speakers := gen["speech_config"].(map[string]any)["speakers"].([]any)
+	s.Require().Len(speakers, 1)
+	s.Equal(DefaultVoice, speakers[0].(map[string]any)["voice"])
 }
 
 func (s *GeminiLiveSuite) TestNewRejectsUnsupportedModel() {

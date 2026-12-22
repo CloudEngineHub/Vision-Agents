@@ -47,6 +47,9 @@ const ProviderName = "gemini"
 // DefaultModel is the full-duplex Interactions Live model served by this package.
 const DefaultModel = "gemini-live-duplex-1"
 
+// DefaultVoice is Fola, Google's clear, friendly female preset voice for Gemini Live Duplex 1.
+const DefaultVoice = "Fola"
+
 // DefaultURL is the Gemini Live Interactions WebSocket endpoint.
 const DefaultURL = "wss://generativelanguage.googleapis.com/v1beta/interactions/live"
 
@@ -112,7 +115,7 @@ type Options struct {
 	APIKey string
 	Model  string
 	URL    string
-	// Voice names a prebuilt Gemini voice such as Kore or Puck, leaving the model default when empty.
+	// Voice names a prebuilt Gemini voice such as Fola or Kore, defaulting to DefaultVoice when empty.
 	Voice string
 	// Language sets the BCP-47 speech language such as en-US, leaving the model to follow the caller when empty.
 	Language string
@@ -326,6 +329,9 @@ func New(settings Options) (*STS, error) {
 	}
 	if !Serves(settings.Model) {
 		return nil, stack.Wrap(fmt.Errorf("geminilive: %s is not a Gemini Live Interactions model", settings.Model))
+	}
+	if settings.Voice == "" {
+		settings.Voice = DefaultVoice
 	}
 	if settings.URL == "" {
 		settings.URL = DefaultURL
@@ -789,7 +795,7 @@ func (s *STS) Provider() string { return ProviderName }
 // Model returns the configured Gemini Live Interactions model identifier.
 func (s *STS) Model() string { return s.options.Model }
 
-// Voice returns the configured prebuilt voice, or empty when left to the model default.
+// Voice returns the configured prebuilt voice, defaulting to DefaultVoice when none was requested.
 func (s *STS) Voice() string { return s.options.Voice }
 
 // SampleRate returns the output PCM sample rate reported by the session.

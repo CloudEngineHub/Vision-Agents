@@ -599,7 +599,11 @@ func (s *Session) observe(event sts.Event) bool {
 			stat.Estimated()
 		}
 		s.recorder.Record(s.config, stat)
-		if !stat.Free {
+		if stat.Free {
+			// A session-billed model settles its tokens separately via TokenUsage or
+			// BackendUsage, so the reply counts the turn itself without double-counting tokens.
+			s.debit(0)
+		} else {
 			s.count(typed.Usage)
 		}
 

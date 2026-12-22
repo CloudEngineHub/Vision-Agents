@@ -1965,6 +1965,9 @@ func (s *RoutingSuite) TestDefaultConfigDeclaresVoicesForEverySTSModel() {
 	s.Contains(voiceIDs("gemini/gemini-3.8-live"), "Zephyr")
 	s.Equal("", defaultVoice("gemini/gemini-3.8-live"), "Gemini Live leaves default unspecified")
 
+	s.Contains(voiceIDs("gemini/gemini-live-duplex-1"), "Fola")
+	s.Equal("Fola", defaultVoice("gemini/gemini-live-duplex-1"))
+
 	s.Contains(voiceIDs("openai/gpt-realtime-2.1"), "marin")
 	s.NotContains(voiceIDs("openai/gpt-realtime-2.1"), "quartz", "GPT-Live voices do not belong on GPT-Realtime")
 	s.Equal("alloy", defaultVoice("openai/gpt-realtime-2.1"))

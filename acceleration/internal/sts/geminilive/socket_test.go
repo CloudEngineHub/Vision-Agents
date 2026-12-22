@@ -153,6 +153,21 @@ func (s *GeminiLiveSocketSuite) TestStartAuthenticatesAndCreatesInteraction() {
 	}
 }
 
+func (s *GeminiLiveSocketSuite) TestStartSendsDefaultVoiceWhenNoneRequested() {
+	fake := newFakeInteractions("")
+	defer fake.close()
+
+	provider, _ := s.connect(fake, Options{Instructions: "Be brief."})
+	defer provider.Close()
+
+	created := <-fake.creates
+	gen := created["generation_config"].(map[string]any)
+	speakers := gen["speech_config"].(map[string]any)["speakers"].([]any)
+	s.Require().Len(speakers, 1)
+	s.Equal(DefaultVoice, speakers[0].(map[string]any)["voice"])
+	s.Equal(DefaultVoice, provider.Voice())
+}
+
 func (s *GeminiLiveSocketSuite) TestStartRefusesSessionOnServerError() {
 	fake := newFakeInteractions(`{"event_type":"error","error":{"code":"invalid_argument","message":"unsupported thinking_level"}}`)
 	defer fake.close()

@@ -459,12 +459,19 @@ func (s *WriterSuite) TestALostRowIsLoggedSoItCanBeReplayed() {
 	}
 	s.Require().NotEqual(uuid.Nil, lost.request.UsageID)
 
-	var match [][]string
+	// The second and third rows are both lost, and their lines can be logged in either order,
+	// so the test finds the third row's line by its id.
+	var logged []string
 	s.Require().Eventually(func() bool {
-		match = lostRow.FindAllStringSubmatch(s.logs.String(), -1)
-		return len(match) > 0 && strings.Contains(match[len(match)-1][0], lost.request.UsageID.String())
-	}, 5*time.Second, 10*time.Millisecond)
-	raw, err := hex.DecodeString(match[len(match)-1][1])
+		for _, match := range lostRow.FindAllStringSubmatch(s.logs.String(), -1) {
+			if strings.Contains(match[0], "usage_id="+lost.request.UsageID.String()) {
+				logged = match
+				return true
+			}
+		}
+		return false
+	}, 5*time.Second, 10*time.Millisecond, "the lost row was never logged")
+	raw, err := hex.DecodeString(logged[1])
 	s.Require().NoError(err)
 	var replayed store.Request
 	s.Require().NoError(json.Unmarshal(raw, &replayed))

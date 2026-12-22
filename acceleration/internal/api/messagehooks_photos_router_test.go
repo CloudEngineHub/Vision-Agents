@@ -582,9 +582,12 @@ func (s *MessageHooksSuite) TestACallWithAVisionSkillSaysItCannotSeeAWrittenPhot
 		CustomerID: s.customerID(), ConfigID: config.ID, Name: "vision",
 		Description: "look at photos", Instructions: "Describe the photo.",
 	}))
-	s.serverClient.createSession(CreateSessionRequest{
+	call := s.serverClient.createSession(CreateSessionRequest{
 		AgentId: &s.channelID, ConfigId: &config.ID, StartVoice: pointerTo(true), Incognito: pointerTo(true),
 	})
+	// The call is stopped when the test ends, since its idle check-in 30 s later would ask the suite's
+	// holding model in the middle of another test.
+	s.T().Cleanup(func() { s.serverClient.stopSession(call.Id) })
 	asked := len(s.holding.requests())
 	question := "is this fan broken? " + s.utils.uuid()
 

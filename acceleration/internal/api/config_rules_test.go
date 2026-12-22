@@ -255,6 +255,20 @@ func (s *ConfigsSuite) TestASyncWithABindingThatAllowsNoToolsIsRefused() {
 	s.Equal(toollessRefusal, message)
 }
 
+// TestABindingThatAllowsNoToolsAfterAnotherIsRefusedAtItsOwnIndex: exception_fields names the
+// second binding, since the first grants tools.
+func (s *ConfigsSuite) TestABindingThatAllowsNoToolsAfterAnotherIsRefusedAtItsOwnIndex() {
+	granting := toollessLinear()
+	granting["name"], granting["tool_patterns"] = "tracker", []string{"*"}
+
+	status, detail := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/configs",
+		map[string]any{"name": "assistant", "connectors": []map[string]any{granting, toollessLinear()}})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(toollessRefusal, detail.Message)
+	s.Equal(map[string]string{"connectors.1.tools": "must not be empty: set tools or tool_patterns"}, detail.ExceptionFields)
+}
+
 // A binding that changes from granting tools to granting none is a new grant of nothing.
 func (s *ConfigsSuite) TestAnUpdateThatTakesEveryToolFromABindingIsRefused() {
 	granting := toollessLinear()

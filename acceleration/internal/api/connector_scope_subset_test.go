@@ -398,6 +398,11 @@ func scopesPath(connector string) string {
 	return "/v1/agents/connectors/" + connector + "/scopes"
 }
 
+// askFor sets the scopes the app asks for at connector.
+func (s *RouterSuite) askFor(connector string, scopes ...string) {
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, scopesPath(connector), map[string]any{"scopes": scopes}, nil))
+}
+
 // subsetTable is the table of the app's scope subsets, whose reads a test makes fail.
 const subsetTable = "connector_scope_subsets"
 

@@ -139,21 +139,44 @@ func (s *SlackSuite) TestRevision14OnlyMarksRevisions5To7Broken() {
 // Revision 15 only enables revoke_on_delete and sets revoke_token to access, while leaving
 // revisions 10 to 14 unmarked in broken_revisions.
 func (s *SlackSuite) TestRevision15OnlyEnablesRevokeOnDeleteWithAccessToken() {
-	s.Require().Equal(15, s.manifest.Revision)
-	s.True(s.manifest.RevokeOnDelete)
-	s.Equal(core.RevokeTokenAccess, s.manifest.RevokeToken)
-	broken := s.manifest.Broken()
+	fifteen := s.stored(15)
+	s.True(fifteen.RevokeOnDelete)
+	s.Equal(core.RevokeTokenAccess, fifteen.RevokeToken)
+	broken := fifteen.Broken()
 	for _, revision := range []int{10, 11, 12, 13, 14} {
 		old := s.stored(revision)
 		s.False(old.RevokeOnDelete, revision)
 		s.Empty(old.RevokeToken, revision)
-		s.False(old.ReadsAsConnection(s.manifest), revision)
+		s.False(old.ReadsAsConnection(fifteen), revision)
 		s.NotContains(broken, revision)
 	}
 
-	without := s.manifest
+	without := fifteen
 	without.Revision, without.RevokeOnDelete, without.RevokeToken = 14, false, ""
 	s.Equal(s.stored(14), without)
+}
+
+// Revision 16 only gives needs_scopes to the ten tools that Slack's scope table has a row for, so
+// connections on 10 to 15 show as outdated and none is marked broken. Defects caught: a change a
+// connection reads slipped into 16 beside the tools, or a revision marked broken.
+func (s *SlackSuite) TestRevision16OnlyAddsTheScopesOfTenToolsToRevision15() {
+	s.Require().Equal(16, s.manifest.Revision)
+	broken := s.manifest.Broken()
+	for _, revision := range []int{10, 11, 12, 13, 14, 15} {
+		s.False(s.stored(revision).ReadsAsConnection(s.manifest), revision)
+		s.NotContains(broken, revision)
+	}
+	added := []string{"slack_add_list_comment", "slack_add_list_record", "slack_add_reaction", "slack_create_conversation",
+		"slack_create_list", "slack_read_list_comments", "slack_schedule_message", "slack_update_list",
+		"slack_update_list_comment", "slack_update_list_record"}
+
+	without := s.manifest
+	without.Revision = 15
+	without.ToolSources = slices.Clone(without.ToolSources)
+	without.ToolSources[0].Tools = slices.DeleteFunc(slices.Clone(without.ToolSources[0].Tools), func(tool core.ToolRule) bool {
+		return slices.Contains(added, tool.Name)
+	})
+	s.Equal(s.stored(15), without)
 }
 
 // A connection on revision 8 reads its tools without needs_scopes, so it keeps every tool.
@@ -176,32 +199,100 @@ func (s *SlackSuite) TestEveryScopeAToolNeedsIsOneTheFullListAsksFor() {
 	}
 }
 
-// An app that asks for chat:write alone is offered only the send tool, even on a connection
-// whose grant holds every scope, as one on Stream's shared Slack app can.
-func (s *SlackSuite) TestASubsetOfChatWriteKeepsOnlyTheSendTool() {
-	s.Equal([]string{"slack_send_message"}, s.offered([]string{"chat:write"}, s.manifest.Scopes.List))
-	s.Equal([]string{"slack_send_message"}, s.offered([]string{"chat:write"}, nil))
+// slackServerTools are the tools Slack's MCP server listed in a live tools/list on 2026-12-11, in
+// name order.
+var slackServerTools = []string{
+	"slack_add_list_comment", "slack_add_list_record", "slack_add_reaction", "slack_complete_file_upload",
+	"slack_create_canvas", "slack_create_conversation", "slack_create_list", "slack_get_file_upload_url",
+	"slack_list_channel_members", "slack_list_user_channels", "slack_read_canvas", "slack_read_channel",
+	"slack_read_file", "slack_read_list", "slack_read_list_comments", "slack_read_thread",
+	"slack_read_user_profile", "slack_schedule_message", "slack_search_channels", "slack_search_emojis",
+	"slack_search_public", "slack_search_public_and_private", "slack_search_users", "slack_send_message",
+	"slack_send_message_draft", "slack_update_canvas", "slack_update_list", "slack_update_list_comment",
+	"slack_update_list_record",
 }
 
-// An app that asks for no subset keeps every tool, whatever the connection was granted.
-func (s *SlackSuite) TestWithoutASubsetAGrantOfChatWriteKeepsEveryTool() {
-	var every []string
-	for _, tool := range s.manifest.ToolSources[0].Tools {
-		every = append(every, tool.Name)
+// An app that asks for chat:write alone is offered the send, schedule and draft tools, since
+// Slack's table gives the draft tool no scopes. This holds even on a connection whose grant holds
+// every scope, as one on Stream's shared Slack app can.
+func (s *SlackSuite) TestASubsetOfChatWriteKeepsTheSendScheduleAndDraftTools() {
+	want := []string{"slack_schedule_message", "slack_send_message", "slack_send_message_draft"}
+	s.Equal(want, s.offered([]string{"chat:write"}, s.manifest.Scopes.List))
+	s.Equal(want, s.offered([]string{"chat:write"}, nil))
+}
+
+// A subset of chat:write, users:read and users:read.email keeps the send, schedule, draft and
+// profile tools. It cuts the reaction tool until the subset holds reactions:write.
+func (s *SlackSuite) TestASubsetWithoutReactionsWriteCutsTheReactionTool() {
+	subset := []string{"chat:write", "users:read", "users:read.email"}
+	s.Equal([]string{"slack_read_user_profile", "slack_schedule_message", "slack_send_message", "slack_send_message_draft"},
+		s.offered(subset, nil))
+
+	s.Equal([]string{"slack_add_reaction", "slack_read_user_profile", "slack_schedule_message", "slack_send_message",
+		"slack_send_message_draft"}, s.offered(append(subset, "reactions:write"), s.manifest.Scopes.List))
+}
+
+// A subset of reactions:write alone keeps the reaction tool: it needs no other scope.
+func (s *SlackSuite) TestASubsetOfReactionsWriteAloneKeepsTheReactionTool() {
+	s.Equal([]string{"slack_add_reaction", "slack_send_message_draft"}, s.offered([]string{"reactions:write"}, nil))
+}
+
+// The profile tool needs both users:read and users:read.email, so users:read alone cuts it.
+func (s *SlackSuite) TestASubsetOfUsersReadAloneCutsTheProfileTool() {
+	s.Equal([]string{"slack_send_message_draft"}, s.offered([]string{"users:read"}, nil))
+}
+
+// A grant that lacks reactions:write cuts the reaction tool even when the app's subset asks for it.
+func (s *SlackSuite) TestAGrantWithoutReactionsWriteCutsTheReactionTool() {
+	subset := []string{"chat:write", "reactions:write"}
+	s.Equal([]string{"slack_schedule_message", "slack_send_message", "slack_send_message_draft"},
+		s.offered(subset, []string{"chat:write"}))
+	s.Equal([]string{"slack_add_reaction", "slack_schedule_message", "slack_send_message", "slack_send_message_draft"},
+		s.offered(subset, subset))
+}
+
+// Every list tool needs both lists:read and lists:write, so either scope alone cuts them all.
+func (s *SlackSuite) TestASubsetWithOneOfTheListsScopesCutsEveryListTool() {
+	s.Equal([]string{"slack_send_message_draft"}, s.offered([]string{"lists:read"}, nil))
+	s.Equal([]string{"slack_send_message_draft"}, s.offered([]string{"lists:write"}, nil))
+
+	s.Equal([]string{"slack_add_list_comment", "slack_add_list_record", "slack_create_list", "slack_read_list",
+		"slack_read_list_comments", "slack_send_message_draft", "slack_update_list", "slack_update_list_comment",
+		"slack_update_list_record"}, s.offered([]string{"lists:read", "lists:write"}, nil))
+}
+
+// Creating a conversation needs a write scope for each kind of conversation, so a subset that
+// lacks any one of them cuts the tool.
+func (s *SlackSuite) TestASubsetWithoutOneKindOfConversationCutsTheCreateConversationTool() {
+	every := []string{"channels:write", "groups:write", "im:write", "mpim:write"}
+	for _, missing := range every {
+		subset := slices.DeleteFunc(slices.Clone(every), func(scope string) bool { return scope == missing })
+		s.Equal([]string{"slack_send_message_draft"}, s.offered(subset, nil), missing)
 	}
 
-	s.Equal(every, s.offered(nil, []string{"chat:write"}))
+	s.Equal([]string{"slack_create_conversation", "slack_send_message_draft"}, s.offered(every, nil))
 }
 
-// offered is the tools slack.yaml names that a connection is offered when the app asks for
-// subset and the connection was granted granted.
+// Slack's table has no row for drafts, so even a subset of no scopes keeps the draft tool.
+func (s *SlackSuite) TestASubsetNeverCutsTheDraftTool() {
+	s.Equal([]string{"slack_send_message_draft"}, s.offered([]string{}, nil))
+}
+
+// An app that asks for no subset keeps every tool the server lists, whatever the connection was
+// granted.
+func (s *SlackSuite) TestWithoutASubsetAGrantOfChatWriteKeepsEveryTool() {
+	s.Equal(slackServerTools, s.offered(nil, []string{"chat:write"}))
+}
+
+// offered is the tools of slackServerTools that a connection is offered when the app asks for
+// subset and the connection holds granted.
 func (s *SlackSuite) offered(subset, granted []string) []string {
 	source := s.manifest.ToolSources[0]
 	scopes := s.manifest.Scopes.Offered(subset, granted)
 	var kept []string
-	for _, tool := range source.Tools {
-		if len(source.UnaskedScopes(scopes, tool.Name)) == 0 {
-			kept = append(kept, tool.Name)
+	for _, tool := range slackServerTools {
+		if len(source.UnaskedScopes(scopes, tool)) == 0 {
+			kept = append(kept, tool)
 		}
 	}
 	return kept

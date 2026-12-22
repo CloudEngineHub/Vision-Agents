@@ -230,8 +230,13 @@ Slack needs `chat:write`.
    `GET /v1/agents/connectors/slack` shows them as `scope_subset`.
 3. A connection is offered only the tools whose `needs_scopes` (in the manifest) are both in
    the app's scopes and in the connection's grant. With `chat:write` alone, an agent gets
-   `slack_send_message` and none of the search and read tools, even when its person's token
-   holds more scopes. A tool that the manifest gives no `needs_scopes` is offered as before.
+   `slack_send_message`, `slack_schedule_message` and `slack_send_message_draft`. It gets none of
+   the search and read tools, even when its person's token holds more scopes. A connection made
+   before revision 16 keeps the ten tools that revision 16 newly scopes (the seven list tools,
+   reaction, schedule and create-conversation) until its next consent. A tool that the manifest
+   gives no `needs_scopes` is offered as before. Of the tools Slack's server listed on
+   2026-12-11, only `slack_send_message_draft` has none, since Slack's scope table has no row for
+   drafts.
 4. A validate (`POST /v1/agents/connections/{id}/validate`) that names a tool outside the app's
    scopes answers 409 `scope_subset_outdated`. The message names the scopes to add with
    `PUT .../scopes`. A tool inside the app's scopes that the grant lacks answers

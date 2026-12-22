@@ -34,8 +34,9 @@ id: slack
 # needs approval. 14 marks 5 to 7 broken. 15 turns on revoke_on_delete and sets revoke_token to
 # access so connection delete, user delete, app OAuth client removal, refused consent
 # (account_mismatch), OAuth reconnect, and PUT .../credentials replacement (when neither
-# token is reused) revoke the user token at auth.revoke.
-revision: 15
+# token is reused) revoke the user token at auth.revoke. 16 says which scopes the list, reaction,
+# schedule and create-conversation tools need, so an app's subset cuts them too.
+revision: 16
 # Only a user may own a connection, since its token is one person's Slack user token and an app
 # connection would share that person's messages with every user of the app.
 owners: [user]
@@ -187,8 +188,11 @@ tool_sources:
     # lists the channels the person is in and slack_search_emojis searches the workspace's
     # custom emojis; each says it reads and nothing else. slack_read_file returns the file's
     # content in the reply (text, or base64 for a binary file) and no URL, so it brings data
-    # in as google_drive.yaml's download_file_content does, and is listed. Of the 26 tools the
-    # server lists, the 13 left out all send, schedule, draft, react, create, update or upload.
+    # in as google_drive.yaml's download_file_content does, and is listed. The server listed 29
+    # tools on 2026-12-11. Of the 16 left out, 15 send, schedule, draft, react, add, create,
+    # update or upload. slack_read_list_comments only reads, but it is not in this list, so a
+    # binding that grants it still counts as sending data out. # unverified: no Slack page describes
+    # this tool.
     read_only_tools:
       - slack_search_public
       - slack_search_public_and_private
@@ -203,14 +207,12 @@ tool_sources:
       - slack_list_channel_members
       - slack_list_user_channels
       - slack_search_emojis
-    # The scopes each tool needs, from [mcp]'s table «OAuth scopes needed on user token for
-    # different tools», opened 2026-12-09. The table is by feature, not by tool name, so each
-    # tool needs the whole row of its feature: a grant that lacks one scope of the row hides
-    # the tool. Reading a canvas has no row of its own and takes the canvas row. The table's
-    # rows for getting reactions and to-dos need reactions:read, todos:read and todos:write,
-    # which scopes.list does not ask for, so those tools get no needs_scopes and stay offered
-    # as before. Tools whose names no page confirms (draft, schedule, add a reaction, create a
-    # conversation, update a list) get none either. # unverified: those tool names.
+    # A tool needs every scope in its feature's row of [mcp]'s «OAuth scopes needed on user token
+    # for different tools» (opened 2026-12-09 and 2026-12-21). The page names features, not tool
+    # names, so which row each tool below takes is # unverified: the names come from the server's
+    # tools/list on 2026-12-11. A tool with no row (drafts), or whose row needs a scope that
+    # scopes.list does not ask for (getting reactions, to-dos), has no needs_scopes, so a subset
+    # never cuts it.
     tools:
       - name: slack_search_public
         needs_scopes: [search:read.public, search:read.private, search:read.mpim, search:read.im]
@@ -236,6 +238,20 @@ tool_sources:
         needs_scopes: [channels:read, groups:read, im:read, mpim:read]
       - name: slack_read_list
         needs_scopes: [lists:read, lists:write]
+      - name: slack_read_list_comments
+        needs_scopes: [lists:read, lists:write]
+      - name: slack_create_list
+        needs_scopes: [lists:read, lists:write]
+      - name: slack_update_list
+        needs_scopes: [lists:read, lists:write]
+      - name: slack_add_list_record
+        needs_scopes: [lists:read, lists:write]
+      - name: slack_update_list_record
+        needs_scopes: [lists:read, lists:write]
+      - name: slack_add_list_comment
+        needs_scopes: [lists:read, lists:write]
+      - name: slack_update_list_comment
+        needs_scopes: [lists:read, lists:write]
       - name: slack_read_canvas
         needs_scopes: [canvases:read, canvases:write]
       - name: slack_create_canvas
@@ -244,6 +260,14 @@ tool_sources:
         needs_scopes: [canvases:read, canvases:write]
       - name: slack_send_message
         needs_scopes: [chat:write]
+      - name: slack_schedule_message
+        needs_scopes: [chat:write]
+      - name: slack_add_reaction
+        needs_scopes: [reactions:write]
+      # The row for creating a conversation lists a scope for each kind (public, private, DM and
+      # group DM), and the tool creates any kind, so it needs all four.
+      - name: slack_create_conversation
+        needs_scopes: [channels:write, groups:write, im:write, mpim:write]
       # [mcp] names the two steps of a file upload.
       - name: slack_get_file_upload_url
         needs_scopes: [files:write]

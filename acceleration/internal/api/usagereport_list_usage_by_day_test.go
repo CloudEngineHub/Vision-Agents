@@ -394,14 +394,20 @@ func (s *OpsUsageSuite) TestARouterWaitsThirtySecondsForAPage() {
 // Defect: a caller that hangs up logged as a failure of the usage service, at error level.
 func (s *OpsUsageSuite) TestACallerThatLeavesIsNotLoggedAsAFailure() {
 	day := daysAgo(30, 0)
-	s.leaves(usagePath(day, day, ""), usageUnread)
+	s.leaves(usagePath(day, day, ""), usage.PathUsageDays, usageUnread)
 }
 
 // leaves asserts that a caller that hangs up while the report at path is read is logged as a
-// request, not as a failure of the usage service.
-func (s *OpsUsageSuite) leaves(path, unread string) {
+// request, not as a failure of the usage service. report is the usage service's path that the report
+// at path reads, such as usage.PathUsageDays.
+func (s *OpsUsageSuite) leaves(path, report, unread string) {
 	reached := make(chan struct{}, 1)
-	var answer http.HandlerFunc = func(_ http.ResponseWriter, r *http.Request) {
+	var answer http.HandlerFunc = func(w http.ResponseWriter, r *http.Request) {
+		// The suite's policies also read the usage service every 100 ms, so only the report's own call is held.
+		if r.URL.Path != report {
+			s.usageFront.service.ServeHTTP(w, r)
+			return
+		}
 		reached <- struct{}{}
 		<-r.Context().Done()
 	}
@@ -430,6 +436,7 @@ func (s *OpsUsageSuite) leaves(path, unread string) {
 
 	line := s.logged.accessLine(s.T(), id)
 	s.Contains(line, "level=INFO", line)
+	s.Contains(line, " status=400 ", "the report was not cut by the hang-up: %s", line)
 	s.NotContains(s.logged.String()[logged:], unread)
 }
 

@@ -61,6 +61,8 @@ func (s *TelnyxChannelSuite) TestAReplysFilesReachThePersonAsLinks() {
 	s.deliver(s.received(s.line, person, "Send me the invoice"), time.Now())
 	channel := s.threadChannel(person)
 	s.written(channel, 1)
+	// The agent answers the message itself, so its answer goes out first and the finished reply is the next send.
+	s.Equal("Noted.", s.took(1)[0].text)
 	bridge, ok := s.bridge.(*channelbridge.Bridge)
 	s.Require().True(ok)
 
@@ -70,7 +72,7 @@ func (s *TelnyxChannelSuite) TestAReplysFilesReachThePersonAsLinks() {
 	})
 
 	s.Equal(telnyxMessage{from: s.line, to: person, text: "Here it is.\n\nhttps://cdn.example/invoice.pdf"},
-		s.took(1)[0].withoutAuthorization())
+		s.took(2)[1].withoutAuthorization())
 }
 
 // useCase records a use case of the test's customer whose texts start with name.

@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httputil"
 	"net/url"
 	"slices"
 	"strings"
@@ -793,10 +792,6 @@ func (s *ProxiedTierSuite) TestANewOrganizationsFirstRequestSendsClaimedTierToSt
 	})
 	s.usage.Credit(s.T(), orgID, 4_000_000)
 
-	target, err := url.Parse(s.usage.URL)
-	s.Require().NoError(err)
-	proxy := httputil.NewSingleHostReverseProxy(target)
-
 	var mu sync.Mutex
 	var standingsTiers []string
 	firstStandingSeen := make(chan struct{})
@@ -819,7 +814,7 @@ func (s *ProxiedTierSuite) TestANewOrganizationsFirstRequestSendsClaimedTierToSt
 				}
 			}
 		}
-		proxy.ServeHTTP(w, r)
+		s.usageFront.service.ServeHTTP(w, r)
 	}
 	s.usageFront.answer.Store(&handler)
 	s.T().Cleanup(func() { s.usageFront.answer.Store(nil) })

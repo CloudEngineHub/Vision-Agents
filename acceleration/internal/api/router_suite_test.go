@@ -2523,7 +2523,10 @@ func (s *RouterSuite) credited(micros int64) {
 // proxy a test can take down, as the service going away does.
 type usageFront struct {
 	server *httptest.Server
-	down   atomic.Bool
+	// service forwards a call to the real usage service. A test's answer uses it for the calls it
+	// does not play.
+	service *httputil.ReverseProxy
+	down    atomic.Bool
 	// stalled, while set, takes each call and answers none until the channel is closed.
 	stalled atomic.Pointer[chan struct{}]
 	// answer, when set, replies to every call instead of the service. A test uses it to play a
@@ -2534,8 +2537,7 @@ type usageFront struct {
 func newUsageFront(t *testing.T, service *usagetest.Service) *usageFront {
 	target, err := url.Parse(service.URL)
 	require.NoError(t, err)
-	proxy := httputil.NewSingleHostReverseProxy(target)
-	front := &usageFront{}
+	front := &usageFront{service: httputil.NewSingleHostReverseProxy(target)}
 	front.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if front.down.Load() {
 			panic(http.ErrAbortHandler)
@@ -2551,7 +2553,7 @@ func newUsageFront(t *testing.T, service *usagetest.Service) *usageFront {
 			(*answer)(w, r)
 			return
 		}
-		proxy.ServeHTTP(w, r)
+		front.service.ServeHTTP(w, r)
 	}))
 	t.Cleanup(front.server.Close)
 	return front

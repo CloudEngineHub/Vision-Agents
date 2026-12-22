@@ -569,9 +569,9 @@ func (s *AgentSuite) TestTheIntroductionOfAWarmTransferIsRecordedAsAHandoffToThe
 	s.onFakeClock(func() {
 		s.onACall()
 		s.join(false)
-		s.agent.prompt = "Hand callers who want a person to +15550001111."
+		s.agent.prompt = "Hand callers who want a person to " + salesNumber + "."
 		s.model.reply = []string{"One moment."}
-		s.asksFor("transfer", `{"to":"+15550001111","summary":"Alice needs a refund on order 12."}`)
+		s.asksFor("transfer", `{"to":"`+salesNumber+`","summary":"`+aliceSummary+`"}`)
 		participant := stt.Participant{ID: "alice"}
 		s.speak(participant)
 
@@ -579,8 +579,8 @@ func (s *AgentSuite) TestTheIntroductionOfAWarmTransferIsRecordedAsAHandoffToThe
 		s.eventually(func() bool { return len(s.line.handedOver()) == 1 }, "nobody was dialled")
 		s.speak(stt.Participant{ID: "human"})
 
-		s.eventually(func() bool { return s.spokenText("Alice needs a refund on order 12.") }, "the human was never introduced")
-		s.Equal(origin{kind: kindHandoff, parent: s.callerTurn(), pipeline: pipelineCascade}, s.originOfSpoken("Alice needs a refund on order 12."))
+		s.eventually(func() bool { return s.spokenText(aliceSummary) }, "the human was never introduced")
+		s.Equal(origin{kind: kindHandoff, parent: s.callerTurn(), pipeline: pipelineCascade}, s.originOfSpoken(aliceSummary))
 	})
 }
 

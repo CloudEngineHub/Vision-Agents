@@ -186,7 +186,7 @@ func TestOnlyTheWordWrittenBesideASpellingIsRefused(t *testing.T) {
 }
 
 func TestUnsourcedTransfer(t *testing.T) {
-	call := llm.ToolCall{Name: "transfer", Arguments: `{"to":"+15550001111"}`}
+	call := llm.ToolCall{Name: "transfer", Arguments: `{"to":"` + salesNumber + `"}`}
 	for told, accepted := range map[string]bool{
 		"Hand off to +15550001111.":                        true,
 		"Hand off to +1 555 000 1111":                      true,
@@ -219,7 +219,7 @@ func TestUnsourcedTransfer(t *testing.T) {
 }
 
 func TestUnsourcedTransferIgnoresANumberQuotedByAFailedTool(t *testing.T) {
-	call := llm.ToolCall{Name: "transfer", Arguments: `{"to":"+15550001111"}`}
+	call := llm.ToolCall{Name: "transfer", Arguments: `{"to":"` + salesNumber + `"}`}
 	for _, content := range []string{
 		didNotWork + "no agent is on duty at +15550001111.",
 		`{"error":"line +15550001111 is busy"}`,

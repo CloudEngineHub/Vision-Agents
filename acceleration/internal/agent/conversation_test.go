@@ -306,7 +306,7 @@ type recordingLine struct {
 	transferred []string
 }
 
-func (l *recordingLine) Transfer(_ context.Context, to string) error {
+func (l *recordingLine) Transfer(_ context.Context, to string, _ time.Duration) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.transferred = append(l.transferred, to)

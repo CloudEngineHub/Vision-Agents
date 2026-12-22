@@ -1134,7 +1134,7 @@ type AgentSuite struct {
 	callID string
 	// timezone is the user's zone a text agent joins with, empty unless a test names one.
 	timezone string
-	// toolRoundLimit is the MaxToolRounds a text agent joins with, zero unless a test names one.
+	// toolRoundLimit is the MaxToolRounds the agent joins with, zero unless a test names one.
 	toolRoundLimit int
 	// region is where the agent's work is done, and twinned a region every router also
 	// declares its stub in, beside the default one: both empty unless a test is about
@@ -1619,6 +1619,7 @@ func (s *AgentSuite) joinWithVoice(streamingVoice bool, wrapVoice func(*stubTTS)
 	}
 
 	agent, err := New(Options{
+		MaxToolRounds:      s.toolRoundLimit,
 		Edge:               edge,
 		Instructions:       "be brief",
 		CustomerID:         cmp.Or(s.owner.CustomerID, "acme"),

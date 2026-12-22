@@ -2518,6 +2518,9 @@ type TransferRequest struct {
 	CallType string
 	// StreamApp is the app that call is in, the session's pin: zero for the deployment's.
 	StreamApp int64
+	// RingTimeout is how long the human's phone may ring. The vendor's default applies when it is zero
+	// or when the vendor cannot set a limit.
+	RingTimeout time.Duration
 }
 
 // Transfer brings a human onto a call that is already happening.
@@ -2680,6 +2683,11 @@ func (s *Service) Transfer(ctx context.Context, request TransferRequest) (Dialed
 	outbound := Outbound{From: request.From, To: request.To, Bridge: bridge, Trunk: trunk}
 	if shared {
 		outbound.CallID = request.CallID
+	}
+	// A vendor that cannot limit the ringing still dials, since the caller asked for a person
+	// and not for a ring time.
+	if provider.Dials(FeatureRingTimeout) {
+		outbound.RingTimeout = request.RingTimeout
 	}
 	placed, err := routing.Call(ctx, s.dialMeter(held.Vendor, request.Owner), func(ctx context.Context) (Dialed, error) {
 		return provider.Dial(ctx, outbound)

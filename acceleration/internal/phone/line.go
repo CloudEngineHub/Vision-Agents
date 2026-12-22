@@ -3,6 +3,7 @@ package phone
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 )
@@ -61,15 +62,16 @@ func (s *Service) Line(ctx context.Context, options LineOptions) *Line {
 	return line
 }
 
-// Transfer brings a human onto the call.
-func (l *Line) Transfer(ctx context.Context, to string) error {
+// Transfer brings a human onto the call. ring is TransferRequest.RingTimeout.
+func (l *Line) Transfer(ctx context.Context, to string, ring time.Duration) error {
 	_, err := l.service.Transfer(ctx, TransferRequest{
-		Owner:     l.options.Owner,
-		From:      l.options.From,
-		To:        to,
-		CallID:    l.options.CallID,
-		CallType:  l.options.CallType,
-		StreamApp: l.options.StreamApp,
+		Owner:       l.options.Owner,
+		From:        l.options.From,
+		To:          to,
+		CallID:      l.options.CallID,
+		CallType:    l.options.CallType,
+		StreamApp:   l.options.StreamApp,
+		RingTimeout: ring,
 	})
 	return err
 }

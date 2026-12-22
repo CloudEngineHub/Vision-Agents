@@ -5,6 +5,7 @@ package session
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
@@ -58,6 +59,10 @@ type TransferSuite struct {
 	manager  *Manager
 	// stream is the Stream the number's lines are made at and its calls ended at.
 	stream *chattest.Server
+	// warm has the agent wait for support to answer before it leaves.
+	warm bool
+	// dialled is the body of each call Telnyx was asked to place.
+	dialled chan string
 	// reads gives the manager a knowledge base and the database its pages are listed in, and
 	// searchesWeb a search router.
 	reads, searchesWeb bool
@@ -88,7 +93,7 @@ func (s *TransferSuite) SetupTest() {
 	s.Require().NoError(s.store.PhoneNumbers.Insert(s.ctx, &store.PhoneNumber{
 		E164: s.number, Vendor: "telnyx", Country: "US", CustomerID: s.customer, PurchasedAt: time.Now().UTC(),
 	}))
-	s.reads, s.searchesWeb, s.connecting = false, false, nil
+	s.reads, s.searchesWeb, s.connecting, s.warm = false, false, nil, false
 	s.manager = s.manages()
 }
 
@@ -96,7 +101,11 @@ func (s *TransferSuite) SetupTest() {
 // goodbye and transfers to support on its first turn.
 func (s *TransferSuite) manages() *Manager {
 	logger := slog.New(slog.DiscardHandler)
-	vendor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	dialled := make(chan string, 4)
+	s.dialled = dialled
+	vendor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		dialled <- string(body)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"call_sid":"v3:human","status":"queued"}`))
 	}))
@@ -176,7 +185,7 @@ func (s *TransferSuite) manages() *Manager {
 func (s *TransferSuite) answers() *Session {
 	spec := FromConfig(store.AgentConfig{ID: "cfg-1", Calls: store.AgentCalls{
 		Transfer: &store.TransferSettings{
-			Enabled: true, Destinations: []store.TransferDestination{{Name: "support", Number: "+15125550199"}},
+			Enabled: true, Destinations: []store.TransferDestination{{Name: "support", Number: "+15125550199", Warm: s.warm}},
 		},
 		EndCall: &store.EndCallSettings{Enabled: true},
 	}})
@@ -225,6 +234,35 @@ func (s *TransferSuite) TestACallTransferredColdEndsItsSessionAsTransferred() {
 	s.Equal(failedBefore, testutil.ToFloat64(failed), "the transfer was counted as the model failing")
 	s.NotEmpty(s.asked("/sip/inbound_trunks"), "the transfer made no line at the suite's Stream")
 	s.Empty(s.asked("/mark_ended"), "the call the caller was handed over on was ended")
+}
+
+func (s *TransferSuite) TestACallerWhoHangsUpWhileAWarmTransferRingsEndsTheSessionAsAHangup() {
+	hangup := hangupTimeout
+	hangupTimeout = 100 * time.Millisecond
+	s.T().Cleanup(func() { hangupTimeout = hangup })
+	s.warm = true
+	created := s.answers()
+	events, detach := created.Watch()
+	defer detach()
+	s.Require().Eventually(func() bool { return s.edge != nil }, settleFor, 10*time.Millisecond)
+	s.edge.inbound <- agent.InboundAudio{Participant: caller, Audio: audio.PcmData{Samples: make([]int16, 320), SampleRate: 16_000, Channels: 1}}
+	s.ears.emitter.Send(stt.Transcript{Participant: caller, Mode: stt.ModeFinal, Text: "can I talk to support please", Language: "en", Confidence: 1})
+	select {
+	case dialled := <-s.dialled:
+		s.Contains(dialled, `"Timeout":30`, "the vendor was not told when to stop ringing")
+	case <-time.After(settleFor):
+		s.FailNow("support was never dialled")
+	}
+
+	s.edge.leaves(caller)
+
+	s.Require().Eventually(func() bool { return created.State() == Ended }, settleFor, 20*time.Millisecond,
+		"the session outlived its caller")
+	s.Equal(TimeoutHangup, created.EndReason())
+	for len(events) > 0 {
+		_, transferred := (<-events).(agent.Transferred)
+		s.False(transferred, "nobody was on the call to transfer to")
+	}
 }
 
 // An agent reads text its operator did not write when its config has a connector, its

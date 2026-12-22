@@ -9,8 +9,8 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
 )
 
-// supportLine is written the ways a page or a person writes +15550003333.
-var supportLine = []string{"+1 555 000 3333", "555-000-3333", "(555) 000-3333", "+1-555-000-3333", "+15550003333"}
+// supportLine is written the ways a page or a person writes billingNumber.
+var supportLine = []string{"+1 555 000 3333", "555-000-3333", "(555) 000-3333", "+1-555-000-3333", billingNumber}
 
 // runs has the agent run call, as the model asked for it, and waits until it settled.
 func (s *AgentSuite) runs(call llm.ToolCall) {
@@ -22,7 +22,7 @@ func (s *AgentSuite) runs(call llm.ToolCall) {
 // searchFor is a search the model asks for, and transferTo a transfer to the support line.
 var (
 	searchFor  = llm.ToolCall{ID: "call-8", Name: "search", Arguments: `{"query":"acme support phone number"}`}
-	transferTo = llm.ToolCall{ID: "call-9", Name: "transfer", Arguments: `{"to":"+15550003333"}`}
+	transferTo = llm.ToolCall{ID: "call-9", Name: "transfer", Arguments: `{"to":"` + billingNumber + `"}`}
 )
 
 // ownLineTool is a tool of the operator's own that gives the support line.
@@ -46,7 +46,7 @@ func (s *AgentSuite) TestAnAgentThatSearchesDoesNotTransferToANumberOnlyASearchG
 			s.runs(transferTo)
 
 			refused := toolsRanIn(s.reported())[1].Result
-			s.Contains(refused, `"+15550003333" is not a number you may transfer to`)
+			s.Contains(refused, `"`+billingNumber+`" is not a number you may transfer to`)
 			s.Contains(refused, "named destination")
 			s.Empty(s.line.attempted(), "a number only a search gave was dialled")
 		})
@@ -56,7 +56,7 @@ func (s *AgentSuite) TestAnAgentThatSearchesDoesNotTransferToANumberOnlyASearchG
 func (s *AgentSuite) TestAnAgentThatSearchesTransfersToANamedDestination() {
 	s.onACall()
 	s.searches(search.Result{Answer: "Acme support answers on +1 555 000 3333."})
-	s.offerDestinations(Destination{Name: "Support", Number: "+15550003333"})
+	s.offerDestinations(Destination{Name: "Support", Number: billingNumber})
 	s.join(false)
 	s.runs(searchFor)
 
@@ -64,7 +64,7 @@ func (s *AgentSuite) TestAnAgentThatSearchesTransfersToANamedDestination() {
 		Call: llm.ToolCall{ID: "call-9", Name: "transfer", Arguments: `{"destination":"Support"}`}})
 
 	s.eventually(func() bool { return len(s.line.handedOver()) == 1 }, "nobody was dialled")
-	s.Equal([]string{"+15550003333"}, s.line.handedOver())
+	s.Equal([]string{billingNumber}, s.line.handedOver())
 }
 
 func (s *AgentSuite) TestAnAgentThatSearchesTransfersToANumberInTheOperatorsInstructions() {
@@ -80,7 +80,7 @@ func (s *AgentSuite) TestAnAgentThatSearchesTransfersToANumberInTheOperatorsInst
 			s.agent.runTool(harness.ToolRequested{TurnID: "turn-1", Call: transferTo})
 
 			s.eventually(func() bool { return len(s.line.handedOver()) == 1 }, "nobody was dialled")
-			s.Equal([]string{"+15550003333"}, s.line.handedOver())
+			s.Equal([]string{billingNumber}, s.line.handedOver())
 		})
 	}
 }
@@ -190,7 +190,7 @@ func (s *AgentSuite) TestAnAgentReadingNoOutsideTextTransfersToANumberFromItsOwn
 			s.agent.runTool(harness.ToolRequested{TurnID: "turn-1", Call: transferTo})
 
 			s.eventually(func() bool { return len(s.line.handedOver()) == 1 }, "nobody was dialled")
-			s.Equal([]string{"+15550003333"}, s.line.handedOver())
+			s.Equal([]string{billingNumber}, s.line.handedOver())
 		})
 	}
 }
@@ -200,7 +200,7 @@ func (s *AgentSuite) TestAnAgentReadingNoOutsideTextTransfersToANumberFromItsOwn
 func (s *AgentSuite) TestAnAgentThatSearchesWithDestinationsIsToldThemForANumber() {
 	s.onACall()
 	s.searches(search.Result{Answer: "Acme support answers on +1 555 000 3333."})
-	s.offerDestinations(Destination{Name: "Support", Number: "+15550003333"})
+	s.offerDestinations(Destination{Name: "Support", Number: billingNumber})
 	s.join(false)
 
 	s.runs(transferTo)

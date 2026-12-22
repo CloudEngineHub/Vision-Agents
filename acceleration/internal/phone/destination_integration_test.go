@@ -60,6 +60,32 @@ func (s *AppsSuite) TestATransferToACountryTheVendorsDoNotCallIsRefusedBeforeThe
 	s.Empty(s.own.Trunks())
 }
 
+// transfersWithRing transfers a call with a ring time, and returns what the vendor was asked to dial.
+func (s *AppsSuite) transfersWithRing(ring time.Duration) Outbound {
+	s.ownApp()
+	_, err := s.service.Transfer(s.ctx, TransferRequest{
+		Owner: routing.Owner{CustomerID: s.customer}, From: s.e164, To: "+15125550123",
+		CallID: "call-1", StreamApp: 4242, RingTimeout: ring,
+	})
+	s.Require().NoError(err)
+	s.Require().Equal("+15125550123", s.vendor.dialed.To)
+	return s.vendor.dialed
+}
+
+func (s *AppsSuite) TestATransferRingsForAsLongAsItIsAsked() {
+	s.Equal(30*time.Second, s.transfersWithRing(30*time.Second).RingTimeout)
+}
+
+func (s *AppsSuite) TestATransferWithNoRingTimeKeepsTheVendorsDefault() {
+	s.Zero(s.transfersWithRing(0).RingTimeout)
+}
+
+func (s *AppsSuite) TestATransferStillDialsOnAVendorThatCannotLimitTheRinging() {
+	s.vendor.undialable = []CallFeature{FeatureRingTimeout}
+
+	s.Zero(s.transfersWithRing(30 * time.Second).RingTimeout)
+}
+
 func (s *AppsSuite) TestACallThroughACustomersOwnTrunkReachesAnyCountry() {
 	e164 := aNumber()
 	trunk := s.onATrunk(s.customer, e164, StreamLegShared)

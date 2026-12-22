@@ -4,13 +4,17 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/netip"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/emiago/sipgo/sip"
 	"github.com/stretchr/testify/require"
 )
 
@@ -306,6 +310,43 @@ func TestFlowBHoldRefusedHangsUpStreamBeforeRinging(t *testing.T) {
 	require.Empty(t, customer.calls())
 }
 
+// Stream SIP leaves a re-INVITE unanswered when it comes right after the ACK on the same
+// connection. The hold waits after the ACK, so the call connects.
+func TestFlowBHoldIsAnsweredByAStreamThatIgnoresAReinviteRightAfterTheAck(t *testing.T) {
+	peer := startPeer(t, peerOptions{sdp: streamAnswerPCMASDP, ignoreReinviteWithin: 100 * time.Millisecond})
+	stream := guardedLegTo(t, net.JoinHostPort("127.0.0.1", strconv.Itoa(peer.port)))
+	stream.side = streamSide
+	customer := &fakeLeg{inviteAnswer: customerPCMA}
+	cfg := flowConfig()
+	cfg.Call.RingTimeout = 5 * time.Second
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+
+	_, err := flowB(ctx, cfg, customer, stream)
+
+	require.NoError(t, err)
+	reinvites := peer.allRequests(sip.INVITE)[1:]
+	require.Len(t, reinvites, 2, "the hold and the re-INVITE that points Stream at the customer")
+	require.Equal(t, DirInactive, mediaOf(t, reinvites[0].Body()).Direction)
+	require.Equal(t, []string{"invite", "ack"}, customer.calls())
+}
+
+// A dial that ends while the hold waits for the ACK to settle sends no hold and rings nobody.
+func TestFlowBADialThatEndsBeforeTheHoldSendsNoHold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		defer cancel()
+		stream := &fakeLeg{inviteAnswer: streamAnswerPCMASDP}
+		customer := &fakeLeg{}
+
+		_, err := flowB(ctx, flowConfig(), customer, stream)
+
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.Equal(t, []string{"invite", "ack", "bye"}, stream.calls())
+		require.Empty(t, customer.calls())
+	})
+}
+
 // The dial can end while the BYE that follows a hold timeout is out: the timeout keeps its words.
 func TestFlowBAHoldTimeoutKeepsItsWordsWhenTheDialEndsDuringTheBye(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -380,14 +421,20 @@ func TestFlowBCancelWhileRingingStillHangsUpStream(t *testing.T) {
 	stream := &fakeLeg{inviteAnswer: streamAnswerPCMASDP}
 	customer := &fakeLeg{inviteBlocks: true}
 
+	// The cancel waits for the phone to ring, so it does not land in the hold pause before it.
 	go func() {
-		time.Sleep(10 * time.Millisecond)
-		cancel()
+		defer cancel()
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+			if slices.Contains(customer.calls(), "invite") {
+				return
+			}
+		}
 	}()
 
 	_, err := flowB(ctx, flowConfig(), customer, stream)
 
 	require.ErrorIs(t, err, context.Canceled)
+	require.Equal(t, []string{"invite"}, customer.calls(), "the phone was not rung")
 	require.Equal(t, "bye", stream.last())
 	// The BYE went out with a live cleanup context (nil error)
 	require.Len(t, stream.byeCtxErrs, 1)

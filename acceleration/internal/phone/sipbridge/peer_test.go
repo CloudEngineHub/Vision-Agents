@@ -31,6 +31,9 @@ type peerOptions struct {
 	onInvite func(n int, req *sip.Request)
 	// onBye runs before responding to a BYE if set.
 	onBye func(req *sip.Request)
+	// ignoreReinviteWithin makes the peer leave a re-INVITE unanswered when it comes before the
+	// first ACK or less than this long after it. Stream SIP does this on some calls.
+	ignoreReinviteWithin time.Duration
 }
 
 // peer is the far end of a dialog on loopback: a trunk or Stream after the bridge that held
@@ -45,6 +48,8 @@ type peer struct {
 	reqs       []*sip.Request
 	challenged int
 	invites    int
+	// ackedAt is when the first ACK came.
+	ackedAt time.Time
 }
 
 func startPeer(t *testing.T, opts peerOptions) *peer {
@@ -70,6 +75,9 @@ func startPeer(t *testing.T, opts peerOptions) *peer {
 
 	srv.OnInvite(func(req *sip.Request, tx sip.ServerTransaction) {
 		p.record(req)
+		if opts.ignoreReinviteWithin > 0 && p.tooSoonAfterAck(req, opts.ignoreReinviteWithin) {
+			return
+		}
 		if opts.onInvite != nil {
 			p.mu.Lock()
 			p.invites++
@@ -97,7 +105,14 @@ func startPeer(t *testing.T, opts peerOptions) *peer {
 		res.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
 		_ = tx.Respond(res)
 	})
-	srv.OnAck(func(req *sip.Request, _ sip.ServerTransaction) { p.record(req) })
+	srv.OnAck(func(req *sip.Request, _ sip.ServerTransaction) {
+		p.record(req)
+		p.mu.Lock()
+		if p.ackedAt.IsZero() {
+			p.ackedAt = time.Now()
+		}
+		p.mu.Unlock()
+	})
 	srv.OnBye(func(req *sip.Request, tx sip.ServerTransaction) {
 		p.record(req)
 		if opts.onBye != nil {
@@ -122,6 +137,17 @@ func (p *peer) record(req *sip.Request) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.reqs = append(p.reqs, req)
+}
+
+// tooSoonAfterAck reports whether req is a re-INVITE that came before the first ACK or within d
+// of it.
+func (p *peer) tooSoonAfterAck(req *sip.Request, d time.Duration) bool {
+	if _, inDialog := req.To().Params.Get("tag"); !inDialog {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.ackedAt.IsZero() || time.Since(p.ackedAt) < d
 }
 
 // challenge reports whether this INVITE is one of the first n, the ones to challenge.

@@ -379,16 +379,9 @@ type Agent struct {
 	// toolHolds are the calls still running that an interruption answers with
 	// stillRunning rather than cancels, by call.
 	toolHolds map[string]*toolHold
-	// transferring is set while a warm transfer rings or introduces the caller, so no other
-	// transfer starts.
-	transferring bool
-	// ringingUntil is when the phone of an interrupted warm transfer has stopped ringing for sure.
-	ringingUntil time.Time
-	// unreached counts the warm transfers this agent dialled that reached nobody. When voice stops
-	// and starts again, the session has a new agent, and the count starts again.
-	unreached int
-	// redialAt is the callerTurns that allows a new warm transfer after nobody answered one.
-	redialAt int
+	// transfers holds the conversation's transfer limits, so Continue takes them over from the
+	// previous agent before Join.
+	transfers *transferLimits
 	// skillFiles are the files of each skill a written conversation loaded, by skill, and
 	// writtenFiles the ones already put in the sandbox, so run_code writes a skill's
 	// scripts once and again only when the skill has changed, or the sandbox has: they were
@@ -915,6 +908,7 @@ func New(options Options) (*Agent, error) {
 		speculations:     map[string]*speculation{},
 		cadence:          settling,
 		duplex:           listening,
+		transfers:        &transferLimits{},
 	}
 
 	// Turns are keyed by agent id and decisions by call id, so an agent missing either is
@@ -5070,7 +5064,7 @@ func (a *Agent) Busy() bool {
 	a.mu.Lock()
 	// The transfer waits in Finish until the agent is not busy. A reply that waits for the transfer
 	// must not count, or both wait forever.
-	owed := a.toolReply && !(a.transferring && a.pendingTools > 0)
+	owed := a.toolReply && !(a.pendingTools > 0 && a.transfers.inTransfer(a))
 	a.mu.Unlock()
 	return current.Delegating() || current.Pending() || owed
 }
@@ -5904,6 +5898,8 @@ func (a *Agent) Continue(previous *Agent) {
 	knows := previous.knows
 	// The files are the conversation's, not the call's: a chat that goes to voice still reads them.
 	documents, pinned := previous.documents, previous.pinnedLocked()
+	// Both agents share one set of limits, so a transfer that the old agent ends later still counts.
+	transfers := previous.transfers
 	previous.mu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -5914,6 +5910,7 @@ func (a *Agent) Continue(previous *Agent) {
 	a.opened = opened
 	a.knows = knows
 	a.documents, a.pinned = slices.Clone(documents), pinned
+	a.transfers = transfers
 	a.searched.Store(previous.searched.Load())
 }
 

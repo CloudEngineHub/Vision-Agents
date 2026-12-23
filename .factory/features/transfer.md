@@ -90,9 +90,9 @@ phone is say hello, which is close enough to an arrival to introduce a caller to
 The phone of a warm transfer rings for at most 30 seconds, if the vendor can set a limit. If
 nobody is on the call after 45 seconds, the agent stays with the caller and says that nobody
 answered. The next warm transfer needs a new word from the caller, and the agent makes none once
-three warm transfers have reached nobody. That count starts again if the app stops and starts
-voice in the session. If the API interrupts the agent while the phone
-rings, no new transfer starts until 45 seconds after that dial.
+three warm transfers have reached nobody. If the API interrupts the agent while the phone
+rings, no new transfer starts until 45 seconds after that dial. The session keeps these
+limits when the app stops and starts voice.
 
 ### Pressing digits
 

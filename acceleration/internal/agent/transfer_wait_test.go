@@ -36,7 +36,7 @@ const (
 		"Wait a minute before you start a new transfer. Tell the caller, in your own words."
 	callerNotAsked = "That did not work: nobody answered your last transfer, and the caller has not spoken since. " +
 		"Say that nobody answered and ask what they want before you try again. Tell the caller, in your own words."
-	tooManyUnreached = "That did not work: 3 transfers on this call did not reach a person, so you cannot start another one. " +
+	tooManyUnreached = "That did not work: 3 transfers in this conversation did not reach a person, so you cannot start another one. " +
 		"Offer the caller something else. Tell the caller, in your own words."
 
 	introductionCut = "That did not work: the person you transferred the caller to is on the call, " +

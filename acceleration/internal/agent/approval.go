@@ -248,6 +248,7 @@ func (a *Agent) askApproval(call llm.ToolCall, question string) ([]llm.ContentPa
 func (a *Agent) heardLocked(drained bool) {
 	a.playedLocked(drained && a.quietLocked())
 	a.callerTurns++
+	a.transfers.callerSpoke()
 }
 
 // callerTyped says whether a typed turn is the caller's own, written on their device: not a

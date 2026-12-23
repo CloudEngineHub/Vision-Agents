@@ -47,6 +47,13 @@ func NewRedisProxy(t testing.TB, target string) *RedisProxy {
 				continue
 			}
 			p.mu.Lock()
+			// Stop may have run since the check above, and would miss this pair.
+			if p.Down.Load() {
+				p.mu.Unlock()
+				_ = conn.Close()
+				_ = upstream.Close()
+				continue
+			}
 			p.conns = append(p.conns, conn, upstream)
 			p.mu.Unlock()
 			go p.pump(upstream, conn)

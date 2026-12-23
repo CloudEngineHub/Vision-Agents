@@ -208,36 +208,11 @@ func (s *AuthorizationsSuite) TestACallerThatHangsUpAfterTheDeleteStillLeavesIts
 	s.Equal(store.AuditReasonDeleted, events[0].Reason)
 }
 
-// The client a consent's credentials name is kept although its caller hung up once the
-// consent committed (AI-2163): only the next consent would write it again.
-func (s *AuthorizationsSuite) TestTheClientOfAConsentWhoseCallerHungUpIsKept() {
-	consented := s.revokingConnection(s.provider.URL+fakeprovider.PathRevoke, optInRevoke)
-	s.connect(consented)
-	stored, _ := s.held(consented)
-	ctx := context.Background()
-	recorded, err := s.store.ConnectorConnections.Get(ctx, s.customerID(), consented)
-	s.Require().NoError(err)
-	s.Require().NotEmpty(recorded.Client.ClientID, "the consent records its client")
-	pending := s.revokingConnection(s.provider.URL+fakeprovider.PathRevoke, optInRevoke)
-
-	gone, hangUp := context.WithCancel(ctx)
-	hangUp()
-	s.router.recordClient(gone, s.customerID(), pending, stored)
-
-	kept, err := s.store.ConnectorConnections.Get(ctx, s.customerID(), pending)
-	s.Require().NoError(err)
-	s.Equal(recorded.Client.ClientID, kept.Client.ClientID)
-}
-
-// A detached write gives up at auditWriteTimeout when the pool has no free connection
-// (AI-2163): database/sql waits for one without a limit. The test holds every connection of
-// the suite's pool, runs the four detached writes at once and reads, per write, how long it
-// took to return.
+// A detached write gives up after auditWriteTimeout when the pool has no free connection, because
+// database/sql waits for a connection without a limit. The test holds every connection of the
+// suite's pool, runs the three detached writes at once and reads how long each took to return.
 func (s *AuthorizationsSuite) TestADetachedWriteGivesUpWhenThePoolIsFull() {
 	ctx := context.Background()
-	consented := s.revokingConnection(s.provider.URL+fakeprovider.PathRevoke, optInRevoke)
-	s.connect(consented)
-	stored, _ := s.held(consented)
 	var held []*sql.Conn
 	defer func() {
 		for _, conn := range held {
@@ -261,8 +236,7 @@ func (s *AuthorizationsSuite) TestADetachedWriteGivesUpWhenThePoolIsFull() {
 			s.router.auditGrant(gone, connection.CustomerID, connection.ID, connection.ConnectorID, connection.OwnerType,
 				store.AuditGrantRevoked, store.AuditReasonDeleted, 0, "", core.CredentialChange{})
 		},
-		"client": func() { s.router.recordClient(gone, connection.CustomerID, connection.ID, stored) },
-		"proxy":  func() { s.router.auditProxyCall(gone, connection, "example.com", nil, 1) },
+		"proxy": func() { s.router.auditProxyCall(gone, connection, "example.com", nil, 1) },
 	}
 	took := make(map[string]time.Duration, len(writes))
 	var mu sync.Mutex

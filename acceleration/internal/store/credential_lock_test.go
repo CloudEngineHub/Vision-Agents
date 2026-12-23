@@ -1190,3 +1190,68 @@ func (s *StoreSuite) TestOAuthClientSharedLockErrorsNameOAuthClientLock() {
 	err = closed.ConnectorOAuthClients.WithOAuthClientSharedLock(s.ctx, "acme-app", "github", func() error { return nil })
 	s.ErrorContains(err, oauthClientLockConnMsg)
 }
+
+// A locked write that names a new client stores it in the same statement as the credentials, with
+// the time it was recorded.
+func (s *StoreSuite) TestALockedWriteStoresTheClientItNames() {
+	connection := s.connection("acme-app", nil)
+	client := ConnectorConnectionClient{Registration: core.ClientCustomer, ClientID: "the-apps-client"}
+
+	s.Require().NoError(s.store.ConnectorConnections.WithLocked(s.ctx, connection.CustomerID, connection.ID,
+		func(locked *ConnectorConnection, _ func() error) (bool, error) {
+			locked.Status = ConnectionConnected
+			locked.Client.Registration, locked.Client.ClientID = client.Registration, client.ClientID
+			return true, nil
+		}))
+
+	stored, err := s.store.ConnectorConnections.Get(s.ctx, connection.CustomerID, connection.ID)
+	s.Require().NoError(err)
+	s.Equal(ConnectionConnected, stored.Status)
+	s.Equal(client.Registration, stored.Client.Registration)
+	s.Equal(client.ClientID, stored.Client.ClientID)
+	s.WithinDuration(time.Now(), stored.Client.UpdatedAt, time.Minute)
+}
+
+// A client committed at a checkpoint is not written again by the final commit, so it keeps the
+// time of the write that recorded it.
+func (s *StoreSuite) TestAClientCommittedAtACheckpointKeepsItsTime() {
+	connection := s.connection("acme-app", nil)
+	var recorded time.Time
+
+	s.Require().NoError(s.store.ConnectorConnections.WithLocked(s.ctx, connection.CustomerID, connection.ID,
+		func(locked *ConnectorConnection, checkpoint func() error) (bool, error) {
+			locked.Client.Registration, locked.Client.ClientID = core.ClientCustomer, "the-apps-client"
+			if err := checkpoint(); err != nil {
+				return false, err
+			}
+			recorded = locked.Client.UpdatedAt
+			locked.Status = ConnectionConnected
+			return true, nil
+		}))
+
+	stored, err := s.store.ConnectorConnections.Get(s.ctx, connection.CustomerID, connection.ID)
+	s.Require().NoError(err)
+	s.Equal(ConnectionConnected, stored.Status)
+	s.Require().False(recorded.IsZero())
+	s.True(recorded.Equal(stored.Client.UpdatedAt), "recorded %s, stored %s", recorded, stored.Client.UpdatedAt)
+}
+
+// A locked write that leaves the client as it loaded it does not write the client columns, so a
+// client another writer recorded meanwhile stays.
+func (s *StoreSuite) TestALockedWriteThatKeepsTheClientLeavesTheOneWrittenMeanwhile() {
+	connection := s.connection("acme-app", nil)
+	meanwhile := ConnectorConnectionClient{Registration: core.ClientCustomer, ClientID: "recorded-meanwhile"}
+
+	s.Require().NoError(s.store.ConnectorConnections.WithLocked(s.ctx, connection.CustomerID, connection.ID,
+		func(locked *ConnectorConnection, _ func() error) (bool, error) {
+			s.Require().NoError(s.router().ConnectorConnections.SetClient(s.ctx, connection.CustomerID, connection.ID, meanwhile))
+			locked.Status = ConnectionConnected
+			return true, nil
+		}))
+
+	stored, err := s.store.ConnectorConnections.Get(s.ctx, connection.CustomerID, connection.ID)
+	s.Require().NoError(err)
+	s.Equal(ConnectionConnected, stored.Status)
+	s.Equal(meanwhile.Registration, stored.Client.Registration)
+	s.Equal(meanwhile.ClientID, stored.Client.ClientID)
+}

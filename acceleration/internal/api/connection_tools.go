@@ -440,6 +440,7 @@ func (s *Server) putConnectionCredentialsLocked(ctx context.Context, connection 
 	var previous core.CredentialState
 	// The tokens a write replaces, and those it stores, for a scheme that names them.
 	change := core.CredentialChange{Current: core.FingerprintsOf(s.connectors.Schemes, credentials)}
+	client, namesClient := core.ClientOf(s.connectors.Schemes, credentials)
 	err = s.credentials.Update(ctx, ref, func(state *core.CredentialState, _ func() error) (bool, error) {
 		// We clear the previous grant and stale flag on entry because a retry of this closure must start empty.
 		previous = core.CredentialState{}
@@ -458,6 +459,9 @@ func (s *Server) putConnectionCredentialsLocked(ctx context.Context, connection 
 			state.ConnectedAt = time.Now().UTC()
 		}
 		state.Credentials = credentials
+		if namesClient {
+			state.Client = client
+		}
 		state.Status = store.ConnectionConnected
 		state.LastError = ""
 		// A static credential learns no account; what an earlier consent found stays.
@@ -491,7 +495,6 @@ func (s *Server) putConnectionCredentialsLocked(ctx context.Context, connection 
 	}
 	s.auditGrant(ctx, connection.CustomerID, connection.ID, connection.ConnectorID, connection.OwnerType,
 		store.AuditGrantCreated, store.AuditReasonCredentials, committed.Revision, "", change)
-	s.recordClient(ctx, connection.CustomerID, connection.ID, credentials)
 	return previous, credentials, nil
 }
 

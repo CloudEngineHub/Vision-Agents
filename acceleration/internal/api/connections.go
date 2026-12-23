@@ -852,26 +852,6 @@ func (s *Server) auditGrant(ctx context.Context, customerID, connectionID, conne
 	}
 }
 
-// recordClient keeps which OAuth client a consent's credentials were issued to, for a scheme
-// that names it (core.ClientNamer), so the connection's reads show it (AI-990 F16). The consent
-// is committed when it is called, so a row that cannot be written is logged and the consent
-// stands. Detached, as auditGrant is: only the next consent would write it again.
-func (s *Server) recordClient(ctx context.Context, customerID, connectionID string, credentials core.StoredCredentials) {
-	client, ok := core.ClientOf(s.connectors.Schemes, credentials)
-	if !ok {
-		return
-	}
-	ctx, cancel := detachedWrite(ctx)
-	defer cancel()
-	err := s.store.ConnectorConnections.SetClient(ctx, customerID, connectionID, store.ConnectorConnectionClient{
-		Registration: client.Registration, ClientID: client.ID,
-	})
-
-	if err != nil {
-		s.logger.Error("could not record a connection's OAuth client", "connection", connectionID, "error", err)
-	}
-}
-
 // reachableConnection is the live connection id names, if the caller may have it, and
 // otherwise the one not-found every other missing connection gets.
 func (s *Server) reachableConnection(ctx context.Context, id string) (store.ConnectorConnection, error) {

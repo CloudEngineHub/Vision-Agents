@@ -541,15 +541,20 @@ func (s *ConnectorEventsSuite) deliverToApp(appID string, request *http.Request)
 // ownSlackApp is the test app's own Slack app for slack, put as its backend puts it: a client,
 // the app's id and the secret Slack signs the app's events with.
 func (s *RouterSuite) ownSlackApp() (appID, signingSecret string) {
+	return s.ownSlackAppOf("slack", ownSlackClient, "client-secret")
+}
+
+// ownSlackAppOf does what ownSlackApp does, for connector, with the OAuth client clientID and its secret.
+func (s *RouterSuite) ownSlackAppOf(connector, clientID, clientSecret string) (appID, signingSecret string) {
 	appID = "A" + strings.ToUpper(strings.ReplaceAll(s.utils.uuid(), "-", ""))
 	signingSecret = "synthetic-own-app-signing-" + s.utils.uuid()
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("slack"), ConnectorOAuthClientRequest{
-		ClientID: ownSlackClient, ClientSecret: "client-secret", ProviderAppID: appID, SigningSecret: signingSecret,
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath(connector), ConnectorOAuthClientRequest{
+		ClientID: clientID, ClientSecret: clientSecret, ProviderAppID: appID, SigningSecret: signingSecret,
 	}, nil))
 	return appID, signingSecret
 }
 
-func (s *ConnectorEventsSuite) post(path string, request *http.Request) (int, string, http.Header) {
+func (s *RouterSuite) post(path string, request *http.Request) (int, string, http.Header) {
 	target, err := http.NewRequest(http.MethodPost, s.server.URL+path, request.Body)
 	s.Require().NoError(err)
 	target.Header = request.Header
@@ -568,7 +573,7 @@ func (s *ConnectorEventsSuite) signed(body []byte, at time.Time) *http.Request {
 
 // signedWith signs body the way Slack's page says: v0= and the hex HMAC-SHA256 of
 // v0:{timestamp}:{body}.
-func (s *ConnectorEventsSuite) signedWith(body []byte, at time.Time, secret string) *http.Request {
+func (s *RouterSuite) signedWith(body []byte, at time.Time, secret string) *http.Request {
 	timestamp := strconv.FormatInt(at.Unix(), 10)
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte("v0:" + timestamp + ":"))

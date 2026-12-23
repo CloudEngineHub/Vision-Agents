@@ -129,4 +129,8 @@ type CredentialState struct {
 	// keeps only the inputs that revision declares, since a build that refuses an undeclared
 	// input must still read the connection.
 	Inputs map[string]string
+	// Client is the OAuth client that Credentials were issued to. It is zero when no client is recorded.
+	// A consent or a credentials write whose scheme names its client sets it in the same commit that
+	// stores the new Credentials. Any other write keeps it.
+	Client OAuthClient
 }

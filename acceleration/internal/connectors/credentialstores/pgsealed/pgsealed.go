@@ -169,6 +169,7 @@ func (l *locked) state() core.CredentialState {
 		// The revision is read under the lock, since a consent moves it with the grant.
 		DefinitionRevision: l.connection.DefinitionRevision,
 		Inputs:             maps.Clone(l.connection.Inputs),
+		Client:             core.OAuthClient{Registration: l.connection.Client.Registration, ID: l.connection.Client.ClientID},
 	}
 	if l.connection.ExpiresAt != nil {
 		state.ExpiresAt = *l.connection.ExpiresAt
@@ -243,6 +244,7 @@ func (b *CredentialStore) commit(ctx context.Context, ref core.ConnectionRef, st
 	connection.GrantedScopes = slices.Clone(state.Scopes)
 	connection.DefinitionRevision = state.DefinitionRevision
 	connection.Inputs = maps.Clone(state.Inputs)
+	connection.Client.Registration, connection.Client.ClientID = state.Client.Registration, state.Client.ID
 	connection.ExpiresAt = nil
 	if !state.ExpiresAt.IsZero() {
 		expires := state.ExpiresAt.UTC().Truncate(time.Microsecond)

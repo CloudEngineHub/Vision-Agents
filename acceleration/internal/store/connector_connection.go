@@ -800,6 +800,10 @@ var credentialColumns = []string{
 	"updated_at",
 }
 
+// clientColumns hold the OAuth client a grant was issued to (ConnectorConnectionClient). A credentials
+// write sets them only when the locked callback changed the client, so a refresh leaves them as they are.
+var clientColumns = []string{"client_registration", "client_id", "client_updated_at"}
+
 // UpdateAtRevision writes new stored credentials, already sealed for
 // expectedRevision + 1, onto a connection that is live and still at expectedRevision, under
 // the same lock WithLocked holds, so it never lands in the middle of a
@@ -818,7 +822,7 @@ func (r *ConnectorConnections) UpdateAtRevision(ctx context.Context, connection 
 		return fmt.Errorf("store: a save is new credentials at revision %d, not %d", expectedRevision+1, connection.Revision)
 	}
 	return r.store.withCredentialLock(ctx, connection.CustomerID, connection.ID, func(conn bun.Conn) error {
-		return r.saveAtRevision(ctx, conn, connection, expectedRevision)
+		return r.saveAtRevision(ctx, conn, connection, expectedRevision, credentialColumns)
 	})
 }
 
@@ -849,12 +853,17 @@ func (r *ConnectorConnections) WithLocked(
 		if err != nil {
 			return fmt.Errorf("store: load locked connector connection: %w", err)
 		}
-		expected := connection.Revision
+		expected, client := connection.Revision, connection.Client
 		checkpoint := func() error {
-			if err := r.saveAtRevision(ctx, conn, &connection, expected); err != nil {
+			columns := credentialColumns
+			if connection.Client != client {
+				connection.Client.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
+				columns = slices.Concat(credentialColumns, clientColumns)
+			}
+			if err := r.saveAtRevision(ctx, conn, &connection, expected, columns); err != nil {
 				return err
 			}
-			expected = connection.Revision
+			expected, client = connection.Revision, connection.Client
 			return nil
 		}
 		changed, err := fn(&connection, checkpoint)
@@ -872,7 +881,8 @@ func (r *ConnectorConnections) WithLocked(
 // credentialDetachedTimeout: the driver turns a passed deadline into a passed socket deadline
 // (Conn.deadline in github.com/uptrace/bun/driver/pgdriver v1.2.18), which would drop a
 // rotation the provider already made.
-func (r *ConnectorConnections) saveAtRevision(ctx context.Context, conn bun.IConn, connection *ConnectorConnection, expected int) error {
+func (r *ConnectorConnections) saveAtRevision(ctx context.Context, conn bun.IConn, connection *ConnectorConnection,
+	expected int, columns []string) error {
 	if connection.Revision < expected {
 		return fmt.Errorf("store: revision %d is behind the stored %d", connection.Revision, expected)
 	}
@@ -886,7 +896,7 @@ func (r *ConnectorConnections) saveAtRevision(ctx context.Context, conn bun.ICon
 	connection.Metadata = orEmptyMap(connection.Metadata)
 	connection.GrantedScopes = orEmpty(connection.GrantedScopes)
 	result, err := r.store.global.NewUpdate().Conn(conn).Model(connection).
-		Column(credentialColumns...).
+		Column(columns...).
 		Where("id = ?", connection.ID).
 		Where("customer_id = ?", connection.CustomerID).
 		Where("revision = ?", expected).

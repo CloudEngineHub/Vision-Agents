@@ -1383,6 +1383,7 @@ func (s *Server) completeConsentLocked(ctx context.Context, row store.ConnectorA
 	var previous core.CredentialState
 	// The tokens a reconnect replaces, and those the consent got.
 	change := core.CredentialChange{Current: core.FingerprintsOf(s.connectors.Schemes, credentials)}
+	client, namesClient := core.ClientOf(s.connectors.Schemes, credentials)
 	entered := false
 	err = s.credentials.Update(ctx, ref, func(state *core.CredentialState, _ func() error) (bool, error) {
 		entered = true
@@ -1403,6 +1404,9 @@ func (s *Server) completeConsentLocked(ctx context.Context, row store.ConnectorA
 		previous = *state
 		change.Previous = core.FingerprintsOf(s.connectors.Schemes, state.Credentials)
 		state.Credentials = credentials
+		if namesClient {
+			state.Client = client
+		}
 		state.Status = store.ConnectionConnected
 		state.LastError = ""
 		state.AccountID = account.AccountID
@@ -1451,7 +1455,6 @@ func (s *Server) completeConsentLocked(ctx context.Context, row store.ConnectorA
 	}
 	s.auditGrant(ctx, connection.CustomerID, connection.ID, connection.ConnectorID, connection.OwnerType,
 		store.AuditGrantCreated, store.AuditReasonConsent, committed.Revision, row.ID, change)
-	s.recordClient(ctx, connection.CustomerID, connection.ID, credentials)
 	return consentConnected, previous, credentials
 }
 

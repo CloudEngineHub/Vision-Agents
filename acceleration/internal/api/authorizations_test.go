@@ -38,6 +38,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2cc"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/slackapps"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/verifiers/hmacheader"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/egress"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -95,6 +96,7 @@ func (s *AuthorizationsSuite) SetupSuite() {
 	environment := map[string]string{
 		"FAKE_MCP_CLIENT_ID": s.provider.ClientID, "FAKE_MCP_CLIENT_SECRET": s.provider.ClientSecret,
 		"GOOGLE_MCP_CLIENT_ID": s.provider.ClientID, "GOOGLE_MCP_CLIENT_SECRET": s.provider.ClientSecret,
+		"FAKE_MCP_SIGNING_SECRET": eventsSecret,
 	}
 	scheme, err := oauth2code.New(oauth2code.Config{
 		HTTP: s.provider.Client(),
@@ -116,12 +118,16 @@ func (s *AuthorizationsSuite) SetupSuite() {
 	// request reaches Slack: a consent that cannot start never creates an app.
 	s.slackApps, err = slackapps.New(slackapps.Config{HTTP: s.provider.Client()})
 	s.Require().NoError(err)
+	// hmac_header verifies Slack connector events at the fake provider, on Stream's route and on the app's own route.
+	verifier := hmacheader.New()
 	s.connectors = core.Registry{
 		Schemes: map[string]core.Scheme{oauth2code.Name: scheme},
 		Hooks: map[string]core.Hook{refusingHook: func(context.Context, *core.HookContext) error {
 			return errors.New("the test hook refuses every callback")
 		}},
+		Verifiers: map[string]core.Verifier{verifier.Name(): verifier},
 	}
+	s.eventSecrets = ConnectorEventSecrets(func(name string) string { return environment[name] })
 	s.publicURL, s.dashboardURL = consentPublicURL, consentDashboard
 	// So a reconnect's MCP events can be seen restored (TestAReconnectRestoresTheEventSubscriptionsItsBindingsDeclare).
 	s.mcpEventsOn = true

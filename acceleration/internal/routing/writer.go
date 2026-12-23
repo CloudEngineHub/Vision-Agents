@@ -47,11 +47,11 @@ const Unattributed = "unattributed"
 // Postgres or Redis. Rows go to Postgres in batches; a separate goroutine updates the live
 // counters and skips a row when its queue is full.
 //
-// QueueSize bounds the rows waiting across both stages. A row is lost only when they are full,
-// and it still reaches the live counters when their queue has room; when the process stops
-// before it could be written; or when Postgres refuses it on its own (invalid). Each loss is
-// logged in full and counted. A written row the live counters skipped is counted in
-// router_usage_live_skipped_total, a lost one never is.
+// QueueSize bounds the rows kept in memory to be written. A row is lost in three cases: QueueSize
+// rows are already waiting, the process stops before the row is written, or Postgres refuses it
+// (invalid). Each loss is logged in full and counted. A lost row still reaches the live counters
+// when their queue has room. A written row the live counters had no room for is counted in
+// router_usage_live_skipped_total. A lost row never is.
 //
 // With a usage service, a row is written to be shipped, and the shard's requests table is the
 // outbox: the shipper sends each written batch at once, and the sweeper whatever it could not.
@@ -226,7 +226,8 @@ func (w *Writer) Close(ctx context.Context) {
 			}
 		}
 		w.cancel()
-		// The queued live updates are skipped at once; only a round trip in flight is waited for.
+		// Wait for the live goroutine to stop. It skips its queued rows at once, so Close waits only
+		// for a Redis call already running.
 		select {
 		case <-w.liveDone:
 		case <-ctx.Done():
@@ -259,9 +260,9 @@ type queued struct {
 	private    bool
 	at         time.Time
 	keep       bool
-	// skipped is set by the first stage when the live counters have no room for a kept row,
-	// which counts as skipped once it is written. lost is set by the write stage when it loses
-	// the row, which then never counts as skipped.
+	// skipped is set by the first stage when the live counters have no room for a kept row. The
+	// row counts as skipped once it is written. lost is set by the write stage when it loses the
+	// row, and a lost row never counts as skipped.
 	skipped bool
 	lost    bool
 }
@@ -303,8 +304,9 @@ func (w *Writer) enqueue(row queued) bool {
 	case w.queue <- &row:
 		return row.keep
 	default:
-		// With Postgres the first stage never waits, so only a burst it cannot keep up with fills
-		// the queue; without, it waits on Redis.
+		// With Postgres the first stage never waits, so only a burst faster than it can pass rows on
+		// fills the queue. Without Postgres the first stage waits on Redis, so a slow Redis fills the
+		// queue.
 		if row.keep {
 			w.held.Add(-1)
 		}
@@ -383,8 +385,8 @@ func (w *Writer) count() {
 }
 
 // countLive adds the rows to the live counters and provider health, one batch per round trip.
-// Once the rows are written, Close cancels the context and the rows still waiting count as
-// skipped.
+// Once Postgres has written the rows, Close cancels the writer's context. The written rows still
+// waiting for the live counters then count as skipped.
 func (w *Writer) countLive() {
 	defer close(w.liveDone)
 	for first := range w.counting {
@@ -469,8 +471,9 @@ func requestsOf(rows []pending) []store.Request {
 	return requests
 }
 
-// attempt bounds one try at a batch by WriteTimeout, and by Close's deadline once it has one:
-// a Postgres query or a Redis call stops at its context's deadline, not when it is cancelled.
+// attempt bounds one try at a batch by WriteTimeout, and by Close's deadline once it has one.
+// A Postgres query stops at its context's deadline, not when it is cancelled. A Redis call may
+// stop at either.
 func (w *Writer) attempt() (context.Context, context.CancelFunc) {
 	deadline := time.Now().Add(w.writeTimeout)
 	if by := w.closeBy.Load(); by != 0 && by < deadline.UnixNano() {

@@ -646,7 +646,8 @@ func (s *WriterSuite) TestARowLostToAFullQueueIsNotSkipped() {
 	writer.Close(ctx)
 
 	s.Require().Empty(writer.counting)
-	// The written row in the live queue and the written one it had no room for are skipped.
+	// Two written rows are skipped: the one waiting in the live queue and the one the live queue
+	// had no room for. The row lost to the full writer queue is not.
 	s.Equal(2.0, testutil.ToFloat64(usageLiveSkipped)-skippedBefore)
 }
 

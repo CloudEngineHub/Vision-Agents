@@ -2948,19 +2948,12 @@ func (s *ConfigsSuite) TestASensitiveConnectorBesideOnlyTheReadOnlyToolsOfGmailC
 		sessionGranting("gmail", "mail", gmailReads...),
 		sessionGranting("google_calendar", "calendar", "list_events", "get_event", "list_calendars",
 			"suggest_time", "search_events"),
-		sessionGranting("linear", "tracker", "get_attachment", "list_agent_skills", "get_agent_skill",
-			"list_comments", "list_cycles", "list_custom_views", "get_document", "list_documents", "get_issue",
-			"list_issues", "list_issue_statuses", "get_issue_status", "list_issue_labels", "list_projects",
-			"get_project", "list_project_labels", "list_release_pipelines", "list_releases", "get_release",
-			"list_release_notes", "get_release_note", "list_milestones", "get_milestone", "get_notifications",
-			"list_teams", "get_team", "get_triage_responsibility", "list_templates", "get_template", "list_users",
-			"get_user", "get_workspace", "get_diff", "list_diffs", "get_diff_threads",
-			"whoami", "list_customers", "list_customer_needs", "list_initiatives", "get_initiative",
-			"list_initiative_labels", "get_status_updates"),
+		sessionGranting("linear", "tracker", linearReads...),
+		sessionGranting("linear", "tracker_renamed", linearRenamedReads...),
 		sessionGranting("slack", "chat", slackReads...),
 	}})
 
-	s.Len(value(created.Connectors), 5)
+	s.Len(value(created.Connectors), 6)
 }
 
 // A tool missing from read_only_tools may send data out, such as one that writes or linear's
@@ -2981,6 +2974,8 @@ func (s *ConfigsSuite) TestASensitiveConnectorBesideAToolGmailCalendarLinearOrSl
 			sessionGranting("google_calendar", "calendar_respond", "respond_to_event"),
 			sessionGranting("linear", "linear_save", "get_issue", "save_issue"),
 			sessionGranting("linear", "linear_images", "extract_images"),
+			sessionGranting("linear", "linear_images_renamed", "ExtractImages"),
+			sessionGranting("linear", "linear_docs_renamed", "ListIssues", "SearchDocumentation"),
 			sessionGranting("slack", "slack_send", "slack_read_channel", "slack_send_message"),
 			sessionGranting("slack", "slack_schedule", "slack_schedule_message"),
 		},
@@ -2990,6 +2985,7 @@ func (s *ConfigsSuite) TestASensitiveConnectorBesideAToolGmailCalendarLinearOrSl
 	s.Contains(failure, `connector binding "slack_schedule" binds "slack", whose tools read private data, `+
 		`and connector binding "mail_send", connector binding "mail_draft", connector binding "calendar_create", `+
 		`connector binding "calendar_respond", connector binding "linear_save", connector binding "linear_images", `+
+		`connector binding "linear_images_renamed", connector binding "linear_docs_renamed", `+
 		`connector binding "slack_send", connector binding "slack_schedule" can send data out with no person's approval`)
 	send["require_approval"] = []string{"send_message"}
 	created := s.createConfig(map[string]any{"name": "athena", "connectors": []map[string]any{sessionInternal("customers"), send}})
@@ -3015,6 +3011,45 @@ func (s *ConfigsSuite) TestASensitiveConnectorBesideEveryToolGmailAndCalendarLea
 	s.Equal(http.StatusBadRequest, status)
 	s.Contains(failure, `or add to each binding's require_approval its tools that do not only read: `+
 		`"mail" `+strings.Join(gmail, ", ")+`; "calendar" `+strings.Join(calendar, ", "))
+}
+
+// linearReads and linearRenamedReads are written by hand, so a tool added to linear.yaml's read_only_tools fails
+// this test until someone judges that it only reads. linear_app.yaml has the same list
+// (TestLinearAppListsTheReadOnlyToolsLinearDoes).
+func (s *ConfigsSuite) TestLinearsReadOnlyToolsAreExactlyTheOnesJudgedToOnlyRead() {
+	linear, err := s.store.ConnectorDefinitions.Latest(s.T().Context(), s.customerID(), "linear")
+
+	s.Require().NoError(err)
+	s.ElementsMatch(slices.Concat(linearReads, linearRenamedReads), linear.Manifest.ToolSources[0].ReadOnlyTools)
+}
+
+// linearReads are the tools that only read under the names Linear's MCP server listed on 2026-11-04.
+var linearReads = []string{
+	"get_attachment", "list_agent_skills", "get_agent_skill", "list_comments", "list_cycles", "list_custom_views",
+	"get_document", "list_documents", "get_issue", "list_issues", "list_issue_statuses", "get_issue_status",
+	"list_issue_labels", "list_projects", "get_project", "list_project_labels", "list_release_pipelines",
+	"list_releases", "get_release", "list_release_notes", "get_release_note", "list_milestones", "get_milestone",
+	"get_notifications", "list_teams", "get_team", "get_triage_responsibility", "list_templates", "get_template",
+	"list_users", "get_user", "get_workspace", "get_diff", "list_diffs", "get_diff_threads", "whoami",
+	"list_customers", "list_customer_needs", "list_initiatives", "get_initiative", "list_initiative_labels",
+	"get_status_updates",
+}
+
+// linearRenamedReads are the tools that only read under the names Linear's MCP server lists as of December 2026.
+var linearRenamedReads = []string{
+	"ListAutomationRepositories", "ListAutomations", "ListCustomerRequests", "ListCustomers", "ListCycles",
+	"ListDocumentTemplates", "ListDocuments", "ListEligibleTeamsForSkillSharing", "ListInboxNotifications",
+	"ListInitiativeLabels", "ListInitiativeUpdates", "ListInitiativeViews", "ListInitiativesInView",
+	"ListIssueLabels", "ListIssueTemplates", "ListIssueViews", "ListIssues", "ListProjectLabels",
+	"ListProjectTemplates", "ListProjectUpdates", "ListProjectViews", "ListProjects", "ListReleaseNotes",
+	"ListReleasePipelines", "ListReleases", "ListReviewCriteria", "ListTeamMembers", "ListTeamResources",
+	"ListTeams", "ListUserSkills", "ListUsers", "ListWorkspaceResources", "GetCurrentUser",
+	"GetProjectUpdateDraft", "GetRiskAssessment", "CheckTriageResponsibility", "DescribeEntityTypes",
+	"RetrieveEntities", "SearchEntities", "QueryInitiativeActivity", "QueryIssueActivity", "QueryProjectActivity",
+	"AggregateCustomerRequests", "AggregateInitiatives", "AggregateProjects", "SuggestCustomerProperties",
+	"SuggestCustomerRequestProperties", "SuggestDocumentProperties", "SuggestIconProperties",
+	"SuggestInitiativeProperties", "SuggestIssueProperties", "SuggestProjectProperties",
+	"SuggestReleaseProperties", "ReadFile", "ReadSkillGuide", "ViewImage",
 }
 
 // gmailReads are the tools gmail offers that only read. gmailSends are the ones that write drafts or send mail.
@@ -3085,10 +3120,10 @@ func (s *ConfigsSuite) TestTheAssistantSampleConnectorsAreAcceptedAndWithoutAppr
 	gmail := sessionGranting("gmail", "gmail", "search_threads", "get_thread", "get_message", "list_labels",
 		"list_drafts", "create_draft")
 	gmail["require_approval"] = []string{"create_draft"}
-	linear := sessionGranting("linear", "linear", "list_issues", "get_issue", "list_comments", "list_projects",
-		"list_teams", "list_users")
+	linear := sessionGranting("linear", "linear", "ListIssues", "SearchEntities", "RetrieveEntities",
+		"DescribeEntityTypes", "GetCurrentUser", "ListProjects", "ListTeams", "ListUsers")
 	patterns := sessionGranting("linear", "linear")
-	patterns["tool_patterns"] = []string{"list_*", "get_*", "search_*"}
+	patterns["tool_patterns"] = []string{"List*", "Get*", "Search*"}
 	unheld := sessionGranting("gmail", "gmail", "search_threads", "create_draft")
 
 	created := s.createConfig(map[string]any{"name": "assistant", "connectors": []map[string]any{gmail, linear}})
@@ -3127,19 +3162,18 @@ func (s *ConfigsSuite) TestAGmailBindingGrantingAToolThatNeedsAScopeGmailDoesNot
 	}
 }
 
-// GET .../tools says which tools only read by the rule a config save checks beside the sensitive connector
-// (AI-2788): linear.yaml lists list_issues in read_only_tools and leaves out
-// search_documentation, which Athena took for a read on 2026-11-05, and save_issue. A binding
-// granting by name exactly the tools flagged read_only is accepted beside the sensitive connector; one granting a
-// tool flagged otherwise as well is refused, naming that tool.
+// GET .../tools flags a tool read_only by the rule a config save checks beside the sensitive connector (AI-2788).
+// linear.yaml lists ListIssues and list_issues (its old name) as read-only. It leaves out CreateIssue and
+// SearchDocumentation, which looks like a read but sends text to Linear's documentation search. A binding that
+// grants exactly the flagged tools is accepted. One that also grants an unflagged tool is refused, naming that tool.
 func (s *ConfigsSuite) TestABindingBesideASensitiveConnectorMayGrantExactlyTheToolsFlaggedReadOnly() {
 	s.useInternalApp()
 	id := s.connectionTo("linear", "")
-	s.listTools(id, "list_issues", "search_documentation", "save_issue")
+	s.listTools(id, "ListIssues", "list_issues", "SearchDocumentation", "CreateIssue")
 
 	readOnly := s.readOnlyTools(id)
 
-	s.Equal(map[string]bool{"list_issues": true, "search_documentation": false, "save_issue": false}, readOnly)
+	s.Equal(map[string]bool{"ListIssues": true, "list_issues": true, "SearchDocumentation": false, "CreateIssue": false}, readOnly)
 	var reads, others []string
 	for name, only := range readOnly {
 		if only {

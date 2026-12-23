@@ -135,10 +135,18 @@ tools:
 # the person's approval. Sending is send_email, a tool on the phone that asks first and goes
 # through the router's proxy for this same connection. Gmail can send mail, so the router
 # refuses this config if a Gmail tool that does more than read has no require_approval.
-# Linear's tools are named one by one, since a pattern such as list_* does not count as read-only.
+# Linear's tools are named one by one, since a pattern such as List* does not count as read-only.
 connectors:
   - name: gmail
     tools: [search_threads, get_thread, get_message, list_labels, list_drafts, create_draft]
     require_approval: [create_draft]
   - name: linear
-    tools: [list_issues, get_issue, list_comments, list_projects, list_teams, list_users]
+    tools:
+      - ListIssues
+      - SearchEntities
+      - RetrieveEntities
+      - DescribeEntityTypes
+      - GetCurrentUser
+      - ListProjects
+      - ListTeams
+      - ListUsers

@@ -31,7 +31,7 @@ One word, one meaning. The full table is in `acceleration/internal/connectors/co
 connector (linear)
   └── connection (Ann's Linear login, owner: user ann)
         ▲
-binding on agent config "support": name linear, connection.type session, tools [list_issues]
+binding on agent config "support": name linear, connection.type session, tools [ListIssues]
 ```
 
 ## 1. Turn connectors on in the router
@@ -291,7 +291,7 @@ With the API, the binding goes in `connectors[]` of the agent config
   "name": "linear",
   "connector_id": "linear",
   "connection": {"type": "session"},
-  "tools": [{"name": "list_issues"}]
+  "tools": [{"name": "ListIssues"}]
 }
 ```
 

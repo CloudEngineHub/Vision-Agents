@@ -234,11 +234,13 @@ func (s *StoreSuite) TestSlackRevisionSixSeedsOverTheRevisionFiveTheBuildBeforeS
 // then fewer scopes), so its build before is taken as 12 without the list, at 11: the table is
 // emptied for each test, and a list added at a new revision is what this checks. hubspot's list
 // came at revision 2 and revision 4 is the latest, so its build before is revision 4 without the
-// list, stored at 3. gong, linear_app and calcom are the same at 4: their list came at 3 and
-// revision 4 added setup steps (calcom: `cimd`), so the build before is revision 4 without the
-// list, stored at 3.
+// list, stored at 3. gong and calcom are the same at 4: their list came at 3 and revision 4
+// added setup steps (calcom: `cimd`), so the build before is revision 4 without the list, stored
+// at 3. linear is at 4 and linear_app at 5, the revisions that add Linear's new tool names. Their
+// real builds before already listed the old names, so stripping the list here only checks that a
+// list at a new revision seeds over a build without one.
 func (s *StoreSuite) TestTheReadOnlyToolsSeedOverTheRevisionsTheBuildBeforeStored() {
-	listed := map[string]int{"calcom": 4, "calendly": 3, "github": 12, "gong": 4, "hubspot": 4, "linear_app": 4,
+	listed := map[string]int{"calcom": 4, "calendly": 3, "github": 12, "gong": 4, "hubspot": 4, "linear": 4, "linear_app": 5,
 		"metabase": 3, "notion": 2, "sentry": 2}
 	before := fstest.MapFS{}
 	files, err := fs.ReadDir(providers.FS, ".")

@@ -129,27 +129,36 @@ func (s *PolicySuite) direct() rueidis.Client {
 	return client
 }
 
-// dropHolds deletes every shared hold of the organization, as Redis losing its data does to
-// it, and nothing of anyone else's.
-func (s *PolicySuite) dropHolds(client rueidis.Client, organization string) int {
+// eachHold calls visit with every shared hold hash of the organization, and nothing of anyone else's.
+func (s *PolicySuite) eachHold(client rueidis.Client, organization string, visit func(hash string)) {
 	var cursor uint64
-	dropped := 0
 	for {
 		entry, err := client.Do(s.ctx, client.B().Scan().Cursor(cursor).Match(holdPrefix+":{"+organization+"}:*").Count(1000).Build()).AsScanEntry()
 		s.Require().NoError(err)
-		for _, key := range entry.Elements {
-			s.Require().NoError(client.Do(s.ctx, client.B().Del().Key(key).Build()).Error())
-			dropped++
+		for _, hash := range entry.Elements {
+			visit(hash)
 		}
 		if entry.Cursor == 0 {
-			return dropped
+			return
 		}
 		cursor = entry.Cursor
 	}
 }
 
+// dropHolds deletes every shared hold of the organization, as Redis losing its data does to
+// it, and nothing of anyone else's.
+func (s *PolicySuite) dropHolds(client rueidis.Client, organization string) int {
+	dropped := 0
+	s.eachHold(client, organization, func(hash string) {
+		s.Require().NoError(client.Do(s.ctx, client.B().Del().Key(hash).Build()).Error())
+		dropped++
+	})
+	return dropped
+}
+
 // sharer is a billed enforcer sharing holds through redis, whose organization has been read.
 func (s *PolicySuite) sharer(redis rueidis.Client, change ...func(*Settings)) *reading {
+	s.loadScripts()
 	enforcer := s.billed(append([]func(*Settings){sharing(redis)}, change...)...)
 	s.T().Cleanup(func() { s.dropHolds(s.direct(), s.org) })
 	s.joinTier(enforcer, s.app, s.org, openTier)
@@ -772,4 +781,14 @@ func (s *PolicySuite) TestAGrantHeldOnOneRouterIsHeldOnEvery() {
 		return refused != nil
 	}, time.Second, 5*time.Millisecond, "the other router sees the grant used up")
 	s.ErrorIs(refused, ErrBudgetSpent)
+}
+
+// loadScripts puts the holds and reservation scripts into the suites' Redis. A call the proxy holds is an
+// EVALSHA that reaches Redis after its caller gave up, and a Redis that has not seen the script answers
+// NOSCRIPT, so the write the test waits for never lands.
+func (s *PolicySuite) loadScripts() {
+	client := s.direct()
+	for _, source := range []string{holdsSource, reserveSource} {
+		s.Require().NoError(client.Do(s.ctx, client.B().ScriptLoad().Script(source).Build()).Error())
+	}
 }

@@ -371,8 +371,9 @@ func (r *Recorder) moneyGate() Gate {
 
 // Reserve sets aside what the estimate costs on the provider, for the owner's unit of work
 // under the usage id its row will carry, before the work starts: for at most ttl, unless the
-// row is recorded first (which settles it at its cost) or Release lets go of it. It answers at
-// once, from the gate's memory. A refusal is the money error to answer, and no vendor is to be
+// row is recorded first (which settles it at its cost) or Release lets go of it. It answers from
+// the gate's memory. An organization with no paid credit is the exception: a reservation that
+// memory admits waits one round trip to the shared Redis. A refusal is the money error to answer, and no vendor is to be
 // asked. Work the provider does not bill, an estimate that costs nothing, a recorder whose gate
 // holds nothing, and one whose writer records nothing (so no row would settle it) reserve
 // nothing.

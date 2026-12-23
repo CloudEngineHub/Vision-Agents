@@ -840,7 +840,10 @@ of its categories). A cost label key holds no `:`, so a label named `app` is sti
 ### Admission
 
 Before every routed session and every LLM response the router answers from memory what the
-customer may do, so an agent's speech never waits on a database:
+customer may do, so an agent's speech never waits on a database. The one exception is the
+reservation of an organization with no paid credit when limits are enforced and holds are
+shared: it waits for one check in the shared Redis, as the reservation paragraph below says.
+What the answer is made from:
 
 - An app's policies are read through the configuration cache the first time it is seen, and
   again in the background every 5 s while it is in use. The authenticated request that first
@@ -902,13 +905,14 @@ asked for, a text's segments), an LLM response its prompt and `max_output_tokens
 unset, see below), renewed every minute while it streams, a TTS utterance its characters, raised as more
 text follows (what it already holds counts toward the room that text needs; text refused is not
 sent, what was sent before it is spoken and billed, and money that could not be checked lets an
-utterance already speaking finish), and a stream
+utterance already speaking finish, except for an organization with no paid credit whose added
+text Redis could not hold: that text is refused), and a stream
 (STT, STS, `routing.Slices`) a lease of one minute of its meters, renewed every 30 s and
 released when it ends. A transcription is also renewed after each minute of audio it takes, so
 audio sent faster than real time is checked as fast as it arrives. A speech-to-speech session
 whose lease is refused because its money ran out refuses its next turn with the money error and closes; nothing else stops a voice model
 replying. One refused because the money could not be checked (holds unshared, a balance
-unread; `policy.Transient`) refuses that turn and stays open until a renewal lands. A transcription
+unread, a reservation Redis did not check in time; `policy.Transient`) refuses that turn and stays open until a renewal lands. A transcription
 ends once two renewals of its lease in a row are refused because money ran out, and at the first
 refused because the organization is suspended. At real time the two refusals are 30 s apart;
 with audio sent faster they can come much closer together. A renewal granted in between starts
@@ -923,7 +927,14 @@ transcription still running, and one whose lease was refused once still runs. A 
 leaves, or is not asked for in a minute, starts again. An agent's next turn is refused by its LLM's
 reservation meanwhile. A reservation is a
 hold under the usage id its row will carry, checked in the order above and answered from
-memory; a refusal asks no vendor and records no row. The row settles it at its cost, and a
+memory; a refusal asks no vendor and records no row. An organization with no paid credit is the
+exception when limits are enforced and holds are shared. A reservation of it that memory admits
+waits one round trip, in which Redis checks it against every router's holds and writes it in the
+same step, so two routers never both reserve the same credit. One that memory refuses is refused
+with no Redis call. Each router sends Redis one such check per organization at a time, and the
+next waits for it. If the wait and the check take more than 500 ms, the reservation is refused
+with 503 `spend_check_unavailable` and `Retry-After: 5`, and `router_holds_refused_total` counts
+it with the reason `holds_unchecked`. The row settles it at its cost, and a
 reservation never recorded expires (2 minutes, 90 s for a lease). Holds are shared through
 the deployment's Redis (`ROUTER_REDIS_ADDR`): every 50 ms each router writes what changed to
 one hash per subject (`hold:{<org>}:<subject>`, and `hold:{<org>}:grant:<id>` per grant), and

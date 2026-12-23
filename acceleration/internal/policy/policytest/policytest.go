@@ -87,12 +87,24 @@ func (m *Money) Recorder(modality routing.Modality, prices pricing.Pricer) *rout
 // that credit.
 func (m *Money) Owner(t testing.TB, credit int64) routing.Owner {
 	t.Helper()
+	return m.ownerWith(t, credit, m.Usage.Credit)
+}
+
+// TrialOwner is an Owner whose credit is trial credit, so its organization has no paid credit.
+func (m *Money) TrialOwner(t testing.TB, credit int64) routing.Owner {
+	t.Helper()
+	return m.ownerWith(t, credit, m.Usage.Trial)
+}
+
+// ownerWith is an Owner whose credit is given by give.
+func (m *Money) ownerWith(t testing.TB, credit int64, give func(testing.TB, string, int64)) routing.Owner {
+	t.Helper()
 	stamp := time.Now().UnixNano()
 	app, organization := fmt.Sprintf("app-%d", stamp), fmt.Sprintf("org-%d", stamp)
 	require.NoError(t, m.Store.Organizations.Upsert(t.Context(), &store.Organization{ID: organization, Name: organization, Tier: usage.DefaultTier}))
 	require.NoError(t, m.Store.Apps.Upsert(t.Context(), &store.App{ID: app, OrganizationID: organization, Name: app}))
 	if credit > 0 {
-		m.Usage.Credit(t, organization, credit)
+		give(t, organization, credit)
 	}
 	owner := routing.Owner{CustomerID: app, Attribution: routing.Attribution{OrganizationID: organization}}
 	m.Enforcer.Join(t.Context(), app, organization)

@@ -577,6 +577,34 @@ func (s *AdmissionSuite) TestSpendCheckUnavailableIsA503() {
 	s.Equal(http.StatusOK, status, string(body))
 }
 
+func (s *AdmissionSuite) TestAReservationOfAnUnfundedOrganizationThatRedisCannotCheckIsA503() {
+	organization := s.organization()
+	s.usage.Trial(s.T(), organization, 100_000_000)
+	s.enforcer.Join(context.Background(), s.customerID(), organization)
+	s.Require().Eventually(func() bool {
+		balance, read := s.enforcer.Balance(s.customerID(), organization)
+		return read && balance.AvailableMicros > 0
+	}, 10*time.Second, 50*time.Millisecond, "the trial credit is read")
+	s.sharing.stop()
+	defer s.sharing.down.Store(false)
+
+	response := s.serverClient.raw(http.MethodPost, "/v1/search", SearchRequest{Query: "first"})
+	defer response.Body.Close() //nolint:errcheck // a read-only body
+
+	s.Equal(http.StatusServiceUnavailable, response.StatusCode, "refused at the first reservation, not once a hold waited unshared")
+	s.Equal("5", response.Header.Get("Retry-After"))
+	var answered struct {
+		Error map[string]any `json:"error"`
+	}
+	s.Require().NoError(json.NewDecoder(response.Body).Decode(&answered))
+	s.Equal(map[string]any{
+		"message": "the router cannot check the spend now: try again later",
+		"type":    string(ErrorTypeUnavailable),
+		"code":    codeSpendCheckUnavailable,
+		"doc_url": "https://getstream.io/agents/docs/api/errors/#spend_check_unavailable",
+	}, answered.Error)
+}
+
 // otherRouter is a second router's enforcer over the same usage service and the same Redis,
 // as another replica of the deployment.
 func (s *AdmissionSuite) otherRouter() *policy.Enforcer {

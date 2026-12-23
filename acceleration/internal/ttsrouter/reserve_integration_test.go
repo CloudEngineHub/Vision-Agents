@@ -751,6 +751,24 @@ func TestMoneyThatCannotBeCheckedLetsAnUtteranceFinish(t *testing.T) {
 	require.EqualValues(t, 4, rowsOf(t, money, owner, 1)[0].Characters, "and billed all of it")
 }
 
+func TestMoneyThatCannotBeCheckedStopsAnUtteranceOfAnOrganizationWithNoPaidCredit(t *testing.T) {
+	redis, sharing := policytest.SharedHolds(t)
+	money := policytest.Start(t, "ttsrouter_reserve", sharing)
+	owner := money.TrialOwner(t, 9_000_000)
+	session, provider := reservingSessionOf(t, money, owner, false)
+	drain(session)
+	require.NoError(t, session.Synthesize(tts.Request{ID: "u1", Text: "a"}))
+
+	redis.Stop()
+	refused := session.Synthesize(tts.Request{ID: "u1", Text: "bc"})
+
+	require.ErrorIs(t, refused, policy.ErrSpendCheckUnavailable, "the added text could not be held")
+	require.Len(t, provider.said, 1, "so it is not sent")
+	provider.emitter.Send(tts.SynthesisStarted{SynthesisID: "u1", At: time.Now()})
+	provider.emitter.Send(tts.SynthesisComplete{SynthesisID: "u1", Characters: 1})
+	require.EqualValues(t, 1, rowsOf(t, money, owner, 1)[0].Characters, "what was sent before is still spoken and billed")
+}
+
 // unenforced is an owner with no credit on a router that does not enforce its limits.
 func unenforced(t *testing.T, money *policytest.Money) routing.Owner {
 	t.Helper()

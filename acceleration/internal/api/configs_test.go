@@ -18,6 +18,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/internaltest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
 	httpsource "github.com/GetStream/Vision-Agents/acceleration/internal/connectors/sources/http"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/shardmap"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
@@ -1227,6 +1228,7 @@ func (s *ConfigsSuite) TestAVoiceConfigPinnedToABatchTranscriberIsRefused() {
 	var answered ErrorResponse
 	s.Require().NoError(json.Unmarshal(raw, &answered), "the error envelope: %s", raw)
 	s.Equal(ErrorTypeInvalidRequest, answered.Error.Type)
+	s.Equal(errcode.InvalidRequest, answered.Error.Code, "the batch refusal keeps its code")
 	s.Equal(`the model "`+pinned+`" is a batch model for recordings: for a live call, use "en-low-latency"`,
 		answered.Error.Message, "the refusal a session start gives, said at the save")
 	var listed []AgentConfig
@@ -1293,13 +1295,142 @@ func (s *ConfigsSuite) TestAConfigStoredWithABatchTranscriberCanStillBeEdited() 
 	s.Equal(pinned, value(patched.Stt))
 }
 
+// madeUpSTT is an stt that no model and no shortcut of the suite's deployment has.
+const madeUpSTT = "live-chat-stt"
+
+// sttDoesNotExist is the message for a field that set madeUpSTT.
+const sttDoesNotExist = `the target "` + madeUpSTT + `" does not exist`
+
+// configSTTDoesNotExist is the message for a `config_id` or an agent whose config holds madeUpSTT.
+const configSTTDoesNotExist = `the stt model "` + madeUpSTT + `" of the agent config does not exist: change stt in the agent config`
+
+// unknownSTT is the answer to a request whose stt, set at the field at, does not exist.
+func unknownSTT(at, message string) ErrorDetail {
+	return ErrorDetail{
+		Type: ErrorTypeInvalidRequest, Code: errcode.ValidationFailed, DocURL: errcode.DocURL(errcode.ValidationFailed),
+		Message:         "validation failed: " + message + " (body." + at + ")",
+		ExceptionFields: map[string]string{at: message},
+	}
+}
+
+// storedVoiceConfig stores a voice config with stt as it is, as one saved before the stt was checked.
+func (s *RouterSuite) storedVoiceConfig(name, stt string) store.AgentConfig {
+	config := store.AgentConfig{CustomerID: s.customerID(), Name: name, Mode: store.AgentModeVoice,
+		Models: store.AgentModels{STT: stt}}
+	s.Require().NoError(s.store.AgentConfigs.Insert(context.Background(), &config))
+	return config
+}
+
+func (s *ConfigsSuite) TestAVoiceConfigWhoseTranscriberDoesNotExistIsRefused() {
+	// A config with an stt that does not exist is refused, not saved.
+	status, refused := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/configs",
+		map[string]any{"name": "support", "stt": madeUpSTT})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	var listed []AgentConfig
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/configs", nil, &listed))
+	s.Empty(listed, "nothing was stored")
+}
+
+func (s *ConfigsSuite) TestUpdatingAConfigOntoATranscriberThatDoesNotExistIsRefused() {
+	created := s.createConfig(map[string]any{"name": "support", "stt": "en-low-latency"})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPut, "/v1/agents/configs/"+created.Id,
+		map[string]any{"name": "support", "stt": madeUpSTT})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	var read AgentConfig
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/configs/"+created.Id, nil, &read))
+	s.Equal("en-low-latency", value(read.Stt), "the stored config is as it was")
+}
+
+func (s *ConfigsSuite) TestPatchingAConfigOntoATranscriberThatDoesNotExistIsRefused() {
+	created := s.createConfig(map[string]any{"name": "support", "stt": "en-low-latency"})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/configs/"+created.Id,
+		map[string]any{"stt": madeUpSTT})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	var read AgentConfig
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/configs/"+created.Id, nil, &read))
+	s.Equal("en-low-latency", value(read.Stt), "the stored config is as it was")
+}
+
+func (s *ConfigsSuite) TestAConfigStoredWithATranscriberThatDoesNotExistCanStillBeEdited() {
+	// This config was stored before saves were checked, so its voice sessions are refused as they start instead.
+	config := s.storedVoiceConfig("support", madeUpSTT)
+
+	var updated, patched AgentConfig
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/configs/"+config.ID,
+		map[string]any{"name": "support", "stt": madeUpSTT, "instructions": "Be brief."}, &updated))
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPatch, "/v1/agents/configs/"+config.ID,
+		map[string]any{"instructions": "Be briefer."}, &patched))
+
+	s.Equal("Be brief.", value(updated.Instructions))
+	s.Equal("Be briefer.", value(patched.Instructions))
+	s.Equal(madeUpSTT, value(patched.Stt))
+}
+
+func (s *ConfigsSuite) TestAConfigThatOpensNoTranscriberMayNameOneThatDoesNotExist() {
+	// These configs open no transcriber, so they are saved with any stt.
+	written := s.createConfig(map[string]any{"name": "analyst", "mode": "text", "stt": madeUpSTT})
+	native := s.createConfig(map[string]any{"name": "concierge", "sts": "sts-fast", "stt": madeUpSTT})
+	cleared := s.createConfig(map[string]any{"name": "support", "stt": ""})
+
+	s.Equal(madeUpSTT, value(written.Stt), "a config written to has no transcriber")
+	s.Equal(madeUpSTT, value(native.Stt), "an STS model hears for itself")
+	s.Empty(value(cleared.Stt), "an empty stt is the router's to choose")
+}
+
+func (s *ConfigsSuite) TestPatchingATextConfigIntoVoiceChecksTheSTTItKept() {
+	created := s.createConfig(map[string]any{"name": "analyst", "mode": "text", "stt": madeUpSTT})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/configs/"+created.Id,
+		map[string]any{"mode": "voice"})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+}
+
+func (s *ConfigsSuite) TestPatchingAConfigOffItsSTSModelChecksTheSTTItKept() {
+	created := s.createConfig(map[string]any{"name": "concierge", "sts": "sts-fast", "stt": madeUpSTT})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/configs/"+created.Id,
+		map[string]any{"sts": ""})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+}
+
+func (s *ConfigsSuite) TestUpdatingATextConfigIntoVoiceChecksTheSTTItKept() {
+	created := s.createConfig(map[string]any{"name": "analyst", "mode": "text", "stt": madeUpSTT})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPut, "/v1/agents/configs/"+created.Id,
+		map[string]any{"name": "analyst", "mode": "voice", "stt": madeUpSTT})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+}
+
+func (s *ConfigsSuite) TestATextConfigWithAnSTTThatDoesNotExistCanStillBeEdited() {
+	created := s.createConfig(map[string]any{"name": "analyst", "mode": "text", "stt": madeUpSTT})
+
+	var patched AgentConfig
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPatch, "/v1/agents/configs/"+created.Id,
+		map[string]any{"instructions": "Be brief."}, &patched))
+
+	s.Equal("Be brief.", value(patched.Instructions))
+	s.Equal(madeUpSTT, value(patched.Stt))
+}
+
 func (s *ConfigsSuite) TestADeploymentWithoutATranscriberRouterRefusesNoConfig() {
 	config := store.AgentConfig{Mode: store.AgentModeVoice, Models: store.AgentModels{STT: "batch/" + batchModel}}
 
 	for name, server := range map[string]*Server{"no streams": {}, "no stt router": {streams: &Streams{}}} {
-		_, ok := server.liveSTTComplaint(config, "")
-
-		s.True(ok, name)
+		s.NoError(server.liveSTTComplaint(config, store.AgentConfig{}), name)
 	}
 }
 

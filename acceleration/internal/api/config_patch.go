@@ -186,7 +186,6 @@ func (s *Server) tryPatchAgentConfig(ctx context.Context, request *patchAgentCon
 	}
 	existing := toAgentConfig(config)
 	original := config
-	heard := config.Models.STT
 	was := sandboxOfConfig(config)
 
 	if refusal, ok := s.residencyRefusal(patch.RoutingPolicy); !ok {
@@ -336,8 +335,8 @@ func (s *Server) tryPatchAgentConfig(ctx context.Context, request *patchAgentCon
 	} else if !ok {
 		return nil, invalidRequest(message)
 	}
-	if message, ok := s.liveSTTComplaint(config, heard); !ok {
-		return nil, invalidRequest(message)
+	if failure := s.liveSTTComplaint(config, original); failure != nil {
+		return nil, failure
 	}
 	if message, ok := s.llmFallbacksComplaint(config, original.Models.LLMFallbacks); !ok {
 		return nil, invalidRequest(message)

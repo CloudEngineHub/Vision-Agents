@@ -73,7 +73,7 @@ func (s *AgentSuite) TestSetSettingsWaitsForComposingToFinish() {
 		shortCtx, cancel := context.WithTimeout(s.ctx, 100*time.Millisecond)
 		defer cancel()
 		err := s.agent.SetSettings(shortCtx, Settings{
-			LLMTarget: "other/other-model", STTTarget: "stub/stub-model", TTSTarget: "other/other-model",
+			LLMTarget: otherTarget, STTTarget: "stub/stub-model", TTSTarget: otherTarget,
 		})
 		s.Require().ErrorIs(err, context.DeadlineExceeded, "SetSettings swapped the pipeline while composing a line")
 		s.Same(s.agent.LLM(), s.agent.llm)
@@ -82,7 +82,7 @@ func (s *AgentSuite) TestSetSettingsWaitsForComposingToFinish() {
 		s.eventually(func() bool { return !s.agent.floor().Composing && !s.agent.Busy() }, "compose never finished")
 
 		s.Require().NoError(s.agent.SetSettings(s.ctx, Settings{
-			LLMTarget: "other/other-model", STTTarget: "stub/stub-model", TTSTarget: "other/other-model",
+			LLMTarget: otherTarget, STTTarget: "stub/stub-model", TTSTarget: otherTarget,
 		}))
 	})
 }

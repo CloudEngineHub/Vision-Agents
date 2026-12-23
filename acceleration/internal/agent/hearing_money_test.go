@@ -6,12 +6,16 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/audiofloor"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing/gatetest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sttrouter"
 )
+
+// errSpendUnchecked is a gate that could not check the spend, which is no refusal for money.
+var errSpendUnchecked = errors.New("gate: the spend could not be checked")
 
 // hearsOn runs body on a fake clock, in a call whose transcriber costs money its gate answers for.
 func (s *AgentSuite) hearsOn(body func(gate *gatetest.Answers)) {
@@ -312,7 +316,10 @@ func (s *AgentSuite) TestAParticipantRefusedATranscriberBeforeTheyLeftAndOnceAft
 func (s *AgentSuite) TestARefusalThatComesAsAParticipantLeavesIsNotKept() {
 	s.hearsOn(func(gate *gatetest.Answers) {
 		s.leavesCall("alice")
-		report, over := s.agent.refusedToHear("alice", policy.ErrNoCredits)
+		s.agent.mu.Lock()
+		target := s.agent.options.STTTarget
+		s.agent.mu.Unlock()
+		report, over := s.agent.refusedToHear("alice", target, policy.ErrNoCredits)
 		s.False(report)
 		s.False(over)
 		s.joinsCall("alice")
@@ -493,4 +500,89 @@ func (s *AgentSuite) TestACallGoesOnWhileAnotherParticipantIsHeard() {
 func (s *AgentSuite) TestAFailureThatIsNotAboutMoneyIsNotOne() {
 	s.False(refusedMoney(nil))
 	s.False(refusedMoney(errors.New("the vendor is down")))
+}
+
+func (s *AgentSuite) TestFailuresThatAreNotAboutMoneyDoNotHurryTheEndOfACallRefusedMoneyAfterThem() {
+	s.hearsOn(func(gate *gatetest.Answers) {
+		// The gate fails here rather than the vendor, since a failed vendor start writes a usage
+		// row and this gate's writer has no store for it.
+		gate.Refuse(errSpendUnchecked)
+		s.talks(int((routing.LeaseRenew + 10*time.Second) / time.Second))
+		s.False(s.callEnded(), "a failure that is not about money never ends the call")
+
+		gate.Refuse(policy.ErrNoCredits)
+		s.talks(5)
+		s.False(s.callEnded(), "the refusals for money began only now")
+
+		s.talks(int(routing.LeaseRenew / time.Second))
+		s.True(s.callEnded(), "refused money for routing.LeaseRenew, the call ends")
+		failures := s.hearingFailures()
+		s.Require().Len(failures, 2, "each run of failures is reported once")
+		s.ErrorContains(failures[0], errSpendUnchecked.Error())
+		s.ErrorIs(failures[1], policy.ErrNoCredits)
+	})
+}
+
+func (s *AgentSuite) TestAFailureThatIsNotAboutMoneyDoesNotRestartARunOfRefusalsForMoney() {
+	s.hearsOn(func(gate *gatetest.Answers) {
+		gate.Refuse(policy.ErrNoCredits)
+		s.talks(10)
+		gate.Refuse(errSpendUnchecked)
+		s.talks(1)
+		gate.Refuse(policy.ErrNoCredits)
+		s.talks(21)
+
+		s.True(s.callEnded(), "refused money for routing.LeaseRenew with one other failure in it, the call ends")
+		s.Len(s.hearingFailures(), 2, "each kind of failure is reported once")
+	})
+}
+
+func (s *AgentSuite) TestRefusalsForMoneyBetweenOtherFailuresEndTheCallAndAreReportedOncePerKind() {
+	s.hearsOn(func(gate *gatetest.Answers) {
+		for range 12 {
+			gate.Refuse(policy.ErrNoCredits)
+			s.talks(4)
+			gate.Refuse(errSpendUnchecked)
+			s.talks(1)
+		}
+
+		s.True(s.callEnded(), "the refusals for money began more than routing.LeaseRenew ago")
+		failures := s.hearingFailures()
+		s.Require().Len(failures, 2, "each kind of failure is reported once, not on each switch")
+		s.ErrorIs(failures[0], policy.ErrNoCredits)
+		s.ErrorContains(failures[1], errSpendUnchecked.Error())
+	})
+}
+
+func (s *AgentSuite) TestTheFloorHearsOnlyTheRefusedFrameOfACallerRefusedMoney() {
+	s.floor, s.floorMode = audiofloor.New("http://127.0.0.1:1", audiofloor.Opus, nil), audiofloor.Act
+	s.hearsOn(func(gate *gatetest.Answers) {
+		gate.Refuse(policy.ErrNoCredits)
+
+		for range 50 {
+			s.speak(stt.Participant{ID: "alice"})
+		}
+		synctest.Wait()
+
+		s.EqualValues(1, streamOf(s.agent.audioFloor, "alice").Frames(), "frames asked again within listenRetry skip the floor")
+	})
+}
+
+func (s *AgentSuite) TestAMoveToAnotherTranscriberKeepsARunOfRefusalsForMoney() {
+	s.hearsOn(func(gate *gatetest.Answers) {
+		gate.Refuse(policy.ErrNoCredits)
+		s.talks(20)
+		gate.Refuse(nil)
+		s.agent.mu.Lock()
+		moved := s.agent.settingsLocked()
+		s.agent.mu.Unlock()
+		s.Require().Equal("en-low-latency", moved.STTTarget)
+		moved.STTTarget = "stub/stub-model"
+		s.Require().NoError(s.agent.SetSettings(s.ctx, moved))
+
+		gate.Refuse(policy.ErrNoCredits)
+		s.talks(15)
+
+		s.True(s.callEnded(), "the move is no grant, so the refusals for money still began 35 seconds ago")
+	})
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -510,6 +511,38 @@ func (s *SocketSessionSuite) assertSocketRefuses(device *testClient, sent map[st
 	s.Equal(refusal.Message, refused["error"])
 	s.Equal(created.Error.Code, refused["code"])
 	s.Equal(string(created.Error.Type), refused["error_type"])
+	_, _, err := connection.ReadMessage()
+	s.True(websocket.IsCloseError(err, websocket.ClosePolicyViolation), "the socket closes: %v", err)
+}
+
+// A start frame that names a transcriber that does not exist gets the answer that createSession gives.
+func (s *SocketSessionSuite) TestAStartFrameNamingATranscriberThatDoesNotExistIsRefused() {
+	s.startRefusedAsCreateIs(map[string]any{"stt": madeUpSTT}, unknownSTT("stt", sttDoesNotExist))
+}
+
+func (s *SocketSessionSuite) TestAStartFrameOfAConfigWhoseTranscriberDoesNotExistNamesTheConfig() {
+	config := s.storedVoiceConfig("support-"+s.utils.uuid(), madeUpSTT)
+
+	s.startRefusedAsCreateIs(map[string]any{"config_id": config.ID}, unknownSTT("config_id", configSTTDoesNotExist))
+}
+
+// startRefusedAsCreateIs checks that a voice session created with sent is refused with want, and
+// that a start frame with sent gets the same refusal.
+func (s *SocketSessionSuite) startRefusedAsCreateIs(sent map[string]any, want ErrorDetail) {
+	created := map[string]any{"start_voice": true}
+	maps.Copy(created, sent)
+	status, refusal := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sessions", created)
+	s.Require().Equal(http.StatusBadRequest, status)
+	s.Require().Equal(want, refusal)
+
+	connection := s.serverClient.opens("/v1/agents/socket")
+	s.Require().NoError(connection.WriteJSON(map[string]any{"type": "start", "session": sent}))
+	refused := s.readFrame(connection)
+
+	s.Equal("error", refused["type"], "the socket answered %v", refused)
+	s.Equal(refusal.Message, refused["error"])
+	s.Equal(refusal.Code, refused["code"])
+	s.Equal(string(refusal.Type), refused["error_type"])
 	_, _, err := connection.ReadMessage()
 	s.True(websocket.IsCloseError(err, websocket.ClosePolicyViolation), "the socket closes: %v", err)
 }

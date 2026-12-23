@@ -738,6 +738,56 @@ func (s *RoutingSuite) TestARetiredTargetSaysWhatToAskForInstead() {
 	s.EqualError(err, `the target "quick/old" is retired: use "quick/en"`)
 }
 
+func (s *RoutingSuite) TestAProviderModelIsAKnownTarget() {
+	s.NoError(s.config().CheckTarget("quick/en"))
+}
+
+func (s *RoutingSuite) TestAShortcutIsAKnownTarget() {
+	s.NoError(s.config().CheckTarget("en-low-latency"))
+}
+
+func (s *RoutingSuite) TestAnEmptyTargetIsLeftToTheRouter() {
+	s.NoError(s.config().CheckTarget(""))
+}
+
+// madeUpSTT is a target that names no model or shortcut of the suite's config.
+const madeUpSTT = "live-chat-stt"
+
+func (s *RoutingSuite) TestAMadeUpTargetDoesNotExist() {
+	err := s.config().CheckTarget(madeUpSTT)
+
+	s.ErrorIs(err, ErrRequest)
+	unknown, ok := errors.AsType[*UnknownTargetError](err)
+	s.Require().True(ok, "%v", err)
+	s.Equal(UnknownTargetError{Target: madeUpSTT}, *unknown)
+	s.EqualError(err, `the target "`+madeUpSTT+`" does not exist`)
+}
+
+func (s *RoutingSuite) TestARetiredTargetIsUnknownAndSaysWhatToUseInstead() {
+	config := s.config()
+	config.Retired = map[string]string{"quick/old": "quick/en"}
+
+	err := config.CheckTarget("quick/old")
+
+	unknown, ok := errors.AsType[*UnknownTargetError](err)
+	s.Require().True(ok, "%v", err)
+	s.Equal(UnknownTargetError{Target: "quick/old", Instead: "quick/en"}, *unknown)
+	s.EqualError(err, `the target "quick/old" is retired: use "quick/en"`)
+}
+
+func (s *RoutingSuite) TestAVendorAloneIsNoTargetThoughAPriorityListMayNameIt() {
+	config := s.config()
+
+	s.True(config.Names("quick"), "a priority list may hold a vendor")
+	s.EqualError(config.CheckTarget("quick"), `the target "quick" does not exist`)
+	_, err := s.newRouter().Resolve(s.ctx, "quick", nil)
+	s.EqualError(err, `the target "quick" does not exist`, "as Resolve refuses it")
+}
+
+func (s *RoutingSuite) TestACustomModelIsNoTarget() {
+	s.EqualError(s.config().CheckTarget("custom/mine"), `the target "custom/mine" does not exist`)
+}
+
 func (s *RoutingSuite) TestConfigRejectsARetiredTargetThatIsStillDeclared() {
 	config := s.config()
 	config.Retired = map[string]string{"quick/en": "quick/multi"}

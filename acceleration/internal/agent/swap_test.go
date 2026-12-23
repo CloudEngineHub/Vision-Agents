@@ -5,12 +5,15 @@ import (
 	"errors"
 	"log/slog"
 	"sync"
+	"testing/synctest"
 	"time"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/audiofloor"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stsrouter"
@@ -94,6 +97,27 @@ type swappable struct {
 	// refuses is the error a provider's conversation models answer with, so a test can
 	// offer a model that a session opens onto but that never replies.
 	refuses map[string]error
+	// deaf is the error a provider's transcribers fail to start with.
+	deaf map[string]error
+	// held is a gate a provider's transcribers wait on in Start until it is closed.
+	held map[string]chan struct{}
+}
+
+// holdStart makes every transcriber opened on a provider from now on wait in Start until the
+// returned release is called.
+func (w *swappable) holdStart(provider string) (release func()) {
+	gate := make(chan struct{})
+	w.mu.Lock()
+	w.held[provider] = gate
+	w.mu.Unlock()
+	return sync.OnceFunc(func() { close(gate) })
+}
+
+// deafen makes every transcriber opened on a provider from now on fail to start with err.
+func (w *swappable) deafen(provider string, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.deaf[provider] = err
 }
 
 // refuse makes every conversation model opened on a provider from now on answer with err.
@@ -132,6 +156,13 @@ func (w *swappable) listener() *stubSTT {
 	return w.ears[len(w.ears)-1]
 }
 
+// opened is how many transcribers the router has built.
+func (w *swappable) opened() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.ears)
+}
+
 func (w *swappable) conversing() *stubSTS {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -147,7 +178,7 @@ func swapConfig() routing.ModalityConfig {
 	return routing.ModalityConfig{Providers: []routing.ProviderConfig{
 		{Provider: "stub", Model: "stub-model", Languages: []string{"en"}, Realtime: true},
 		{Provider: "other", Model: "other-model", Languages: []string{"en"}, Realtime: true},
-	}, Aliases: map[string]routing.Alias{"either": {Only: []string{"stub/stub-model", "other/other-model"}}}}
+	}, Aliases: map[string]routing.Alias{"either": {Only: []string{"stub/stub-model", otherTarget}}}}
 }
 
 // joinSwappable joins a cascade on the stub providers, with the other providers and a
@@ -158,6 +189,8 @@ func (s *AgentSuite) joinSwappable() *swappable {
 		models:  map[string][]*stubLLM{},
 		voices:  map[string][]*stubTTS{},
 		refuses: map[string]error{},
+		deaf:    map[string]error{},
+		held:    map[string]chan struct{}{},
 	}
 	logger := slog.New(slog.DiscardHandler)
 
@@ -186,6 +219,8 @@ func (s *AgentSuite) joinSwappable() *swappable {
 			opened := newStubSTT()
 			w.mu.Lock()
 			defer w.mu.Unlock()
+			opened.startErr = w.deaf[provider]
+			opened.startGate = w.held[provider]
 			w.ears = append(w.ears, opened)
 			return opened, nil
 		})
@@ -227,17 +262,19 @@ func (s *AgentSuite) joinSwappable() *swappable {
 		edge = s.edgeFactory(s.edge)
 	}
 	s.agent, err = New(Options{
-		Edge:         edge,
-		Instructions: "be brief",
-		CustomerID:   "acme",
-		LLM:          reasoner,
-		LLMTarget:    "stub/stub-model",
-		STT:          transcriber,
-		STTTarget:    "stub/stub-model",
-		TTS:          speaker,
-		TTSTarget:    "stub/stub-model",
-		STS:          conversing,
-		Logger:       logger,
+		Edge:           edge,
+		Instructions:   "be brief",
+		CustomerID:     "acme",
+		LLM:            reasoner,
+		LLMTarget:      "stub/stub-model",
+		STT:            transcriber,
+		STTTarget:      "stub/stub-model",
+		TTS:            speaker,
+		TTSTarget:      "stub/stub-model",
+		STS:            conversing,
+		AudioFloor:     s.floor,
+		AudioFloorMode: s.floorMode,
+		Logger:         logger,
 	})
 	s.Require().NoError(err)
 	s.Require().NoError(s.agent.Join(s.ctx))
@@ -269,7 +306,52 @@ func (s *AgentSuite) hearsIn(w *swappable, participant stt.Participant, utteranc
 	s.eventually(func() bool { return countOf[Spoke](s.reported()) >= answered }, "the turn was never answered")
 }
 
+// otherTarget is the model a session moves onto in the move tests.
+const otherTarget = "other/other-model"
+
+// oldTargetUnreported is why a move test expects no failure: the one that came was the old target's.
+const oldTargetUnreported = "a failure of a target the session no longer uses is not reported"
+
 var cascadeOnStub = Settings{LLMTarget: "stub/stub-model", STTTarget: "stub/stub-model", TTSTarget: "stub/stub-model"}
+
+// movesTheSTTToOther moves the session's transcriber onto otherTarget and keeps its other models.
+func (s *AgentSuite) movesTheSTTToOther() {
+	moved := cascadeOnStub
+	moved.STTTarget = otherTarget
+	s.Require().NoError(s.agent.SetSettings(s.ctx, moved))
+}
+
+// holdSettling holds each open of a transcriber, once it has returned, just before the agent
+// records its failure or keeps the session, until release is called. reached waits until the
+// first open gets there, and fails the test if none does.
+func (s *AgentSuite) holdSettling() (reached func(), release func()) {
+	arrived, gate := make(chan struct{}), make(chan struct{})
+	arrive := sync.OnceFunc(func() { close(arrived) })
+	s.agent.mu.Lock()
+	s.agent.afterOpen = func() {
+		arrive()
+		<-gate
+	}
+	s.agent.mu.Unlock()
+	reached = func() {
+		select {
+		case <-arrived:
+		case <-time.After(5 * time.Second):
+			s.FailNow("no open of a transcriber returned")
+		}
+	}
+	return reached, sync.OnceFunc(func() { close(gate) })
+}
+
+// heardOn is the stt provider the participant's transcriber is open on, or "" when none is.
+func (s *AgentSuite) heardOn(participantID string) string {
+	s.agent.mu.Lock()
+	defer s.agent.mu.Unlock()
+	if listener, ok := s.agent.listeners[participantID]; ok {
+		return listener.Provider()
+	}
+	return ""
+}
 
 func (s *AgentSuite) TestMovingASessionOntoOtherModelsAnswersTheNextTurnOnThem() {
 	w := s.joinSwappable()
@@ -279,7 +361,7 @@ func (s *AgentSuite) TestMovingASessionOntoOtherModelsAnswersTheNextTurnOnThem()
 	spoken := len(firstVoice.spoken())
 
 	s.Require().NoError(s.agent.SetSettings(s.ctx, Settings{
-		LLMTarget: "other/other-model", STTTarget: "stub/stub-model", TTSTarget: "other/other-model", Voice: "ada",
+		LLMTarget: otherTarget, STTTarget: "stub/stub-model", TTSTarget: otherTarget, Voice: "ada",
 	}))
 	s.hears(w, alice, "and again", 2)
 
@@ -303,7 +385,7 @@ func (s *AgentSuite) TestAMoveThatCannotOpenEverythingLeavesTheSessionAsItWas() 
 	model := s.agent.LLM()
 
 	err := s.agent.SetSettings(s.ctx, Settings{
-		LLMTarget: "other/other-model", STTTarget: "stub/stub-model", TTSTarget: "nobody/nothing",
+		LLMTarget: otherTarget, STTTarget: "stub/stub-model", TTSTarget: "nobody/nothing",
 	})
 
 	s.Require().Error(err)
@@ -320,7 +402,7 @@ func (s *AgentSuite) TestAMoveOntoAModelThatAnswersNothingIsRefusedRatherThanGoi
 	w.refuse("other", errors.New("403 Forbidden"))
 
 	err := s.agent.SetSettings(s.ctx, Settings{
-		LLMTarget: "other/other-model", STTTarget: "stub/stub-model", TTSTarget: "stub/stub-model",
+		LLMTarget: otherTarget, STTTarget: "stub/stub-model", TTSTarget: "stub/stub-model",
 	})
 
 	s.Require().Error(err)
@@ -339,12 +421,12 @@ func (s *AgentSuite) TestAChangeFromSpeechToSpeechToAModelThatFailsTheTestReques
 		w.refuse("other", errors.New("403 Forbidden"))
 
 		err := s.agent.SetSettings(s.ctx, Settings{
-			LLMTarget: "other/other-model", STTTarget: "stub/stub-model", TTSTarget: "stub/stub-model",
+			LLMTarget: otherTarget, STTTarget: "stub/stub-model", TTSTarget: "stub/stub-model",
 		})
 
 		failed, ok := errors.AsType[*CannotAnswerError](err)
 		s.Require().True(ok, "the restart path marks the failure of the model: %v", err)
-		s.Equal("other/other-model", failed.Target)
+		s.Equal(otherTarget, failed.Target)
 	})
 }
 
@@ -370,7 +452,7 @@ func (s *AgentSuite) TestASessionCanMoveOffAModelThatFailsEveryTurn() {
 		moving, cancel := context.WithTimeout(s.ctx, settleFor)
 		defer cancel()
 		s.Require().NoError(s.agent.SetSettings(moving, Settings{
-			LLMTarget: "other/other-model", STTTarget: "stub/stub-model", TTSTarget: "stub/stub-model",
+			LLMTarget: otherTarget, STTTarget: "stub/stub-model", TTSTarget: "stub/stub-model",
 		}), "a failed turn is over, so the move does not wait for the caller to talk over it")
 		// The failed turn was spoken too, as the apology for it.
 		s.hears(w, alice, "are you there", 2)
@@ -608,4 +690,226 @@ func (s *AgentSuite) TestAQuestionTypedWhileTheToolsChangeIsCutOffWhenTheAgentLe
 	phase := s.agent.turnPhaseLocked()
 	s.agent.mu.Unlock()
 	s.Equal(turnIdle, phase, "the turn that was never answered is not left generating")
+}
+
+func (s *AgentSuite) TestAMoveOffATranscriberThatFailsToStartHearsTheCallerOnTheNextFrame() {
+	s.onFakeClock(func() {
+		w := s.joinSwappable()
+		alice := stt.Participant{ID: "alice"}
+		w.deafen("stub", errConnectFailed)
+		s.speak(alice)
+		synctest.Wait()
+		s.Require().Len(s.hearingFailures(), 1)
+		s.movesTheSTTToOther()
+
+		s.speak(alice)
+		synctest.Wait()
+
+		s.True(s.listening(alice.ID), "the new target is tried on the next frame, not a second later")
+		s.NotEmpty(w.listener().transcribed())
+	})
+}
+
+func (s *AgentSuite) TestAMoveOffATranscriberStillFailingToStartHearsTheCallerOnTheNextFrame() {
+	s.onFakeClock(func() {
+		w := s.joinSwappable()
+		alice := stt.Participant{ID: "alice"}
+		w.deafen("stub", errConnectFailed)
+		release := w.holdStart("stub")
+		defer release()
+		s.speak(alice)
+		synctest.Wait()
+		s.movesTheSTTToOther()
+		release()
+		synctest.Wait()
+
+		s.speak(alice)
+		synctest.Wait()
+
+		s.True(s.listening(alice.ID), "the old target's late failure must not hold the new target back")
+		s.Empty(s.hearingFailures(), oldTargetUnreported)
+	})
+}
+
+func (s *AgentSuite) TestAMoveJustBeforeAFailedOpenIsRecordedHearsTheCallerOnTheNextFrame() {
+	s.onFakeClock(func() {
+		w := s.joinSwappable()
+		alice := stt.Participant{ID: "alice"}
+		w.deafen("stub", errConnectFailed)
+		reached, release := s.holdSettling()
+		defer release()
+		s.speak(alice)
+		reached()
+		s.movesTheSTTToOther()
+		release()
+		synctest.Wait()
+
+		s.speak(alice)
+		synctest.Wait()
+
+		s.Equal("other", s.heardOn(alice.ID), "the old target's late failure must not hold the new target back")
+		s.Empty(s.hearingFailures(), oldTargetUnreported)
+	})
+}
+
+func (s *AgentSuite) TestAMoveWhileAnOpenIsInFlightHearsTheCallerOnTheNewTarget() {
+	s.onFakeClock(func() {
+		w := s.joinSwappable()
+		alice := stt.Participant{ID: "alice"}
+		release := w.holdStart("stub")
+		defer release()
+		s.speak(alice)
+		synctest.Wait()
+		old := w.listener()
+		s.movesTheSTTToOther()
+		release()
+		synctest.Wait()
+
+		s.speak(alice)
+		synctest.Wait()
+
+		s.Equal("other", s.heardOn(alice.ID), "the caller is heard on the target the session moved onto")
+		s.EqualValues(1, old.closes.Load(), "the transcriber opened on the old target is closed")
+	})
+}
+
+func (s *AgentSuite) TestAMoveJustBeforeAnOpenedTranscriberIsKeptHearsTheCallerOnTheNewTarget() {
+	s.onFakeClock(func() {
+		w := s.joinSwappable()
+		alice := stt.Participant{ID: "alice"}
+		reached, release := s.holdSettling()
+		defer release()
+		s.speak(alice)
+		reached()
+		old := w.listener()
+		s.movesTheSTTToOther()
+		release()
+		synctest.Wait()
+
+		s.speak(alice)
+		synctest.Wait()
+
+		s.Equal("other", s.heardOn(alice.ID), "the caller is heard on the target the session moved onto")
+		s.EqualValues(1, old.closes.Load(), "the transcriber opened on the old target is closed")
+	})
+}
+
+func (s *AgentSuite) TestTheFloorHearsTheFrameWhoseTranscriberAMoveOvertook() {
+	s.onFakeClock(func() {
+		s.floor, s.floorMode = audiofloor.New("http://127.0.0.1:1", audiofloor.Opus, nil), audiofloor.Act
+		s.joinSwappable()
+		alice := stt.Participant{ID: "alice"}
+		reached, release := s.holdSettling()
+		defer release()
+		s.speak(alice)
+		reached()
+		s.movesTheSTTToOther()
+		release()
+		synctest.Wait()
+
+		s.EqualValues(1, streamOf(s.agent.audioFloor, alice.ID).Frames(), "the floor still times the caller's pauses")
+	})
+}
+
+func (s *AgentSuite) TestAMoveWhileTwoCallersOpensFailHearsBothOnTheNewTarget() {
+	s.onFakeClock(func() {
+		w := s.joinSwappable()
+		alice, bob := stt.Participant{ID: "alice"}, stt.Participant{ID: "bob"}
+		w.deafen("stub", errConnectFailed)
+		reached, release := s.holdSettling()
+		defer release()
+		s.speak(alice)
+		s.speak(bob)
+		reached()
+		s.movesTheSTTToOther()
+		release()
+		synctest.Wait()
+
+		s.speak(alice)
+		s.speak(bob)
+		synctest.Wait()
+
+		s.Equal("other", s.heardOn(alice.ID))
+		s.Equal("other", s.heardOn(bob.ID))
+		s.Empty(s.hearingFailures(), oldTargetUnreported)
+	})
+}
+
+func (s *AgentSuite) TestAMoveWhileAnOpenIsRefusedMoneyHearsTheCallerOnTheNewTarget() {
+	s.onFakeClock(func() {
+		w := s.joinSwappable()
+		alice := stt.Participant{ID: "alice"}
+		w.deafen("stub", policy.ErrNoCredits)
+		release := w.holdStart("stub")
+		defer release()
+		s.speak(alice)
+		synctest.Wait()
+		s.movesTheSTTToOther()
+		release()
+		synctest.Wait()
+
+		s.speak(alice)
+		synctest.Wait()
+
+		s.Equal("other", s.heardOn(alice.ID), "the old target's refusal does not hold the new target back")
+		s.Empty(s.hearingFailures(), "a refusal of a target the session no longer uses is not reported")
+		s.False(s.callEnded())
+	})
+}
+
+func (s *AgentSuite) TestATranscriberThatFailsToStartAfterAMoveIsReportedOnce() {
+	s.onFakeClock(func() {
+		w := s.joinSwappable()
+		alice := stt.Participant{ID: "alice"}
+		s.movesTheSTTToOther()
+		w.deafen("other", errConnectFailed)
+
+		s.speak(alice)
+		synctest.Wait()
+		s.speak(alice)
+		synctest.Wait()
+
+		failures := s.hearingFailures()
+		s.Require().Len(failures, 1, "the new target's own failure is reported once")
+		s.ErrorContains(failures[0], otherTarget)
+	})
+}
+
+func (s *AgentSuite) TestAMoveOffAFailingTranscriberHearsEveryCallerOnTheirNextFrame() {
+	s.onFakeClock(func() {
+		w := s.joinSwappable()
+		alice, bob := stt.Participant{ID: "alice"}, stt.Participant{ID: "bob"}
+		w.deafen("stub", errConnectFailed)
+		s.speak(alice)
+		s.speak(bob)
+		synctest.Wait()
+		s.movesTheSTTToOther()
+
+		s.speak(alice)
+		s.speak(bob)
+		synctest.Wait()
+
+		s.True(s.listening(alice.ID))
+		s.True(s.listening(bob.ID))
+	})
+}
+
+func (s *AgentSuite) TestAMoveOfTheModelAloneKeepsAFailingTranscriberHeldBack() {
+	s.onFakeClock(func() {
+		w := s.joinSwappable()
+		alice := stt.Participant{ID: "alice"}
+		w.deafen("stub", errConnectFailed)
+		s.speak(alice)
+		synctest.Wait()
+		asked := w.opened()
+		moved := cascadeOnStub
+		moved.LLMTarget = otherTarget
+		s.Require().NoError(s.agent.SetSettings(s.ctx, moved))
+
+		s.speak(alice)
+		synctest.Wait()
+
+		s.Equal(asked, w.opened(), "the same target is not asked for again within listenRetry")
+		s.Len(s.hearingFailures(), 1)
+	})
 }

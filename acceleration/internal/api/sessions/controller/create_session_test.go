@@ -10,12 +10,14 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/deps"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/reqctx"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/sessions/payload"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/audiofloor"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/outcome"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -97,7 +99,7 @@ func (s *CreateSessionControllerSuite) refuses(request payload.CreateSessionRequ
 // its own would.
 func (s *CreateSessionControllerSuite) answers(ctx context.Context, err error, status int, errorType, code, message string) {
 	s.T().Helper()
-	answer, refused := apierr.Of(s.controller().createFailure(ctx, reqctx.Identity{AppID: "app-1", ServerSide: reqctx.ServerSideFrom(ctx)}, "s-1", fmt.Errorf("outer: %w", err)))
+	answer, refused := apierr.Of(s.controller().createFailure(ctx, reqctx.Identity{AppID: "app-1", ServerSide: reqctx.ServerSideFrom(ctx)}, payload.CreateSessionRequest{}, nil, "s-1", fmt.Errorf("outer: %w", err)))
 	s.Require().True(refused, "%v", err)
 	s.Equal(status, answer.GetStatus())
 	s.EqualValues(errorType, answer.Type)
@@ -129,7 +131,7 @@ func (s *CreateSessionControllerSuite) TestACallNobodyAnsweredIsAConflictNamingH
 func (s *CreateSessionControllerSuite) TestAnUnknownDeploymentAppGoesOnUnchanged() {
 	err := fmt.Errorf("outer: %w: %w", streamapp.ErrDeploymentAppUnknown, session.ErrNotConfigured)
 
-	s.Same(err, s.controller().createFailure(s.server, reqctx.Identity{AppID: "app-1", ServerSide: true}, "s-1", err))
+	s.Same(err, s.controller().createFailure(s.server, reqctx.Identity{AppID: "app-1", ServerSide: true}, payload.CreateSessionRequest{}, nil, "s-1", err))
 
 	s.Empty(s.logged.String())
 }
@@ -143,11 +145,24 @@ func (s *CreateSessionControllerSuite) TestOnlyAServerIsToldWhatAConnectorBindin
 	s.answers(s.server, refused, 400, "invalid_request", "invalid_request", refused.Error())
 }
 
+func (s *CreateSessionControllerSuite) TestARefusedDefaultSTTIsAnInvalidRequestThatNamesNoField() {
+	refused := agent.CheckSTT(liveOnly(s.T()), "en-low-latency")
+
+	failure := s.controller().createFailure(s.server, reqctx.Identity{AppID: "app-1", ServerSide: true},
+		payload.CreateSessionRequest{Agent: new("support")}, &store.AgentConfig{}, "s-1", refused)
+
+	answer, ok := apierr.Of(failure)
+	s.Require().True(ok, "%v", failure)
+	s.Equal(errcode.InvalidRequest, answer.Code, "no field the caller sent can fix the deployment's default")
+	s.Equal(`the stt model of the session cannot start: the target "en-low-latency" does not exist`, answer.Message)
+	s.Empty(answer.ExceptionFields())
+}
+
 // The text of an error nobody mapped can name the database, so it must not become an answer.
 func (s *CreateSessionControllerSuite) TestAnyOtherErrorGoesOnUnchanged() {
 	err := errors.New("dial tcp 10.0.0.7")
 
-	s.Same(err, s.controller().createFailure(s.server, reqctx.Identity{AppID: "app-1", ServerSide: true}, "s-1", err))
+	s.Same(err, s.controller().createFailure(s.server, reqctx.Identity{AppID: "app-1", ServerSide: true}, payload.CreateSessionRequest{}, nil, "s-1", err))
 
 	s.Empty(s.logged.String())
 }

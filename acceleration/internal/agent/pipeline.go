@@ -156,6 +156,14 @@ func (a *Agent) SetSettings(ctx context.Context, next Settings) error {
 	a.options.LLMFallbacks = next.LLMFallbacks
 	a.options.ControllerTarget = next.ControllerTarget
 	a.options.STTTarget = next.STTTarget
+	if next.STTTarget != current.STTTarget {
+		// The new target may open where the old one failed, so each participant tries it on their
+		// next frame.
+		for id, caller := range a.unheardCallers {
+			caller.other = failureRun{}
+			a.unheardCallers[id] = caller
+		}
+	}
 	a.options.TTSTarget = next.TTSTarget
 	a.options.STSTarget = next.STSTarget
 	a.options.SubagentTarget = next.SubagentTarget
@@ -338,6 +346,12 @@ func (a *Agent) prepare(current, next Settings, native, restart bool) (*prepared
 			}
 		}
 	} else {
+		// Checked before anything opens, so a move onto an stt that does not exist sends nothing.
+		if !a.options.Text && next.STTTarget != current.STTTarget {
+			if err := CheckSTT(a.options.STT, next.STTTarget); err != nil {
+				return fail(err)
+			}
+		}
 		if next.LLMTarget != current.LLMTarget || !slices.Equal(next.LLMFallbacks, current.LLMFallbacks) {
 			if prep.llm, err = a.startLLM(next.LLMTarget, next.LLMFallbacks); err != nil {
 				return fail(cannotStart("llm", err))
@@ -686,11 +700,11 @@ func (a *Agent) releasePipeline(keepHarness bool) (*pipeline, []error) {
 // openCascade opens the conversation model, the flow controller, the harness and the
 // voice a cascade runs on. A text cascade opens only the model and the harness.
 func (a *Agent) openCascade(s Settings) (*prepared, error) {
-	// A transcriber opens per participant on each frame until one starts, so a target it
-	// could never start on is refused here, once, rather than on every frame of the call.
+	// A transcriber is opened per participant from their frames until one starts, so a target that
+	// is missing or batch-only is refused here once, not on every frame.
 	if !a.options.Text {
-		if err := a.options.STT.Live(sttrouter.Request{Target: s.STTTarget}); err != nil {
-			return nil, stack.Wrap(cannotStart("stt", err))
+		if err := CheckSTTStart(a.options.STT, s.STTTarget); err != nil {
+			return nil, err
 		}
 	}
 	prep := &prepared{}
@@ -1289,6 +1303,34 @@ func (a *Agent) unsay(held *heldReply) {
 		a.resumePlayout()
 		a.lostWith(held.turnID, current, true, cutShort{})
 	}
+}
+
+// UnknownSTTError is a transcriber refused before it opens, since its target names no model or
+// shortcut of this deployment. It wraps the routing.UnknownTargetError that says which.
+type UnknownSTTError struct{ error }
+
+func (e *UnknownSTTError) Unwrap() error { return e.error }
+
+// CheckSTT refuses a transcriber target that names no model or shortcut of this deployment,
+// with an UnknownSTTError. An empty target passes, since the router picks one for it.
+func CheckSTT(router *sttrouter.Router, target string) error {
+	if err := router.Config().CheckTarget(target); err != nil {
+		return stack.Wrap(&UnknownSTTError{cannotStart("stt", err)})
+	}
+	return nil
+}
+
+// CheckSTTStart refuses a transcriber that could never start: a target that names no model or
+// shortcut of this deployment (CheckSTT), or one that serves only recordings. A voice start
+// refuses it once, as openCascade does, so a caller can check it before it rings anyone.
+func CheckSTTStart(router *sttrouter.Router, target string) error {
+	if err := CheckSTT(router, target); err != nil {
+		return err
+	}
+	if err := router.Live(sttrouter.Request{Target: target}); err != nil {
+		return stack.Wrap(cannotStart("stt", err))
+	}
+	return nil
 }
 
 // cannotStart wraps the error from the start of the model that the session field model selects,

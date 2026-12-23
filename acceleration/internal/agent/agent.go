@@ -487,7 +487,7 @@ type Agent struct {
 	// transcribers are the last transcription session opened for each participant, kept once
 	// it is out of use.
 	transcribers map[string]*sttrouter.Session
-	// unheardCallers are the participants on the call whose transcriber is refused for money.
+	// unheardCallers are the participants on the call whose transcriber failed to open.
 	unheardCallers map[string]unheardCaller
 	// departed are the participants who have left and not come back. Their audio and
 	// their departure arrive on separate channels, so a frame can come after the leave,
@@ -504,6 +504,9 @@ type Agent struct {
 	sessionsOf map[string]map[string]bool
 	// now is the clock departedGrace is measured on and the clock line is read from.
 	now func() time.Time
+	// afterOpen runs after an open of a transcriber returns, just before the agent records its
+	// failure or keeps the session. Tests hold it there to move the session to another stt.
+	afterOpen func()
 	// hearings tally what each participant has been heard to say, kept for the whole call
 	// so a line at its end covers those who left.
 	hearings map[string]*hearing
@@ -897,6 +900,7 @@ func New(options Options) (*Agent, error) {
 		departed:         map[string]time.Time{},
 		sessionsOf:       map[string]map[string]bool{},
 		now:              time.Now,
+		afterOpen:        func() {},
 		hearings:         map[string]*hearing{},
 		voices:           map[string]string{},
 		speakers:         map[string]nameTag{},
@@ -1868,11 +1872,14 @@ func (a *Agent) consumeEdge() {
 		// The leave count is read before listen, so a leave that comes while this frame is on its
 		// way keeps the frame off the audio floor.
 		leaves := a.audioFloor.leaves(inbound.Participant.ID)
-		listener, err := a.listen(inbound.Participant)
+		listener, target, err := a.listen(inbound.Participant)
 		if errors.Is(err, errDeparted) || errors.Is(err, errUnheard) {
 			continue
 		}
 		a.audioFloor.heard(inbound, leaves)
+		if errors.Is(err, errRetrying) {
+			continue
+		}
 		opened := err == nil
 		if opened {
 			err = listener.ProcessAudio(inbound.Audio, inbound.Participant)
@@ -1881,8 +1888,8 @@ func (a *Agent) consumeEdge() {
 			continue
 		}
 		report, over := true, true
-		if !opened && refusedMoney(err) {
-			report, over = a.refusedToHear(inbound.Participant.ID, err)
+		if !opened {
+			report, over = a.refusedToHear(inbound.Participant.ID, target, err)
 		}
 		if report {
 			a.fail(err, "stt")
@@ -1899,36 +1906,53 @@ func (a *Agent) consumeEdge() {
 	}
 }
 
-// listenRetry is how often a transcriber refused for money is asked for again.
+// listenRetry is how often a transcriber that failed to open is asked for again.
 const listenRetry = time.Second
 
-// unheardCaller is a participant whose transcriber is refused for money: the first of the
-// refusals in a row and the last, its own lease's included when it ended refused. Refused for
-// routing.LeaseRenew, the participant is not heard, as when two renewals of a lease in a row are
-// refused. One not asked for in two renewals is no longer the same run.
+// unheardCaller records a participant whose transcriber failed to open. A refusal for money and
+// any other failure each have their own run, so one kind of failure never starts, restarts or
+// ends a run of the other.
 type unheardCaller struct {
+	money, other failureRun
+}
+
+// failureRun records when a run of failures began (`since`) and when it last failed (`last`). Two
+// failures belong to one run when they are less than two lease renewals (`routing.LeaseRenew`)
+// apart. A lease that ended refused for money (`keepRefusals`) counts as part of the run.
+type failureRun struct {
 	since, last time.Time
-	// reported is set once a refusal to open one was reported.
+	// reported is true once the first failure of the run has been reported.
 	reported bool
 }
 
-// refusedToHear counts a participant's transcriber refused for money as it opens. report is
-// whether it is the first time in the run one was, and over whether the run has lasted too long.
-func (a *Agent) refusedToHear(participantID string, err error) (report, over bool) {
+// refusedToHear records a failure to open the participant's transcriber for target. report is
+// true for the first failure of a run. over is true when the organization is suspended or the run
+// has lasted `routing.LeaseRenew`.
+func (a *Agent) refusedToHear(participantID, target string, err error) (report, over bool) {
+	a.afterOpen()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if _, gone := a.departed[participantID]; gone {
 		return false, false
 	}
-	now := a.now()
-	caller, refused := a.unheardCallers[participantID]
-	if !refused || now.Sub(caller.last) > 2*routing.LeaseRenew {
-		caller = unheardCaller{since: now}
+	// A move to another stt cleared the runs since this open began: the failure is the old
+	// target's, so it neither starts a run nor is reported.
+	if a.options.STTTarget != target {
+		return false, false
 	}
-	report = !caller.reported
-	caller.last, caller.reported = now, true
+	now := a.now()
+	caller := a.unheardCallers[participantID]
+	run := &caller.other
+	if refusedMoney(err) {
+		run = &caller.money
+	}
+	if now.Sub(run.last) > 2*routing.LeaseRenew {
+		*run = failureRun{since: now}
+	}
+	report = !run.reported
+	run.last, run.reported = now, true
 	a.unheardCallers[participantID] = caller
-	return report, errors.Is(err, policy.ErrSuspended) || now.Sub(caller.since) >= routing.LeaseRenew
+	return report, errors.Is(err, policy.ErrSuspended) || now.Sub(run.since) >= routing.LeaseRenew
 }
 
 // keepRefusals has a transcriber a participant is opened next go on from the refusals of the one
@@ -1939,8 +1963,13 @@ func (a *Agent) keepRefusals(participantID string, session *sttrouter.Session) {
 	defer a.mu.Unlock()
 	_, gone := a.departed[participantID]
 	if !since.IsZero() && !gone && a.listeners[participantID] == session {
-		a.unheardCallers[participantID] = unheardCaller{since: since, last: a.now()}
+		a.unheardCallers[participantID] = unheardCaller{money: failureRun{since: since, last: a.now()}}
 	}
+}
+
+// retrying is true while a reported failure of the run is less than listenRetry old.
+func (r failureRun) retrying(now time.Time) bool {
+	return r.reported && now.Sub(r.last) < listenRetry
 }
 
 // hearsAnyone reports whether anyone on the call has a transcriber still running: one refused
@@ -2045,11 +2074,13 @@ func (a *Agent) attend(attendance Attendance) {
 	})
 }
 
-// errDeparted is listen refusing a participant who has left the call, and errUnheard one whose
-// transcriber was refused for money less than listenRetry ago.
+// errDeparted is listen refusing a participant who has left the call, errUnheard one whose
+// transcriber was refused for money less than listenRetry ago, and errRetrying one whose
+// transcriber failed to open for another reason less than listenRetry ago.
 var (
 	errDeparted = errors.New("agent: participant left")
 	errUnheard  = errors.New("agent: the participant's transcriber was just refused")
+	errRetrying = errors.New("agent: the participant's transcriber just failed to open")
 )
 
 // departedGrace is how long audio from a participant who left is dropped, counted from the
@@ -2087,32 +2118,38 @@ func (a *Agent) dropsDeparted(participantID string) bool {
 	return false
 }
 
-// listen returns a participant's transcription session, opening one on first hearing them.
-func (a *Agent) listen(participant stt.Participant) (*sttrouter.Session, error) {
+// listen returns a participant's transcription session, opening one on first hearing them. It
+// also returns the session's stt target at the time of the call, which a new session opens on.
+func (a *Agent) listen(participant stt.Participant) (*sttrouter.Session, string, error) {
 	a.mu.Lock()
+	target := a.options.STTTarget
 	if a.closed {
 		a.mu.Unlock()
-		return nil, errors.New("agent: closed")
+		return nil, target, errors.New("agent: closed")
 	}
 	if a.dropsDeparted(participant.ID) {
 		a.mu.Unlock()
-		return nil, errDeparted
+		return nil, target, errDeparted
 	}
 	if existing, ok := a.listeners[participant.ID]; ok {
 		a.mu.Unlock()
-		return existing, nil
+		return existing, target, nil
 	}
-	if caller, refused := a.unheardCallers[participant.ID]; refused && caller.reported && a.now().Sub(caller.last) < listenRetry {
+	caller := a.unheardCallers[participant.ID]
+	if caller.money.retrying(a.now()) {
 		a.mu.Unlock()
-		return nil, errUnheard
+		return nil, target, errUnheard
 	}
-	target := a.options.STTTarget
+	if caller.other.retrying(a.now()) {
+		a.mu.Unlock()
+		return nil, target, errRetrying
+	}
 	ctx := a.ctxLocked()
 	a.mu.Unlock()
 
 	session, err := a.startListener(target)
 	if err != nil {
-		return nil, fmt.Errorf("the stt model of the session cannot start: %w", err)
+		return nil, target, fmt.Errorf("the stt model of the session cannot start: %w", err)
 	}
 	// A new transcriber numbers the participant's utterances from one again, so the old
 	// transcriber's utterance numbers are marked as its own before any transcript of the new one
@@ -2133,16 +2170,19 @@ func (a *Agent) listen(participant stt.Participant) (*sttrouter.Session, error) 
 		}
 	}
 
+	a.afterOpen()
 	a.mu.Lock()
 	if a.closed {
 		a.mu.Unlock()
 		a.audioFloor.drop(participant.ID, floor)
 		_ = session.Close()
-		return nil, errors.New("agent: closed")
+		return nil, target, errors.New("agent: closed")
 	}
-	// The participant may have left while the session was opening. Closing waits on the
-	// final transcript, so it must not hold up everyone else's audio.
-	if _, gone := a.departed[participant.ID]; gone {
+	// The participant may have left, or the session moved to another stt, while the session was
+	// opening. Closing waits on the final transcript, so it must not hold up everyone else's
+	// audio. After a move, the next frame opens the new target.
+	_, gone := a.departed[participant.ID]
+	if moved := a.options.STTTarget != target; gone || moved {
 		a.running.Add(1)
 		a.mu.Unlock()
 		a.audioFloor.drop(participant.ID, floor)
@@ -2150,7 +2190,10 @@ func (a *Agent) listen(participant stt.Participant) (*sttrouter.Session, error) 
 			defer a.running.Done()
 			a.closeListener(session)
 		})
-		return nil, errDeparted
+		if gone {
+			return nil, target, errDeparted
+		}
+		return nil, target, errRetrying
 	}
 	a.listeners[participant.ID] = session
 	delete(a.unheardCallers, participant.ID)
@@ -2159,7 +2202,7 @@ func (a *Agent) listen(participant stt.Participant) (*sttrouter.Session, error) 
 
 	a.running.Add(1)
 	goroutine.Go(a.ctx, func() { a.consumeSTT(participant, session, floor) })
-	return session, nil
+	return session, target, nil
 }
 
 // dropListener retires a transcription session that cannot carry on, so the next audio

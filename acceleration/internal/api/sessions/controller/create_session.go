@@ -13,10 +13,12 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/endpoint"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/refusal"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/reqctx"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/schema"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/sessions/payload"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/outcome"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/streamapp"
@@ -102,7 +104,7 @@ func (c CreateSession) Handle(ctx context.Context, in *payload.CreateSessionInpu
 	spec := NewSessionSpec(in.Body, identity, config)
 	created, err := c.Deps.Sessions().Create(ctx, spec)
 	if err != nil {
-		return nil, c.createFailure(ctx, identity, spec.ID, err)
+		return nil, c.createFailure(ctx, identity, in.Body, config, spec.ID, err)
 	}
 	RememberTimezone(ctx, c.Deps.Store(), c.Deps.Logger(), identity, spec)
 	return &payload.CreateSessionOutput{Body: RenderSession(identity.ServerSide, created)}, nil
@@ -135,7 +137,10 @@ func (c CreateSession) refuseFloorControl(ctx context.Context, request payload.C
 }
 
 // createFailure turns an error from creating the session with id into the answer createSession gives.
-func (c CreateSession) createFailure(ctx context.Context, identity reqctx.Identity, id string, err error) error {
+func (c CreateSession) createFailure(ctx context.Context, identity reqctx.Identity, request payload.CreateSessionRequest, config *store.AgentConfig, id string, err error) error {
+	if answer, refused := UnknownSTT(request, config, err); refused {
+		return answer
+	}
 	if errors.Is(err, session.ErrSessionExists) {
 		return apierr.SessionExists(quote.Value(id))
 	}
@@ -155,6 +160,29 @@ func (c CreateSession) createFailure(ctx context.Context, identity reqctx.Identi
 	answer := refusal.RefusedRequest(refusal.RefusalFor(identity.ServerSide, err))
 	logCallerMistake(ctx, c.Deps.Logger(), err, answer)
 	return answer
+}
+
+// UnknownSTT returns the 400 for a session whose stt names no model or shortcut of this
+// deployment, and false for any other error. It names the field that set the refused stt:
+// `model_overwrites.stt`, then `stt`, then the agent config. When the router's default was
+// refused, no field can fix it, so the error stays as it was.
+func UnknownSTT(request payload.CreateSessionRequest, config *store.AgentConfig, err error) (apierr.APIError, bool) {
+	unknown, ok := errors.AsType[*routing.UnknownTargetError](err)
+	if !ok {
+		return apierr.APIError{}, false
+	}
+	fromConfig := config != nil && config.Models.STT == unknown.Target
+	switch {
+	case request.ModelOverwrites != nil && schema.Value(request.ModelOverwrites.Stt) == unknown.Target:
+		return agentconfig.STTRefusal(err, "model_overwrites.stt", agentconfig.STTOfRequest)
+	case schema.Value(request.Stt) == unknown.Target:
+		return agentconfig.STTRefusal(err, "stt", agentconfig.STTOfRequest)
+	case fromConfig && request.ConfigId != nil:
+		return agentconfig.STTRefusal(err, "config_id", agentconfig.STTOfConfig)
+	case fromConfig && request.Agent != nil:
+		return agentconfig.STTRefusal(err, "agent", agentconfig.STTOfConfig)
+	}
+	return apierr.APIError{}, false
 }
 
 // callUnanswered refuses a phone session whose placed call already ended, nobody having

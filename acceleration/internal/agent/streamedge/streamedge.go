@@ -493,8 +493,12 @@ func (e *Edge) connect() (*rtc.Client, error) {
 	}
 
 	if e.options.UserToken != "" {
+		var options []rtc.Option
+		if e.options.BaseURL != "" {
+			options = append(options, coordinatorAt(e.options.BaseURL))
+		}
 		client, err := rtc.NewClient(e.options.APIKey, user, rtc.StaticToken(e.options.UserToken),
-			e.options.clientOptions...)
+			append(options, e.options.clientOptions...)...)
 		if err != nil {
 			return nil, stack.Wrap(fmt.Errorf("streamedge: connect: %w", err))
 		}
@@ -503,7 +507,7 @@ func (e *Edge) connect() (*rtc.Client, error) {
 
 	options := []rtc.ClientOption{rtc.WithUser(user)}
 	if e.options.BaseURL != "" {
-		options = append(options, getstream.WithBaseUrl(e.options.BaseURL))
+		options = append(options, getstream.WithBaseUrl(e.options.BaseURL), coordinatorAt(e.options.BaseURL))
 	}
 	if e.options.HTTPClient != nil {
 		options = append(options, getstream.WithHTTPClient(e.options.HTTPClient))
@@ -513,6 +517,22 @@ func (e *Edge) connect() (*rtc.Client, error) {
 		return nil, stack.Wrap(fmt.Errorf("streamedge: connect: %w", err))
 	}
 	return client, nil
+}
+
+// coordinatorAt sends the client's joins and its websocket to the Stream API at baseURL, since
+// the SDK's coordinator has an address of its own that getstream.WithBaseUrl does not change.
+func coordinatorAt(baseURL string) rtc.Option {
+	return rtc.WithCoordinatorOptions(coordinator.ApiURL(baseURL), coordinator.WithWsURL(websocketURL(baseURL)))
+}
+
+// websocketURL is the coordinator websocket of the Stream API at baseURL. A local backend
+// serves REST on port 3030 and its websocket on 8800; a hosted one serves both on one address.
+func websocketURL(baseURL string) string {
+	address := "ws" + strings.TrimPrefix(baseURL, "http")
+	if host, local := strings.CutSuffix(address, ":3030"); local {
+		address = host + ":8800"
+	}
+	return address + "/api/v2/connect"
 }
 
 // audioReceiveSlots is how many audio receive slots the agent asks for at join: one per

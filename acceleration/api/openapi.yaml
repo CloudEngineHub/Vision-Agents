@@ -8236,14 +8236,8 @@ components:
         byok:
           description: If true, the entry is for work with the customer's own key, which the vendor bills to the customer. Only a BYOK entry prices this work, and a BYOK entry prices no other work.
           type: boolean
-        change:
-          description: The price change that set the price. For an entry in force, it is the price_version of each usage row that it prices. It is absent for a model that the deployment runs itself and that no price change prices.
-          type: string
-        description:
-          description: It is present only in upcoming. The reason for the price change.
-          type: string
         effective_at:
-          description: The time when the price took effect or takes effect. It is absent if no price change set it.
+          description: The time when the price took effect. It is absent if no price change set it.
           format: date-time
           type: string
         free:
@@ -8282,9 +8276,6 @@ components:
             type: string
           description: 'The item attributes of the entry, for example {"service_tier": "flex"}. If it is absent, the entry is the default entry of the item.'
           type: object
-        withdrawn:
-          description: It is present only in upcoming. If true, the router stops pricing the item from effective_at.
-          type: boolean
       required:
         - free
         - local
@@ -8787,15 +8778,9 @@ components:
           items:
             $ref: '#/components/schemas/Price'
           type: array
-        upcoming:
-          description: The prices from the price changes after at, soonest first.
-          items:
-            $ref: '#/components/schemas/Price'
-          type: array
       required:
         - at
         - entries
-        - upcoming
       type: object
     PromptCacheTtl:
       description: The time that the provider stores the tools and instructions of the agent in its cache, if the provider lets a request set it. Use 1h for an agent with a long shared prefix and turns that are minutes apart. Cache writes cost more with 1h. The router meters these writes as cache_write_1h_input_tokens.
@@ -27540,7 +27525,7 @@ paths:
       summary: Replace the quota of a user
   /v1/prices:
     get:
-      description: Gets the prices of all items of this router, at the rates that customers pay. The router calculates the X-Stream-Cost-Micros header of each response from these rates. A rate is a price in USD for the number of units in `per` of its meter. The router prices a long prompt fully at the rates of its tier. The router prices each item in its `region`, and work with the customer's own key at its `byok` price, a fee in addition to the bill of the vendor. There is no fallback to the price of another region or of the other `byok` state. The response also has the prices of the scheduled price changes, soonest first, with their reasons and the items that they withdraw. A change on another router shows within 30 seconds. All customers have the same prices. A client device can call it.
+      description: Gets the prices of all items of this router, at the rates that customers pay. The router calculates the X-Stream-Cost-Micros header of each response from these rates. A rate is a price in USD for the number of units in `per` of its meter. The router prices a long prompt fully at the rates of its tier. The router prices each item in its `region`, and work with the customer's own key at its `byok` price, a fee in addition to the bill of the vendor. There is no fallback to the price of another region or of the other `byok` state. A change on another router shows within 30 seconds. All customers have the same prices. A client device can call it.
       operationId: getPrices
       parameters:
         - description: Only the items of this modality, for example llm, stt, tts, sms or phone.

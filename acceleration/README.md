@@ -3083,11 +3083,10 @@ docker compose up -d --build router && docker compose exec router router prices 
 
 Customers read the list with `GET /v1/prices` (`getPrices`, any credential, a device's
 included): every entry in force from the router's memory, its `region`, `byok`, `sku` and its
-price in `rates` and `tiers` (what they are charged), with the change that wrote it, and
-`upcoming`, what the scheduled changes will set, soonest first, with their reason. `region` and
-`modality` in the query keep one region's or one modality's prices alone. The vendor's cost, the
-unpriced items and each change's source and author stay on the staff operations, whose list in
-force and preview name each item's `region` and `byok` too.
+price in `rates` and `tiers` (what they are charged). `region` and `modality` in the query keep
+one region's or one modality's prices alone. The vendor's cost, the unpriced items, the scheduled
+changes and each change's name, reason, source and author stay on the staff operations, whose
+list in force and preview name each item's `region` and `byok` too.
 
 Staff change the list with `createPriceChange` (`/v1/manage/price-lists/changes`): each entry
 names its `region` (an entry without one, or with one of another form, fails validation with a

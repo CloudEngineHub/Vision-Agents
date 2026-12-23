@@ -93,6 +93,9 @@ type Message struct {
 	// call so far, the cards of earlier episodes. No provider reads it: a guardrail is shown
 	// only what was said.
 	Router bool
+	// Meanwhile says an Assistant turn is a line the agent said while a tool result still waited for
+	// the model's reply, so it does not answer that result. No provider reads it.
+	Meanwhile bool
 	// Document marks a file the caller attached, which goes ahead of the conversation on
 	// every reply. No provider reads it: the file was screened once, when it arrived, so a
 	// reply's own screen leaves it out.
@@ -102,6 +105,10 @@ type Message struct {
 	// turns but not the router's notes is sent it as a system message.
 	Relayed bool
 }
+
+// Replies reports whether m is an Assistant turn that was not said meanwhile, so nothing before it still waits
+// for a reply.
+func (m Message) Replies() bool { return m.Role == Assistant && !m.Meanwhile }
 
 // Tool is something the model may do instead of, or alongside, saying something.
 type Tool struct {

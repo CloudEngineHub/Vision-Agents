@@ -295,11 +295,11 @@ func injectionRequest(text string) decisionmodel.Request {
 	}
 }
 
-// newestMessages is what was added since the model last spoke: the user's turn, and the tool
+// newestMessages is what was added since the model last replied: the user's turn, and the tool
 // results it is about to read. Everything older was screened when it was newest.
 func newestMessages(input []llm.Message) []llm.Message {
 	var newest []llm.Message
-	for i := len(input) - 1; i >= 0 && input[i].Role != llm.Assistant; i-- {
+	for i := len(input) - 1; i >= 0 && !input[i].Replies(); i-- {
 		message := input[i]
 		if message.Document || message.Role != llm.User && message.Role != llm.ToolResult {
 			continue

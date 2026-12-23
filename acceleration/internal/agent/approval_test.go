@@ -1442,3 +1442,21 @@ func (s *AgentSuite) TestConcurrentApprovalStateTransitionsAreRaceFree() {
 	s.LessOrEqual(len(s.agent.terminalApprovals), 64)
 	s.agent.mu.Unlock()
 }
+
+func (s *AgentSuite) TestAnApprovalQuestionJoinsTheHistoryAfterTheResultOfAnOpenCall() {
+	s.onFakeClock(func() {
+		s.join(true)
+		s.agent.mu.Lock()
+		s.agent.history = []llm.Message{
+			{Role: llm.User, Content: "both please"}, {Role: llm.Assistant, ToolCalls: []llm.ToolCall{quickLookup}},
+		}
+		// askLocked lets go of the lock.
+		s.Require().NoError(s.agent.askLocked("turn-1", "Shall I book it?", nil))
+
+		s.agent.mu.Lock()
+		s.agent.resolveToolLocked(quickLookup, llm.TextParts(orderShips), nil, false)
+		s.agent.mu.Unlock()
+
+		s.Equal([]string{"both please", "", orderShips, "Shall I book it?"}, contentsOf(s.history()))
+	})
+}

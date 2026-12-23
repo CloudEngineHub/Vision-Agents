@@ -166,7 +166,9 @@ type floor struct {
 	// Working names the work the caller is waiting on, a tool or the subagent, empty
 	// when nothing is running.
 	Working string
-	// Owed reports whether something came back that the caller has not been told yet.
+	// Owed reports whether something came back that the caller has not been told yet. A tool result that
+	// waits for a warm transfer or an ordinary tool is not owed yet, so the caller still hears that the
+	// agent is working.
 	Owed bool
 	// Composing reports whether a line the agent chose to say is still being written, which
 	// another would only repeat.

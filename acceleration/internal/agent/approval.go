@@ -350,11 +350,7 @@ func (a *Agent) askLocked(turnID, question string, entries []*approval) error {
 		}
 	}
 	said := llm.Message{Role: llm.Assistant, Content: question}
-	if callsOpen(a.history) {
-		a.lateResults = append(a.lateResults, said)
-	} else {
-		a.history = append(a.history, said)
-	}
+	a.keepLineLocked(said)
 	a.mu.Unlock()
 
 	a.turns.started(turnID, kindTool)

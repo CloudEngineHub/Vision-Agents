@@ -513,7 +513,7 @@ func (s *stubLLM) compose(params llm.ResponseParams) (*llm.Stream, error) {
 	if len(s.composes) > 0 {
 		line = s.composes[min(len(s.composed), len(s.composes))-1]
 	}
-	fails, hold := s.composeFails, s.holdCompose
+	fails, hold, screen := s.composeFails, s.holdCompose, s.screen
 	s.mu.Unlock()
 
 	if hold != nil {
@@ -527,7 +527,7 @@ func (s *stubLLM) compose(params llm.ResponseParams) (*llm.Stream, error) {
 		script.OutputText(line)
 	}
 	script.Done()
-	return script.Stream(), nil
+	return screened(script.Stream(), screen, harness.WithoutNotes(params.Input)), nil
 }
 
 // composeRequests are the requests the agent made for a line of its own.

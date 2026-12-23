@@ -522,6 +522,57 @@ func (s *StoreSuite) TestARefusedRequestIsSpendButNeitherAnErrorNorALatency() {
 	s.InDelta(1.0, *filtered[0].Uptime, 0.001, "raw rows: nor is it downtime")
 }
 
+func (s *StoreSuite) TestAHedgeLoserIsBilledAndIsNoError() {
+	fast, slow, failed := 400.0, 600.0, 900.0
+	for index, request := range []Request{
+		{LatencyMs: &fast, Success: true, CostMicros: 25},
+		{LatencyMs: &slow, Success: true, CostMicros: 25},
+		{LatencyMs: &failed, Success: false, ErrorCode: "provider_error", Attributes: map[string]string{"service_tier": "default"}},
+		// This is the first of two hedged requests. It had no response when the other request returned its response.
+		{Success: false, ErrorCode: "timeout", Attributes: map[string]string{HedgeLostAttribute: "true"}, CostMicros: 10},
+	} {
+		request.Modality, request.CustomerID, request.Provider, request.Model = "llm", "acme", "gemini", "gemini-3.8-flash"
+		request.Tags = map[string]string{"project": "support"}
+		request.StartedAt = s.base.Add(time.Duration(index+1) * time.Minute)
+		s.Require().NoError(insertRequest(s.ctx, s.store, &request))
+	}
+	_, err := s.store.Buckets.Rollup(s.ctx, Hourly, s.base, s.base.Add(time.Hour))
+	s.Require().NoError(err)
+
+	check := func(name string, bucket Bucket) {
+		s.EqualValues(4, bucket.RequestCount, name+": a hedge loser is still a request")
+		s.EqualValues(60, bucket.CostMicrosTotal, name+": a hedge loser is still billed")
+		s.EqualValues(1, bucket.ErrorCount, name+": only the provider error is an error")
+		s.Require().NotNil(bucket.LatencyP50Ms, name)
+		s.InDelta(600.0, *bucket.LatencyP50Ms, 0.001, name+": a provider error with attributes counts in latency")
+		s.Require().NotNil(bucket.Uptime, name)
+		s.InDelta(3.0/4.0, *bucket.Uptime, 0.001, name+": a hedge loser is not downtime")
+	}
+	byProvider, err := s.store.Buckets.Select(s.ctx, "acme", BucketFilter{Modality: "llm", Granularity: Hourly, From: s.base, To: s.base.Add(time.Hour)})
+	s.Require().NoError(err)
+	s.Require().Len(byProvider, 1)
+	check("live", byProvider[0])
+
+	filtered, err := s.store.Buckets.Select(s.ctx, "acme", BucketFilter{Modality: "llm", Granularity: Hourly, From: s.base, To: s.base.Add(time.Hour), Tags: map[string]string{"project": "support"}})
+	s.Require().NoError(err)
+	s.Require().Len(filtered, 1)
+	check("raw rows", filtered[0])
+
+	rolledUpBuckets := s.rolledUp("stats_hourly", "acme")
+	s.Require().Len(rolledUpBuckets, 1)
+	check("rollup", rolledUpBuckets[0])
+
+	byTag, err := s.store.TagBuckets.Select(s.ctx, "acme", TagBucketFilter{Modality: "llm", Key: "project", Granularity: Hourly, From: s.base, To: s.base.Add(time.Hour)})
+	s.Require().NoError(err)
+	s.Require().Len(byTag, 1)
+	tag := byTag[0]
+	s.EqualValues(4, tag.RequestCount, "tag rollup: a hedge loser is still a request")
+	s.EqualValues(1, tag.ErrorCount, "tag rollup: only the provider error is an error")
+	s.EqualValues(60, tag.CostMicrosTotal, "tag rollup: a hedge loser is still billed")
+	s.Require().NotNil(tag.LatencyP50Ms)
+	s.InDelta(600.0, *tag.LatencyP50Ms, 0.001, "tag rollup: a provider error with attributes counts in latency")
+}
+
 func (s *StoreSuite) TestBucketQueryBudgets() {
 	for i := range 4 {
 		s.record("acme", s.base.Add(time.Duration(i)*time.Minute), 1000, 100, true)

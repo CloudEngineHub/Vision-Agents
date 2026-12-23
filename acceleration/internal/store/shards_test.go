@@ -151,6 +151,37 @@ func (s *ShardedStoreSuite) TestAFailedRequestIsLoggedAsAnError() {
 	s.Equal("provider_error", logged.Details["error_code"])
 }
 
+func (s *ShardedStoreSuite) TestAShippedHedgeLoserIsNoError() {
+	served := 400.0
+	for _, request := range []Request{
+		{LatencyMs: &served, Success: true, CostMicros: 25},
+		// This is the first of two hedged requests. It had no response when the other request returned its response.
+		{Success: false, ErrorCode: "timeout", Attributes: map[string]string{HedgeLostAttribute: "true"}, CostMicros: 10},
+	} {
+		request.Modality, request.CustomerID, request.Provider, request.Model = "llm", "app", "gemini", "gemini-3.8-flash"
+		request.Tags = map[string]string{"project": "support"}
+		request.StartedAt = s.base
+		s.Require().NoError(insertRequest(s.ctx, s.store, &request))
+	}
+	s.Require().NoError(s.store.ShipStats(s.ctx, s.base.Add(time.Hour)))
+
+	for name, tags := range map[string]map[string]string{"rollup": nil, "by label": {"project": "support"}} {
+		buckets, err := s.store.Buckets.Shipped(s.ctx, "app", BucketFilter{Modality: "llm", Granularity: Hourly, From: s.base, To: s.base.Add(time.Hour), Tags: tags})
+		s.Require().NoError(err)
+		s.Require().Len(buckets, 1, name)
+		s.EqualValues(2, buckets[0].RequestCount, name+": a hedge loser is still a request")
+		s.EqualValues(0, buckets[0].ErrorCount, name+": a hedge loser is no error")
+		s.Require().NotNil(buckets[0].Uptime, name)
+		s.InDelta(1.0, *buckets[0].Uptime, 0.001, name+": a hedge loser is not downtime")
+	}
+
+	byTag, err := s.store.TagBuckets.Shipped(s.ctx, "app", TagBucketFilter{Modality: "llm", Key: "project", Granularity: Hourly, From: s.base, To: s.base.Add(time.Hour)})
+	s.Require().NoError(err)
+	s.Require().Len(byTag, 1)
+	s.EqualValues(2, byTag[0].RequestCount, "tag rollup: a hedge loser is still a request")
+	s.EqualValues(0, byTag[0].ErrorCount, "tag rollup: a hedge loser is no error")
+}
+
 func (s *ShardedStoreSuite) TestARequestItsCallerCancelledIsLoggedAsNoError() {
 	logged := s.requestLogged("cancelled-log", false, ErrorCancelled)
 

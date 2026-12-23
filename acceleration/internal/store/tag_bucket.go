@@ -53,7 +53,7 @@ func tagRollupSelect(granularity Granularity) string {
 	return fmt.Sprintf(`
 WITH r AS MATERIALIZED (
     SELECT modality, customer_id, tags, started_at, audio_ms, characters, input_tokens,
-        cached_input_tokens, output_tokens, images, cost_micros, success, latency_ms, error_code
+        cached_input_tokens, output_tokens, images, cost_micros, success, latency_ms, error_code, attributes
     FROM requests
     WHERE %[3]s AND tags <> '{}'
 )

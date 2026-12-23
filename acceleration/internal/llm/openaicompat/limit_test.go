@@ -469,13 +469,11 @@ func (s *OpenAICompatSuite) TestALongAnswerCompletesWhole() {
 
 func (s *OpenAICompatSuite) TestTheDebugLogShowsTheStartOfTheStream() {
 	s.frames = []string{textFrame(strings.Repeat("b", rawBytes)), textFrame("the end")}
-	var logged bytes.Buffer
-	provider := s.provider(Options{Logger: slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug}))})
 
-	s.ask(provider, hello())
+	logged := s.logOf(Options{}, hello())
 
 	line := ""
-	for l := range strings.Lines(logged.String()) {
+	for l := range strings.Lines(logged) {
 		if strings.Contains(l, "the model streamed") {
 			line = l
 		}
@@ -484,14 +482,99 @@ func (s *OpenAICompatSuite) TestTheDebugLogShowsTheStartOfTheStream() {
 	s.NotContains(line, "the end", "the log keeps the first rawBytes of the stream only")
 }
 
-func (s *OpenAICompatSuite) TestTheDebugLogShowsToolCallsAsTheyStreamed() {
-	s.frames = []string{toolFrame(0, "call_1", "lookup", "abc"), toolFrame(0, "", "", "def")}
+func (s *OpenAICompatSuite) TestTheDebugLogShowsAToolCallsNameButNotItsArguments() {
+	s.frames = []string{toolFrame(0, "call_1", "press", `{"digits": "90`), toolFrame(0, "", "", `71#"}`)}
+
+	logged := s.logOf(Options{}, withTools())
+
+	s.Contains(logged, "raw=press")
+	s.Contains(logged, "tool_argument_bytes=19")
+	s.NotContains(logged, "9071", "a tool's arguments can hold what the caller said, such as a PIN")
+}
+
+func (s *OpenAICompatSuite) TestTheDebugLogShowsNoArgumentsOfAToolCallWrittenAsText() {
+	s.frames = []string{
+		textFrame("Pressing them now. <|tool_call>call:press{digits:<|\"|>90"),
+		textFrame("71#<|\"|>}<tool_call|>"),
+	}
+
+	logged := s.logOf(Options{ToolCallText: true}, withTools())
+
+	s.Contains(logged, "Pressing them now.")
+	s.Contains(logged, "press")
+	s.Contains(logged, "tool_argument_bytes=18")
+	s.NotContains(logged, "9071")
+}
+
+func (s *OpenAICompatSuite) TestTheDebugLogShowsACallMadeWhenTheAnswerEndsWithoutItsArguments() {
+	s.frames = []string{textFrame("Pressing now. press{digits:<|\"|>9071#<|\"|>}")}
+	params := hello()
+	params.Tools = []llm.Tool{{Name: "press"}}
+
+	logged := s.logOf(Options{ToolCallText: true}, params)
+
+	s.Contains(logged, `raw="Pressing now. press"`)
+	s.Contains(logged, "tool_argument_bytes=18")
+	s.NotContains(logged, "9071")
+}
+
+func (s *OpenAICompatSuite) TestTheDebugLogShowsEachCallOfAChunkWithoutItsArguments() {
+	s.frames = []string{frame([]any{map[string]any{
+		"index": 0,
+		"delta": map[string]any{"tool_calls": []any{
+			map[string]any{"index": 0, "id": "call_1", "type": "function", "function": map[string]any{"name": "find_room", "arguments": `{"n":1}`}},
+			map[string]any{"index": 1, "id": "call_2", "type": "function", "function": map[string]any{"name": "book_room", "arguments": `{"pin":"9071"}`}},
+		}},
+	}}, nil)}
+
+	logged := s.logOf(Options{}, withTools())
+
+	s.Contains(logged, "raw=find_roombook_room")
+	s.Contains(logged, "tool_argument_bytes=21")
+	s.NotContains(logged, "9071")
+}
+
+func (s *OpenAICompatSuite) TestTheDebugLogShowsTheThinkingOfAChannel() {
+	s.frames = []string{textFrame("<|channel>thought\nThe caller asked for a room.<channel|>One moment.")}
+
+	logged := s.logOf(Options{ThoughtChannel: true}, hello())
+
+	s.Contains(logged, "The caller asked for a room.")
+}
+
+func (s *OpenAICompatSuite) TestTheDebugLogShowsTheEndOfTheThinkingHeldBackUntilTheAnswerEnded() {
+	s.frames = []string{textFrame("<|channel>thought\nwait <channel")}
+
+	logged := s.logOf(Options{ThoughtChannel: true}, hello())
+
+	s.Contains(logged, `raw="wait <channel"`)
+}
+
+func (s *OpenAICompatSuite) TestTheDebugLogShowsTheAnswerHeldBackUntilItEnded() {
+	s.frames = []string{textFrame("I will call")}
+
+	logged := s.logOf(Options{ToolCallText: true}, withTools())
+
+	s.Contains(logged, `raw="I will call"`)
+}
+
+func (s *OpenAICompatSuite) TestAToolCallWrittenAsTextThatCannotBeReadIsLoggedWithoutItsText() {
+	s.frames = []string{textFrame("<|tool_call>call:press{digits:<|\"|>9071#}<tool_call|>")}
+
+	logged := s.logOf(Options{ToolCallText: true}, withTools())
+
+	s.Contains(logged, "a tool call written as text could not be read")
+	s.Contains(logged, " call_bytes=36")
+	s.NotContains(logged, "9071")
+}
+
+// logOf is what the provider logs, debug included, while it answers params.
+func (s *OpenAICompatSuite) logOf(options Options, params llm.ResponseParams) string {
 	var logged bytes.Buffer
-	provider := s.provider(Options{Logger: slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug}))})
+	options.Logger = slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
-	s.ask(provider, withTools())
-
-	s.Contains(logged.String(), "raw=lookupabcdef")
+	s.ask(s.provider(options), params)
+	return logged.String()
 }
 
 func (s *OpenAICompatSuite) TestTheStreamIsKeptForTheLogOnlyWhenDebugIsOn() {

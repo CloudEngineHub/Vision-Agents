@@ -664,6 +664,8 @@ type stub struct {
 	offers      []Available
 	err         error
 	unsupported []Filter
+	// onHangUp, if set, runs while this vendor hangs up a call.
+	onHangUp func(context.Context)
 	// undialable are the call features this vendor cannot express.
 	undialable []CallFeature
 	// searched counts the times this vendor was actually asked, so a skip can be told
@@ -795,8 +797,11 @@ func (s *stub) ReadMachine(_ string, body []byte) (MachineReport, error) {
 	return MachineReport{Machine: Machine(form.Get("machine")), Word: form.Get("machine")}, nil
 }
 
-func (s *stub) HangUp(_ context.Context, vendorCallID string) error {
+func (s *stub) HangUp(ctx context.Context, vendorCallID string) error {
 	s.hungUp = append(s.hungUp, vendorCallID)
+	if s.onHangUp != nil {
+		s.onHangUp(ctx)
+	}
 	return s.err
 }
 

@@ -447,6 +447,104 @@ func (s *ShardedStoreSuite) TestUsageAnyShardCouldBillIsBilledByTheFirstToClaimI
 	s.True(again[month], "a claim whose row was never written is billed again by the shard that holds it")
 }
 
+// ringingLeg opens a leg of acme's call, dialled at s.base, whose phone has not joined.
+func (s *StoreSuite) ringingLeg(direction, callType, callID, remote string) CallLeg {
+	leg := CallLeg{CustomerID: "acme", CallType: callType, CallID: callID, StreamSessionID: "session", Vendor: "telnyx",
+		Direction: direction, LocalNumber: "+15125550100", RemoteNumber: remote, DialedAt: s.base}
+	_, err := s.store.CallLegs.Open(s.ctx, &leg)
+	s.Require().NoError(err)
+	return leg
+}
+
+// joinedAt gives the phone with number its leg of the call, joined at at.
+func (s *StoreSuite) joinedAt(callType, callID, number string, at time.Time) {
+	_, connection, err := s.store.CallLegs.Connect(s.ctx, AppScope{Unpinned: true}, callType, callID, "session",
+		"phone "+number, number, at, nil)
+	s.Require().NoError(err)
+	s.Require().Equal(LegConnected, connection)
+}
+
+func (s *StoreSuite) TestEndUnansweredEndsOnlyTheRingingLegItNames() {
+	ringing := s.ringingLeg(Outbound, "default", "call", "+15125550101")
+	s.ringingLeg(Outbound, "default", "call", "+15125550102")
+
+	s.Equal(1, s.countQueries(func() {
+		ended, err := s.store.CallLegs.EndUnanswered(s.ctx, ringing.ID, s.base.Add(time.Minute))
+		s.Require().NoError(err)
+		s.Require().Len(ended, 1)
+		s.Equal(ringing.ID, ended[0].ID)
+		s.Equal(LegUnanswered, ended[0].EndReason)
+		s.True(ended[0].EndedAt.Equal(s.base.Add(time.Minute)))
+	}))
+}
+
+func (s *StoreSuite) TestEndUnansweredLeavesAnEndedLegAlone() {
+	leg := s.ringingLeg(Outbound, "default", "call", "+15125550101")
+	_, err := s.store.CallLegs.EndUnanswered(s.ctx, leg.ID, s.base.Add(time.Minute))
+	s.Require().NoError(err)
+
+	ended, err := s.store.CallLegs.EndUnanswered(s.ctx, leg.ID, s.base.Add(time.Hour))
+
+	s.Require().NoError(err)
+	s.Empty(ended)
+}
+
+func (s *StoreSuite) TestEndUnansweredLeavesALegWhosePhoneJoined() {
+	leg := s.ringingLeg(Outbound, "default", "call", "+15125550101")
+	s.joinedAt("default", "call", "+15125550101", s.base)
+
+	ended, err := s.store.CallLegs.EndUnanswered(s.ctx, leg.ID, s.base.Add(time.Hour))
+
+	s.Require().NoError(err)
+	s.Empty(ended)
+}
+
+func (s *StoreSuite) TestOutboundJoinedSinceCountsAPhoneThatJoinedAndThenLeft() {
+	s.ringingLeg(Outbound, "default", "call", "+15125550101")
+	s.joinedAt("default", "call", "+15125550101", s.base.Add(time.Second))
+	_, err := s.store.CallLegs.EndParticipant(s.ctx, AppScope{Unpinned: true}, "default", "call", "phone +15125550101",
+		s.base.Add(time.Minute), s.base.Add(time.Minute))
+	s.Require().NoError(err)
+
+	s.Equal(1, s.countQueries(func() {
+		joined, err := s.store.CallLegs.OutboundJoinedSince(s.ctx, AppScope{Unpinned: true}, "default", "call", s.base.Add(time.Second))
+		s.Require().NoError(err)
+		s.True(joined)
+	}))
+}
+
+func (s *StoreSuite) TestOutboundJoinedSinceDoesNotCountAPhoneThatJoinedBefore() {
+	s.ringingLeg(Outbound, "default", "call", "+15125550101")
+	s.joinedAt("default", "call", "+15125550101", s.base)
+
+	joined, err := s.store.CallLegs.OutboundJoinedSince(s.ctx, AppScope{Unpinned: true}, "default", "call", s.base.Add(time.Second))
+
+	s.Require().NoError(err)
+	s.False(joined)
+}
+
+func (s *StoreSuite) TestOutboundJoinedSinceDoesNotCountTheCaller() {
+	s.ringingLeg(Inbound, "default", "call", "+15125550101")
+	s.joinedAt("default", "call", "+15125550101", s.base)
+
+	joined, err := s.store.CallLegs.OutboundJoinedSince(s.ctx, AppScope{Unpinned: true}, "default", "call", s.base)
+
+	s.Require().NoError(err)
+	s.False(joined)
+}
+
+func (s *StoreSuite) TestOutboundJoinedSinceDoesNotCountAnotherCall() {
+	for _, call := range [][2]string{{"default", "another"}, {"livestream", "call"}} {
+		s.ringingLeg(Outbound, call[0], call[1], "+15125550101")
+		s.joinedAt(call[0], call[1], "+15125550101", s.base)
+	}
+
+	joined, err := s.store.CallLegs.OutboundJoinedSince(s.ctx, AppScope{Unpinned: true}, "default", "call", s.base)
+
+	s.Require().NoError(err)
+	s.False(joined)
+}
+
 func (s *StoreSuite) TestCallLegQueryBudgets() {
 	scope := AppScope{App: 7}
 	open := func(callID, remote string, direction string) CallLeg {

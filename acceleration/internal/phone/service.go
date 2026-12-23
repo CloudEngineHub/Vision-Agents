@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -67,6 +68,10 @@ type Service struct {
 	// heard is the calls whose participant events this process recorded lately (Heard), and
 	// unhooked the apps it lately logged as not delivering them.
 	heard, unhooked recently
+	// hangingUp and hangUps count the hang-ups that StopRinging started and that still run.
+	// StopLegSweep waits for them.
+	hangingUp sync.WaitGroup
+	hangUps   atomic.Int32
 	// unopened are the legs OpenLeg could not write, for the leg sweep (RunLegSweep) to.
 	unopened unopenedLegs
 	// connecting, when set, runs in Connect between reading the phone's kept leave and
@@ -2824,5 +2829,37 @@ func (s *Service) HangUpUnanswered(ctx context.Context, customerID, callID strin
 	if _, err := s.outcomes.Canceled(ctx, call.Key); err != nil {
 		return fmt.Errorf("phone: keep a hung-up call canceled: %w", err)
 	}
+	return nil
+}
+
+// hangUpTransfer hangs up an unjoined transfer phone and ends its leg only once the vendor confirms,
+// since a phone that still rings (some vendors cannot hang up) can still be answered.
+func (s *Service) hangUpTransfer(ctx context.Context, customerID, vendorCallID string) error {
+	leg, err := s.store.CallLegs.PlacedLeg(ctx, customerID, "", vendorCallID)
+	if err != nil {
+		return err
+	}
+	provider, err := s.provider(leg.Vendor)
+	if err != nil {
+		return err
+	}
+	hanger, ok := provider.(Hanger)
+	if !ok {
+		return nil
+	}
+	// This person's join can have gone to another phone of the call (CallLegs.Connect). So the phone
+	// rings on if any dialled phone joined since this dial, this one included.
+	joined, err := s.store.CallLegs.OutboundJoinedSince(ctx, s.appOf(leg.StreamAppPK), leg.CallType, leg.CallID, leg.DialedAt)
+	if err != nil || joined {
+		return err
+	}
+	if err := hanger.HangUp(ctx, vendorCallID); err != nil {
+		return err
+	}
+	ended, err := s.store.CallLegs.EndUnanswered(ctx, leg.ID, s.now())
+	if err != nil {
+		return fmt.Errorf("phone: end the leg of a hung-up transfer: %w", err)
+	}
+	s.settleLegs(ctx, ended)
 	return nil
 }

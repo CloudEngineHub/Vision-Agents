@@ -137,9 +137,12 @@ conversation.`
 // to a person, and something else knows what a trunk is; keeping the two apart is what lets
 // the decision be tested without a phone network.
 type Telephony interface {
-	// Transfer dials a human onto the call and returns before they answer. ring limits how long
-	// their phone rings, if the vendor can set that. Zero keeps the vendor's default.
-	Transfer(ctx context.Context, to string, ring time.Duration) error
+	// Transfer dials a human onto the call and returns the id of their leg before they answer. ring
+	// limits how long their phone rings, if the vendor can set that. Zero keeps the vendor's default.
+	Transfer(ctx context.Context, to string, ring time.Duration) (leg string, err error)
+	// StopRinging hangs up a leg that Transfer returned, unless its phone may be on the call. It returns
+	// at once. An empty leg is ignored.
+	StopRinging(ctx context.Context, leg string)
 	// SendDigits presses digits on the keypad of the call the agent placed, which is how
 	// it gets past a menu.
 	SendDigits(ctx context.Context, digits string) error
@@ -1520,17 +1523,22 @@ func (a *Agent) transfer(ctx context.Context, call llm.ToolCall) (string, bool, 
 		defer a.transfers.end()
 		// The caller may speak while the phone rings, and that must not end the transfer.
 		a.HoldTool(call.ID)
+		// An interrupt that came before the hold has cancelled the transfer, so nobody is dialled.
+		if err := ctx.Err(); err != nil {
+			return "", false, err
+		}
 		ring = transferRing
 	}
 
 	known := a.heardSoFar()
-	err := a.options.Telephony.Transfer(ctx, arguments.To, ring)
+	leg, err := a.options.Telephony.Transfer(ctx, arguments.To, ring)
 	dialled := time.Now()
 	arrived := warm && err == nil && a.awaitArrival(ctx, known, arrivalTimeout)
 	if warm && ctx.Err() != nil {
 		if !a.arrived(known) {
-			// An interrupt ends the wait but not the ringing. Whoever answers now must not be taken
-			// for the person of the next transfer. A dial cut off half way may ring a phone too.
+			a.options.Telephony.StopRinging(ctx, leg)
+			// The dialled phone may keep ringing, since some vendors cannot hang up and an interrupted
+			// dial returns no leg. Whoever answers must not be counted as the person of the next transfer.
 			a.transfers.interrupted(dialled.Add(arrivalTimeout))
 		}
 		return "", false, ctx.Err()
@@ -1546,6 +1554,7 @@ func (a *Agent) transfer(ctx context.Context, call llm.ToolCall) (string, bool, 
 	if warm {
 		if !arrived {
 			a.logger.Info("nobody answered the transfer in time, so the agent stays on the call", "to", arguments.To)
+			a.options.Telephony.StopRinging(ctx, leg)
 			if a.transfers.unanswered() {
 				return "", false, errTooManyUnreached
 			}

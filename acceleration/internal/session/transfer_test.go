@@ -61,8 +61,8 @@ type TransferSuite struct {
 	stream *chattest.Server
 	// warm has the agent wait for support to answer before it leaves.
 	warm bool
-	// dialled is the body of each call Telnyx was asked to place.
-	dialled chan string
+	// dialled is the body of each call Telnyx was asked to place, and hungUp the path of each hang-up.
+	dialled, hungUp chan string
 	// reads gives the manager a knowledge base and the database its pages are listed in, and
 	// searchesWeb a search router.
 	reads, searchesWeb bool
@@ -101,9 +101,13 @@ func (s *TransferSuite) SetupTest() {
 // goodbye and transfers to support on its first turn.
 func (s *TransferSuite) manages() *Manager {
 	logger := slog.New(slog.DiscardHandler)
-	dialled := make(chan string, 4)
-	s.dialled = dialled
+	dialled, hungUp := make(chan string, 4), make(chan string, 4)
+	s.dialled, s.hungUp = dialled, hungUp
 	vendor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/actions/hangup") {
+			hungUp <- r.URL.Path
+			return
+		}
 		body, _ := io.ReadAll(r.Body)
 		dialled <- string(body)
 		w.Header().Set("Content-Type", "application/json")
@@ -262,6 +266,12 @@ func (s *TransferSuite) TestACallerWhoHangsUpWhileAWarmTransferRingsEndsTheSessi
 	for len(events) > 0 {
 		_, transferred := (<-events).(agent.Transferred)
 		s.False(transferred, "nobody was on the call to transfer to")
+	}
+	select {
+	case path := <-s.hungUp:
+		s.Equal("/v2/calls/v3:human/actions/hangup", path)
+	case <-time.After(settleFor):
+		s.FailNow("support's phone was left to ring")
 	}
 }
 

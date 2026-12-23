@@ -127,6 +127,7 @@ func (s *AgentSuite) TestAWarmTransferNobodyAnswersKeepsTheAgentOnTheCall() {
 		s.never(s.left, "the agent left the caller alone")
 		s.Empty(transferredIn(s.reported()), "a transfer nobody answered was reported")
 		s.False(s.spokenText("Alice needs a refund"), "the summary was said to nobody")
+		s.Equal([]string{"leg-1"}, s.line.hungUp())
 
 		s.Require().Len(s.line.rang(), 1)
 		ring := s.line.rang()[0]
@@ -148,6 +149,7 @@ func (s *AgentSuite) TestAWarmTransferNobodyAnsweredCanBeTriedAgain() {
 		s.eventually(s.left, "the agent stayed on a call it had handed over")
 		s.Equal([]Transferred{{TurnID: "call-2", To: salesNumber, Summary: aliceSummary}},
 			transferredIn(s.reported()))
+		s.Equal([]string{"leg-1"}, s.line.hungUp(), "the person who answered the second try is on the call")
 	})
 }
 
@@ -163,6 +165,7 @@ func (s *AgentSuite) TestACallerIsToldWhenTheSecondTryIsNotAnsweredEither() {
 		time.Sleep(arrivalTimeout)
 
 		s.eventually(func() bool { return s.spokenText("They are still not answering.") }, "the caller was left in silence")
+		s.Equal([]string{"leg-1", "leg-2"}, s.line.hungUp())
 		s.False(s.left(), "the agent left the caller alone")
 	})
 }
@@ -300,6 +303,7 @@ func (s *AgentSuite) TestAWarmTransferRingingAsTheAgentClosesIsNoTransfer() {
 		s.Empty(transferredIn(s.reported()), "nobody was on the call to transfer to")
 		s.Empty(toolsRanIn(s.reported()))
 		s.False(s.inHistory(leftTheCall), "the conversation says the caller was transferred")
+		s.Equal([]string{"leg-1"}, s.line.hungUp())
 	})
 }
 
@@ -312,6 +316,7 @@ func (s *AgentSuite) TestAnInterruptFromTheAPIDropsAWarmTransferAndKeepsTheAgent
 		result := s.awaitToolRan().Result
 		s.NotContains(result, leftTheCall)
 		s.NotContains(result, "nobody answered", "the phone was still ringing")
+		s.Equal([]string{"leg-1"}, s.line.hungUp())
 		s.never(s.left, "the agent left the caller alone")
 		s.Empty(transferredIn(s.reported()))
 	})
@@ -657,6 +662,42 @@ func (s *AgentSuite) TestAnInterruptedDialMayStillRing() {
 	})
 }
 
+func (s *AgentSuite) TestAWarmTransferInterruptedBeforeItsDialDialsNobody() {
+	s.onFakeClock(func() {
+		s.onACall()
+		s.offerDestinations(Destination{Name: "Sales", Number: salesNumber, Warm: true})
+		s.join(true)
+		s.model.reply = []string{"One moment."}
+		s.speak(alice)
+		interrupted, cancel := context.WithCancel(s.ctx)
+		cancel()
+
+		for range maxUnreached {
+			_, left, err := s.agent.transfer(interrupted, llm.ToolCall{ID: "call-1", Name: "transfer", Arguments: warmTransfer})
+			s.ErrorIs(err, context.Canceled)
+			s.False(left)
+		}
+
+		s.Empty(s.line.attempted())
+		s.Empty(s.asksAgain("call-2", warmTransfer), "a transfer that rang nobody holds up the next one")
+	})
+}
+
+func (s *AgentSuite) TestAColdTransferInterruptedBeforeItsDialIsStillHandedToTheLine() {
+	s.onFakeClock(func() {
+		s.onACall()
+		s.offerDestinations(Destination{Name: "Support", Number: supportNumber})
+		s.join(true)
+		interrupted, cancel := context.WithCancel(s.ctx)
+		cancel()
+
+		// Only the hand-off is the agent's: what a cancelled context does to the dial is the line's.
+		_, _, _ = s.agent.transfer(interrupted, llm.ToolCall{ID: "call-1", Name: "transfer", Arguments: coldTransfer})
+
+		s.Equal([]string{supportNumber}, s.line.attempted())
+	})
+}
+
 func (s *AgentSuite) TestAColdTransferInterruptedAsItIsDialledStillHandsOver() {
 	s.onFakeClock(func() {
 		s.onACall()
@@ -674,6 +715,7 @@ func (s *AgentSuite) TestAColdTransferInterruptedAsItIsDialledStillHandsOver() {
 
 		s.eventually(s.left, "the agent stayed on a call it had handed over")
 		s.Len(transferredIn(s.reported()), 1)
+		s.Empty(s.line.hungUp(), "the person still has to answer")
 	})
 }
 
@@ -717,6 +759,7 @@ func (s *AgentSuite) TestAnInterruptAsThePersonArrivesHoldsUpNoOtherTransfer() {
 
 		s.awaitToolRan()
 		s.Empty(transferredIn(s.reported()), "the interrupt came too late for this test")
+		s.Empty(s.line.hungUp(), "the person is on the call")
 		s.Empty(s.asksAgain("call-2", warmTransfer))
 	})
 }
@@ -760,6 +803,7 @@ func (s *AgentSuite) TestTalkingOverTheSummaryKeepsTheAgentOnTheCall() {
 		s.eventually(func() bool { return s.spokenText("I am still here.") }, "the caller was not answered")
 		s.edge.holdSpeech(false)
 		s.never(s.left, "the agent left while the caller talked to it")
+		s.Empty(s.line.hungUp(), "the person is on the call")
 	})
 }
 

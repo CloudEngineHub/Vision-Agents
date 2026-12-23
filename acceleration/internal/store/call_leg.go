@@ -540,6 +540,28 @@ func (r *CallLegs) EndCall(ctx context.Context, scope AppScope, callType, callID
 	}, LegEnded, at, now)
 }
 
+// EndUnanswered ends the leg at the given time only if its phone has not joined the call. For a joined
+// phone it returns nothing, since that phone's leave ends the leg and sets the billed time.
+func (r *CallLegs) EndUnanswered(ctx context.Context, id int64, at time.Time) ([]CallLeg, error) {
+	return r.endLegs(ctx, func(q *bun.UpdateQuery) *bun.UpdateQuery {
+		return q.Where("id = ?", id).Where("started_at IS NULL")
+	}, LegUnanswered, at, at)
+}
+
+// OutboundJoinedSince reports whether a phone the router dialled into the call joined it at since or
+// later. It counts a phone that has left again.
+func (r *CallLegs) OutboundJoinedSince(ctx context.Context, scope AppScope, callType, callID string, since time.Time) (bool, error) {
+	// Only a leg with a participant has joined, and the condition lets the query use their index.
+	joined, err := r.store.shard.NewSelect().Model((*CallLeg)(nil)).
+		Where("call_type = ?", callType).Where("call_id = ?", callID).Where("participant_session <> ''").
+		Where("direction = ?", Outbound).Where("started_at >= ?", since.UTC()).
+		ApplyQueryBuilder(scope.where).Exists(ctx)
+	if err != nil {
+		return false, stack.Wrap(fmt.Errorf("store: phones that joined a call: %w", err))
+	}
+	return joined, nil
+}
+
 // endLegs ends the open legs where narrows to at at, or when each began if that is later, for
 // reason, or as unanswered when the leg's phone never joined. If a connected leg receives an
 // end timestamp strictly earlier than started_at (e.g. a backdated hook created_at), it falls
@@ -670,19 +692,29 @@ func (r *CallLegs) SelectEnded(ctx context.Context, from, to time.Time, limit in
 // vendorCallID, or "" when there is none. An empty vendor matches any vendor, because the SDK
 // helpers send only the call id.
 func (r *CallLegs) Placed(ctx context.Context, customerID, vendor, vendorCallID string) (string, error) {
-	query := r.store.shard.NewSelect().Model((*CallLeg)(nil)).Column("cl.vendor").
+	leg, err := r.PlacedLeg(ctx, customerID, vendor, vendorCallID)
+	if errors.Is(err, ErrNoPlacedCall) {
+		return "", nil
+	}
+	return leg.Vendor, err
+}
+
+// PlacedLeg finds a leg as Placed does and returns all of it. When there is none, it returns
+// ErrNoPlacedCall.
+func (r *CallLegs) PlacedLeg(ctx context.Context, customerID, vendor, vendorCallID string) (CallLeg, error) {
+	var placed CallLeg
+	query := r.store.shard.NewSelect().Model(&placed).
 		Where("cl.vendor_call_id = ?", vendorCallID).
 		Where("cl.customer_id = ?", customerID)
 	if vendor != "" {
 		query = query.Where("cl.vendor = ?", vendor)
 	}
-	var placed string
-	err := query.OrderExpr("cl.id DESC").Limit(1).Scan(ctx, &placed)
+	err := query.OrderExpr("cl.id DESC").Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+		return CallLeg{}, stack.Wrap(ErrNoPlacedCall)
 	}
 	if err != nil {
-		return "", stack.Wrap(fmt.Errorf("store: placed call leg: %w", err))
+		return CallLeg{}, stack.Wrap(fmt.Errorf("store: placed call leg: %w", err))
 	}
 	return placed, nil
 }

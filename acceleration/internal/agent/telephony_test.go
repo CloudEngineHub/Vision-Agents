@@ -31,12 +31,14 @@ type stubTelephony struct {
 	placed       bool
 	transferErr  error
 	sendDigitErr error
+	// stopped are the legs that StopRinging was asked to hang up.
+	stopped []string
 	// dialling, if set, is closed by the first transfer, which then waits until it is cancelled
 	// before it answers.
 	dialling chan struct{}
 }
 
-func (t *stubTelephony) Transfer(ctx context.Context, to string, ring time.Duration) error {
+func (t *stubTelephony) Transfer(ctx context.Context, to string, ring time.Duration) (string, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.tried = append(t.tried, to)
@@ -47,10 +49,22 @@ func (t *stubTelephony) Transfer(ctx context.Context, to string, ring time.Durat
 		<-ctx.Done()
 	}
 	if t.transferErr != nil {
-		return t.transferErr
+		return "", t.transferErr
 	}
 	t.transferred = append(t.transferred, to)
-	return nil
+	return fmt.Sprintf("leg-%d", len(t.tried)), nil
+}
+
+func (t *stubTelephony) StopRinging(_ context.Context, leg string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.stopped = append(t.stopped, leg)
+}
+
+func (t *stubTelephony) hungUp() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return append([]string(nil), t.stopped...)
 }
 
 func (t *stubTelephony) SendDigits(_ context.Context, digits string) error {

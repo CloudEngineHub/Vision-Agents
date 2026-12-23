@@ -49,7 +49,7 @@ type ringingPhone struct {
 	stuck chan struct{}
 }
 
-func (p *ringingPhone) Transfer(context.Context, string, time.Duration) error {
+func (p *ringingPhone) Transfer(context.Context, string, time.Duration) (string, error) {
 	p.mu.Lock()
 	p.dials++
 	stuck := p.stuck
@@ -57,8 +57,10 @@ func (p *ringingPhone) Transfer(context.Context, string, time.Duration) error {
 	if stuck != nil {
 		<-stuck
 	}
-	return nil
+	return "", nil
 }
+
+func (p *ringingPhone) StopRinging(context.Context, string) {}
 
 func (p *ringingPhone) SendDigits(context.Context, string) error { return nil }
 func (p *ringingPhone) Placed() bool                             { return false }

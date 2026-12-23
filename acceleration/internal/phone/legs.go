@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dlc"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/goroutine"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/outcome"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -457,13 +458,27 @@ func (s *Service) openUnopened(ctx context.Context, stop bool) {
 }
 
 // StopLegSweep writes the legs OpenLeg could not, a last time, and logs at ERROR each it still
-// could not, and every leg OpenLeg cannot write from then on: their minutes are not billed. A
-// router calls it once what it serves has drained, after RunLegSweep's ctx ended.
+// could not, and every leg OpenLeg cannot write from then on: their minutes are not billed. It also
+// waits for the hang-ups that StopRinging started, until they are over or ctx ends. A router calls
+// it once what it serves has drained, after RunLegSweep's ctx ended.
 func (s *Service) StopLegSweep(ctx context.Context) {
 	if s.store == nil {
 		return
 	}
 	s.openUnopened(ctx, true)
+	hungUp := make(chan struct{})
+	goroutine.Go(ctx, func() {
+		defer close(hungUp)
+		s.hangingUp.Wait()
+	})
+	select {
+	case <-hungUp:
+	case <-ctx.Done():
+		// ctx may be over before the goroutine above has run, so the count says whether one is left.
+		if left := s.hangUps.Load(); left > 0 {
+			s.logger.WarnContext(ctx, "stopped waiting for a hang-up that was still running", "hang_ups", left, "error", ctx.Err())
+		}
+	}
 }
 
 // settleLegs bills the legs that ended whose phone joined. One that never connected was not

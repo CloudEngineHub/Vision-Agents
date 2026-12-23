@@ -562,6 +562,14 @@ func (s *ExplainSuite) TestReads() {
 			_, err := store.CallLegs.EndCall(ctx, app, "default", "stream-300", s.base, s.base)
 			return err
 		}},
+		{name: "CallLegs.EndUnanswered", index: "call_legs_pkey", run: func(ctx context.Context, store *Store) error {
+			_, err := store.CallLegs.EndUnanswered(ctx, 300, s.base)
+			return err
+		}},
+		{name: "CallLegs.OutboundJoinedSince", index: "call_legs_participant_idx", run: func(ctx context.Context, store *Store) error {
+			_, err := store.CallLegs.OutboundJoinedSince(ctx, app, "default", "stream-100", s.base)
+			return err
+		}},
 		{name: "CallLegs.CountOpen", index: "call_legs_open_started_idx", run: func(ctx context.Context, store *Store) error {
 			_, _, err := store.CallLegs.CountOpen(ctx, "org-1", s.base.Add(-time.Minute), "default", "stream-101")
 			return err

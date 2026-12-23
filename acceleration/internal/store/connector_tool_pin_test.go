@@ -14,6 +14,15 @@ func digestOf(c string) string {
 	return strings.Repeat(c, 64)
 }
 
+// atDigests is a pin of each tool at its digest, with no description or input schema.
+func atDigests(digests map[string]string) map[string]PinnedDefinition {
+	tools := make(map[string]PinnedDefinition, len(digests))
+	for name, digest := range digests {
+		tools[name] = PinnedDefinition{SchemaDigest: digest}
+	}
+	return tools
+}
+
 // pinRows is how many pins connection id has, under any grant.
 func (s *StoreSuite) pinRows(id string) int {
 	var rows int
@@ -25,13 +34,13 @@ func (s *StoreSuite) pinRows(id string) int {
 func (s *StoreSuite) TestAToolIsPinnedOncePerGrant() {
 	connection := s.connection("acme-app", userOwned("alice"))
 	grant := time.Now().UTC().Truncate(time.Microsecond)
-	first, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &grant, map[string]string{"search": digestOf("a")})
+	first, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &grant, atDigests(map[string]string{"search": digestOf("a")}))
 	s.Require().NoError(err)
 	var pinnedAt time.Time
 	s.Require().NoError(s.store.GlobalDB().QueryRowContext(s.ctx,
 		"SELECT pinned_at FROM connector_tool_pins WHERE connection_id = ?", connection.ID).Scan(&pinnedAt))
 
-	again, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &grant, map[string]string{"search": digestOf("b")})
+	again, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &grant, atDigests(map[string]string{"search": digestOf("b")}))
 	s.Require().NoError(err)
 
 	s.Equal(map[string]string{"search": digestOf("a")}, first)
@@ -46,12 +55,12 @@ func (s *StoreSuite) TestAPinOfAnEarlierGrantIsNoneAndIsReplaced() {
 	connection := s.connection("acme-app", userOwned("alice"))
 	before := time.Now().UTC().Truncate(time.Microsecond)
 	reconnected := before.Add(time.Minute)
-	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &before, map[string]string{"search": digestOf("a")})
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &before, atDigests(map[string]string{"search": digestOf("a")}))
 	s.Require().NoError(err)
 
 	unpinned, err := s.store.ConnectorToolPins.Select(s.ctx, connection.ID, &reconnected)
 	s.Require().NoError(err)
-	pinned, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &reconnected, map[string]string{"search": digestOf("b")})
+	pinned, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &reconnected, atDigests(map[string]string{"search": digestOf("b")}))
 	s.Require().NoError(err)
 	earlier, err := s.store.ConnectorToolPins.Select(s.ctx, connection.ID, &before)
 	s.Require().NoError(err)
@@ -68,10 +77,10 @@ func (s *StoreSuite) TestAPinOfALaterGrantIsKept() {
 	connection := s.connection("acme-app", userOwned("alice"))
 	before := time.Now().UTC().Truncate(time.Microsecond)
 	reconnected := before.Add(time.Minute)
-	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &reconnected, map[string]string{"search": digestOf("b")})
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &reconnected, atDigests(map[string]string{"search": digestOf("b")}))
 	s.Require().NoError(err)
 
-	stale, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &before, map[string]string{"search": digestOf("a")})
+	stale, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &before, atDigests(map[string]string{"search": digestOf("a")}))
 	s.Require().NoError(err)
 	current, err := s.store.ConnectorToolPins.Select(s.ctx, connection.ID, &reconnected)
 	s.Require().NoError(err)
@@ -90,9 +99,9 @@ func (s *StoreSuite) TestConnectionsPinnedUnderTheSameGrantReadOnlyTheirOwnPins(
 		s.Run(name, func() {
 			alice := s.connection("acme-app", userOwned("alice-"+name))
 			bob := s.connection("acme-app", userOwned("bob-"+name))
-			_, err := s.store.ConnectorToolPins.Pin(s.ctx, alice.ID, grant, map[string]string{"search": digestOf("a")})
+			_, err := s.store.ConnectorToolPins.Pin(s.ctx, alice.ID, grant, atDigests(map[string]string{"search": digestOf("a")}))
 			s.Require().NoError(err)
-			_, err = s.store.ConnectorToolPins.Pin(s.ctx, bob.ID, grant, map[string]string{"search": digestOf("b")})
+			_, err = s.store.ConnectorToolPins.Pin(s.ctx, bob.ID, grant, atDigests(map[string]string{"search": digestOf("b")}))
 			s.Require().NoError(err)
 
 			alices, err := s.store.ConnectorToolPins.Select(s.ctx, alice.ID, grant)
@@ -108,10 +117,10 @@ func (s *StoreSuite) TestConnectionsPinnedUnderTheSameGrantReadOnlyTheirOwnPins(
 
 func (s *StoreSuite) TestAConnectionConnectedBeforeConnectedAtWasKeptIsPinnedToo() {
 	connection := s.connection("acme-app", userOwned("alice"))
-	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, nil, map[string]string{"search": digestOf("a")})
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, nil, atDigests(map[string]string{"search": digestOf("a")}))
 	s.Require().NoError(err)
 
-	again, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, nil, map[string]string{"search": digestOf("b")})
+	again, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, nil, atDigests(map[string]string{"search": digestOf("b")}))
 	s.Require().NoError(err)
 	consented := time.Now().UTC().Truncate(time.Microsecond)
 	after, err := s.store.ConnectorToolPins.Select(s.ctx, connection.ID, &consented)
@@ -130,7 +139,7 @@ func (s *StoreSuite) TestSessionsPinningAtOnceAllReadTheFirstPin() {
 	for i := range sessions {
 		wg.Go(func() {
 			pins, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &grant,
-				map[string]string{"search": digestOf(string(rune('a' + i))), "fetch": digestOf(string(rune('a' + i)))})
+				atDigests(map[string]string{"search": digestOf(string(rune('a' + i))), "fetch": digestOf(string(rune('a' + i)))}))
 
 			s.NoError(err)
 			read[i] = pins
@@ -149,7 +158,7 @@ func (s *StoreSuite) TestDeletingAConnectionDropsItsToolPins() {
 	forced := s.connection("acme-app", userOwned("alice"))
 	unbound := s.connection("acme-app", userOwned("alice"))
 	for _, id := range []string{forced.ID, unbound.ID} {
-		_, err := s.store.ConnectorToolPins.Pin(s.ctx, id, nil, map[string]string{"search": digestOf("a")})
+		_, err := s.store.ConnectorToolPins.Pin(s.ctx, id, nil, atDigests(map[string]string{"search": digestOf("a")}))
 		s.Require().NoError(err)
 	}
 
@@ -163,7 +172,7 @@ func (s *StoreSuite) TestDeletingAConnectionDropsItsToolPins() {
 func (s *StoreSuite) TestARefusedDeleteKeepsTheToolPins() {
 	connection := s.connection("acme-app", nil)
 	s.bind("acme-app", fixedBinding(connection.ID))
-	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, nil, map[string]string{"search": digestOf("a")})
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, nil, atDigests(map[string]string{"search": digestOf("a")}))
 	s.Require().NoError(err)
 
 	s.Require().ErrorIs(s.store.ConnectorConnections.DeleteUnbound(s.ctx, "acme-app", connection.ID), ErrConnectorConnectionBound)
@@ -173,7 +182,7 @@ func (s *StoreSuite) TestARefusedDeleteKeepsTheToolPins() {
 
 func (s *StoreSuite) TestAnOffboardedUsersConnectionsTakeTheirToolPinsWithThem() {
 	connection := s.connection("acme-app", userOwned("alice"))
-	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, nil, map[string]string{"search": digestOf("a")})
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, nil, atDigests(map[string]string{"search": digestOf("a")}))
 	s.Require().NoError(err)
 
 	_, err = s.store.ConnectorConnections.DeleteUser(s.ctx, "acme-app", "alice")
@@ -209,7 +218,7 @@ func (s *StoreSuite) reapprovals(connection ConnectorConnection) []ConnectorAudi
 func (s *StoreSuite) TestAReapprovalMovesThePinsAndRecordsOneAuditRowNamingThem() {
 	connection := s.consented(s.connection("acme-app", userOwned("alice")))
 	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt,
-		map[string]string{"search": digestOf("a"), "fetch": digestOf("a")})
+		atDigests(map[string]string{"search": digestOf("a"), "fetch": digestOf("a")}))
 
 	s.Require().NoError(err)
 
@@ -237,7 +246,7 @@ func (s *StoreSuite) TestAReapprovalMovesThePinsAndRecordsOneAuditRowNamingThem(
 // TestAReapprovalOfAPinThatMovedSinceItWasReadWritesNothing: another approve came first.
 func (s *StoreSuite) TestAReapprovalOfAPinThatMovedSinceItWasReadWritesNothing() {
 	connection := s.consented(s.connection("acme-app", userOwned("alice")))
-	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt, map[string]string{"search": digestOf("c")})
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt, atDigests(map[string]string{"search": digestOf("c")}))
 	s.Require().NoError(err)
 
 	err = s.store.ConnectorToolPins.Reapprove(s.ctx, connection, "", []ApprovedTool{
@@ -255,7 +264,7 @@ func (s *StoreSuite) TestAReapprovalOfAPinThatMovedSinceItWasReadWritesNothing()
 // connection was read, so the pin read belongs to a grant that has ended.
 func (s *StoreSuite) TestAReapprovalAfterTheGrantMovedWritesNothing() {
 	connection := s.consented(s.connection("acme-app", userOwned("alice")))
-	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt, map[string]string{"search": digestOf("a")})
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt, atDigests(map[string]string{"search": digestOf("a")}))
 	s.Require().NoError(err)
 	_, err = s.store.GlobalDB().ExecContext(s.ctx, "UPDATE connector_connections SET connected_at = ? WHERE id = ?",
 		connection.ConnectedAt.Add(time.Minute), connection.ID)
@@ -276,7 +285,7 @@ func (s *StoreSuite) TestAReapprovalAfterTheGrantMovedWritesNothing() {
 func (s *StoreSuite) TestAReapprovalIsAllOrNothing() {
 	connection := s.consented(s.connection("acme-app", userOwned("alice")))
 	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt,
-		map[string]string{"search": digestOf("a"), "fetch": digestOf("c")})
+		atDigests(map[string]string{"search": digestOf("a"), "fetch": digestOf("c")}))
 
 	s.Require().NoError(err)
 
@@ -295,7 +304,7 @@ func (s *StoreSuite) TestAReapprovalIsAllOrNothing() {
 // TestOfTwoReapprovalsFromOnePinOnlyOneIsWritten: neither replaces the other's unseen.
 func (s *StoreSuite) TestOfTwoReapprovalsFromOnePinOnlyOneIsWritten() {
 	connection := s.consented(s.connection("acme-app", userOwned("alice")))
-	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt, map[string]string{"search": digestOf("a")})
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt, atDigests(map[string]string{"search": digestOf("a")}))
 	s.Require().NoError(err)
 	const approves = 8
 	errs := make([]error, approves)
@@ -331,9 +340,9 @@ func (s *StoreSuite) TestOfTwoReapprovalsFromOnePinOnlyOneIsWritten() {
 func (s *StoreSuite) TestAToolUnpinnedForTheGrantIsPinnedByAReapproval() {
 	connection := s.consented(s.connection("acme-app", userOwned("alice")))
 	earlier := connection.ConnectedAt.Add(-time.Minute)
-	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &earlier, map[string]string{"search": digestOf("a")})
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &earlier, atDigests(map[string]string{"search": digestOf("a")}))
 	s.Require().NoError(err)
-	_, err = s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt, map[string]string{"fetch": digestOf("c")})
+	_, err = s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt, atDigests(map[string]string{"fetch": digestOf("c")}))
 	s.Require().NoError(err)
 
 	pinned := s.store.ConnectorToolPins.Reapprove(s.ctx, connection, "", []ApprovedTool{{Name: "search", SchemaDigest: digestOf("b")}})
@@ -350,7 +359,7 @@ func (s *StoreSuite) TestAToolUnpinnedForTheGrantIsPinnedByAReapproval() {
 // nothing to move it from, and the approve pins none in its place.
 func (s *StoreSuite) TestAReapprovalOfAPinThatIsGoneWritesNothing() {
 	connection := s.consented(s.connection("acme-app", userOwned("alice")))
-	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt, map[string]string{"search": digestOf("a")})
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt, atDigests(map[string]string{"search": digestOf("a")}))
 	s.Require().NoError(err)
 
 	err = s.store.ConnectorToolPins.Reapprove(s.ctx, connection, "", []ApprovedTool{
@@ -383,7 +392,7 @@ func (s *StoreSuite) TestConnectorToolPinQueryBudgets() {
 	}
 
 	s.Equal(2, s.countQueries(func() {
-		pins, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt, digests)
+		pins, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt, atDigests(digests))
 		s.Require().NoError(err)
 		s.Len(pins, 30)
 	}), "Pin")
@@ -392,6 +401,11 @@ func (s *StoreSuite) TestConnectorToolPinQueryBudgets() {
 		s.Require().NoError(err)
 		s.Len(pins, 30)
 	}), "Select")
+	s.Equal(1, s.countQueries(func() {
+		pins, err := s.store.ConnectorToolPins.SelectPins(s.ctx, connection.ID, connection.ConnectedAt)
+		s.Require().NoError(err)
+		s.Len(pins, 30)
+	}), "SelectPins")
 	// The transaction, the grant, every pin in one statement and the audit row, however many tools.
 	const reapprove = 5
 	s.Equal(reapprove, s.countQueries(func() {
@@ -405,4 +419,142 @@ func (s *StoreSuite) TestConnectorToolPinQueryBudgets() {
 			{Name: "new_tool", SchemaDigest: "d2"},
 		}))
 	}), "Reapprove, three tools")
+}
+
+// definitionOf returns a definition of the tool search, with the digest digestOf(c) and a
+// description that names c.
+func definitionOf(c string) PinnedDefinition {
+	return PinnedDefinition{SchemaDigest: digestOf(c), Description: "Searches the issues, version " + c + ".",
+		InputSchema: map[string]any{"type": "object", "properties": map[string]any{"query": map[string]any{"type": "string"}}}}
+}
+
+// kept returns the definition that the pin of tool kept for the grant that began at connectedAt.
+func (s *StoreSuite) kept(connectionID string, connectedAt *time.Time, tool string) (PinnedDefinition, bool) {
+	pins, err := s.store.ConnectorToolPins.SelectPins(s.ctx, connectionID, connectedAt)
+	s.Require().NoError(err)
+	return pins[tool].KeptDefinition()
+}
+
+// TestAPinKeepsTheDefinitionItWasPinnedAt: a pin of a later grant replaces the definition and the
+// digest.
+func (s *StoreSuite) TestAPinKeepsTheDefinitionItWasPinnedAt() {
+	connection := s.connection("acme-app", userOwned("alice"))
+	before := time.Now().UTC().Truncate(time.Microsecond)
+	reconnected := before.Add(time.Minute)
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &before, map[string]PinnedDefinition{"search": definitionOf("a")})
+	s.Require().NoError(err)
+	first, firstKept := s.kept(connection.ID, &before, "search")
+
+	_, err = s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, &reconnected, map[string]PinnedDefinition{"search": definitionOf("b")})
+	s.Require().NoError(err)
+	again, againKept := s.kept(connection.ID, &reconnected, "search")
+
+	s.True(firstKept)
+	s.Equal(definitionOf("a"), first)
+	s.True(againKept)
+	s.Equal(definitionOf("b"), again)
+}
+
+// reapprovedToListed pins search and fetch at "a" and reapproves both to what the provider lists
+// now; search is listed at "b" with a schema, fetch at "c" with a description only.
+func (s *StoreSuite) reapprovedToListed() (connection ConnectorConnection, searchListed PinnedDefinition) {
+	connection = s.consented(s.connection("acme-app", userOwned("alice")))
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt,
+		map[string]PinnedDefinition{"search": definitionOf("a"), "fetch": definitionOf("a")})
+	s.Require().NoError(err)
+	searchListed = definitionOf("b")
+
+	err = s.store.ConnectorToolPins.Reapprove(s.ctx, connection, "request-1", []ApprovedTool{
+		{Name: "search", SchemaDigest: searchListed.SchemaDigest, PreviousSchemaDigest: digestOf("a"),
+			Description: searchListed.Description, InputSchema: searchListed.InputSchema},
+		{Name: "fetch", SchemaDigest: digestOf("c"), PreviousSchemaDigest: digestOf("a"), Description: "Fetches one issue."},
+	})
+	s.Require().NoError(err)
+	return connection, searchListed
+}
+
+// TestAReapprovalKeepsTheDefinitionOfTheToolListedNow: each reapproved tool keeps the definition
+// it was listed at.
+func (s *StoreSuite) TestAReapprovalKeepsTheDefinitionOfTheToolListedNow() {
+	connection, listed := s.reapprovedToListed()
+
+	search, searchKept := s.kept(connection.ID, connection.ConnectedAt, "search")
+	fetch, fetchKept := s.kept(connection.ID, connection.ConnectedAt, "fetch")
+	s.True(searchKept)
+	s.Equal(listed, search)
+	s.True(fetchKept)
+	s.Equal(PinnedDefinition{SchemaDigest: digestOf("c"), Description: "Fetches one issue."}, fetch)
+}
+
+// TestAReapprovalAuditRowRecordsOnlyTheDigests: the definitions the pins keep stay out of the
+// audit row.
+func (s *StoreSuite) TestAReapprovalAuditRowRecordsOnlyTheDigests() {
+	connection, _ := s.reapprovedToListed()
+
+	var tools string
+	s.Require().NoError(s.store.GlobalDB().QueryRowContext(s.ctx,
+		"SELECT tools::text FROM connector_audit WHERE connection_id = ? AND action = ?", connection.ID, AuditToolReapproved).Scan(&tools))
+	s.JSONEq(`[{"name": "fetch", "schema_digest": "`+digestOf("c")+`", "previous_schema_digest": "`+digestOf("a")+`"},
+		{"name": "search", "schema_digest": "`+digestOf("b")+`", "previous_schema_digest": "`+digestOf("a")+`"}]`, tools)
+}
+
+// TestAPinWhoseDigestAnEarlierReleaseMovedKeepsNoDefinition: a router of an earlier release
+// changes the digest of a pin and leaves its definition, which then has no definition to show.
+func (s *StoreSuite) TestAPinWhoseDigestAnEarlierReleaseMovedKeepsNoDefinition() {
+	connection := s.consented(s.connection("acme-app", userOwned("alice")))
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt, map[string]PinnedDefinition{"search": definitionOf("a")})
+	s.Require().NoError(err)
+	_, err = s.store.GlobalDB().ExecContext(s.ctx, "UPDATE connector_tool_pins SET schema_digest = ? WHERE connection_id = ?",
+		digestOf("b"), connection.ID)
+	s.Require().NoError(err)
+
+	_, found := s.kept(connection.ID, connection.ConnectedAt, "search")
+
+	s.False(found)
+}
+
+// TestAPinAnEarlierReleaseWroteWithNoDefinitionKeepsNone: a router of an earlier release writes
+// a pin with no definition.
+func (s *StoreSuite) TestAPinAnEarlierReleaseWroteWithNoDefinitionKeepsNone() {
+	connection := s.consented(s.connection("acme-app", userOwned("alice")))
+	_, err := s.store.GlobalDB().ExecContext(s.ctx,
+		"INSERT INTO connector_tool_pins (connection_id, tool_name, schema_digest, connected_at) VALUES (?, 'fetch', ?, ?)",
+		connection.ID, digestOf("a"), connection.ConnectedAt)
+	s.Require().NoError(err)
+
+	_, found := s.kept(connection.ID, connection.ConnectedAt, "fetch")
+
+	s.False(found)
+}
+
+// TestAToolWhoseDescriptionHasANulCharacterIsPinned: a custom server chooses its tools' text,
+// and Postgres keeps no NUL in text or jsonb, so such a tool must not fail a session's pin.
+func (s *StoreSuite) TestAToolWhoseDescriptionHasANulCharacterIsPinned() {
+	connection := s.consented(s.connection("acme-app", userOwned("alice")))
+
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt,
+		map[string]PinnedDefinition{"search": {SchemaDigest: digestOf("a"), Description: "Searches\x00 the issues."}})
+
+	s.Require().NoError(err)
+	kept, found := s.kept(connection.ID, connection.ConnectedAt, "search")
+	s.True(found)
+	s.Equal(digestOf("a"), kept.SchemaDigest)
+}
+
+// TestSelectReadsNoDefinition: a session opens with Select on every start, and a definition can be
+// large, so Select must not read it. A definition that cannot be decoded makes a read of it fail.
+func (s *StoreSuite) TestSelectReadsNoDefinition() {
+	connection := s.consented(s.connection("acme-app", userOwned("alice")))
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt,
+		map[string]PinnedDefinition{"search": definitionOf("a"), "fetch": definitionOf("a")})
+	s.Require().NoError(err)
+	_, err = s.store.GlobalDB().ExecContext(s.ctx, `UPDATE connector_tool_pins SET definition = '"not a definition"' WHERE connection_id = ?`, connection.ID)
+	s.Require().NoError(err)
+
+	digests, err := s.store.ConnectorToolPins.Select(s.ctx, connection.ID, connection.ConnectedAt)
+	_, pinsErr := s.store.ConnectorToolPins.SelectPins(s.ctx, connection.ID, connection.ConnectedAt)
+
+	s.Require().NoError(err)
+	s.Equal(map[string]string{"search": digestOf("a"), "fetch": digestOf("a")}, digests)
+	s.Error(pinsErr, "the definition is read by SelectPins")
 }

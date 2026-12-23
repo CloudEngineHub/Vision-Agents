@@ -3285,6 +3285,29 @@ components:
         - text
         - digest
       type: object
+    ConnectionInstructionsChange:
+      properties:
+        listed:
+          $ref: '#/components/schemas/ConnectionInstructionsVersion'
+          description: The instructions that the server sends now. POST .../tools/approve pins this version.
+        pinned:
+          $ref: '#/components/schemas/ConnectionInstructionsVersion'
+          description: The instructions as they were when they were pinned.
+      required:
+        - pinned
+        - listed
+      type: object
+    ConnectionInstructionsVersion:
+      properties:
+        digest:
+          description: The digest of the instructions.
+          type: string
+        text:
+          description: The text of the instructions. It is absent in pinned if the router did not keep the old text.
+          type: string
+      required:
+        - digest
+      type: object
     ConnectionInvocation:
       description: A connector tool call that a session made through a connection. It does not contain the argument values or the result of the call.
       properties:
@@ -3509,6 +3532,37 @@ components:
         - name
         - schema_digest
       type: object
+    ConnectionToolChange:
+      properties:
+        listed:
+          $ref: '#/components/schemas/ConnectionToolVersion'
+          description: The tool as the provider lists it now. POST .../tools/approve pins this version.
+        name:
+          description: The name of the tool, as in changed_tools.
+          type: string
+        pinned:
+          $ref: '#/components/schemas/ConnectionToolVersion'
+          description: The tool as it was when it was pinned.
+      required:
+        - name
+        - pinned
+        - listed
+      type: object
+    ConnectionToolVersion:
+      properties:
+        description:
+          description: The description of the tool. It is absent in pinned if the router did not keep the old text of the tool.
+          type: string
+        input_schema:
+          additionalProperties: {}
+          description: The JSON Schema of the arguments. It is absent if the tool has no input schema, and in pinned if the router did not keep the old text of the tool.
+          type: object
+        schema_digest:
+          description: The SHA-256 digest of the tool definition.
+          type: string
+      required:
+        - schema_digest
+      type: object
     ConnectionTools:
       description: The tools of a connection, from the last validate that listed them.
       properties:
@@ -3583,6 +3637,9 @@ components:
         error:
           description: The reason for a status other than connected, for a person to read.
           type: string
+        instructions_change:
+          $ref: '#/components/schemas/ConnectionInstructionsChange'
+          description: The pinned version and the listed version of the server instructions. This field is present only if changed_tools has the name (instructions). It is not in last_validation.
         missing_scopes:
           description: The scopes that the checked tools need and that the grant does not have, sorted. Only with needs_scopes.
           items:
@@ -3591,6 +3648,12 @@ components:
           type: array
         status:
           $ref: '#/components/schemas/ConnectionValidationStatus'
+        tool_changes:
+          description: 'The pinned version and the listed version of each tool in changed_tools, sorted by name. The server instructions are not in this list: they are in instructions_change. This field is present only with needs_reapproval. It is not in last_validation. The digest of a tool of an HTTP source also covers its method, path, read_only, accepted and flags, which this answer does not show. If the two versions show the same description and input schema but different digests, the change is in one of those.'
+          items:
+            $ref: '#/components/schemas/ConnectionToolChange'
+          nullable: true
+          type: array
         tools_digest:
           description: The digest of the tool list in GET .../tools. It is absent if the validate did not list the tools.
           type: string

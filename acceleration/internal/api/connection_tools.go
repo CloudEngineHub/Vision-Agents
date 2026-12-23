@@ -158,14 +158,16 @@ type validateConnectionRequest struct {
 
 // ConnectionValidation is what a validate found.
 type ConnectionValidation struct {
-	ConnectionID  string                     `json:"connection_id"`
-	Status        ConnectionValidationStatus `json:"status"`
-	Code          string                     `json:"code,omitempty" doc:"The code for a status other than connected. With needs_scopes, the code is connector_scope_required. With needs_reapproval, the code is connector_tool_schema_changed. With needs_reauthorization, the code is connector_credential_rejected for a bearer, api_key or none connection: save the credentials again with PUT .../credentials."`
-	MissingScopes []string                   `json:"missing_scopes,omitempty" doc:"The scopes that the checked tools need and that the grant does not have, sorted. Only with needs_scopes."`
-	ChangedTools  []string                   `json:"changed_tools,omitempty" doc:"The names of the pinned tools whose schema at the provider changed, sorted. A tool of a built-in connector that Stream approved at its new schema is not in the list. It is present only with needs_reapproval. The name (instructions) means that the MCP server of a custom connector changed its instructions."`
-	Error         string                     `json:"error,omitempty" doc:"The reason for a status other than connected, for a person to read."`
-	ToolsDigest   string                     `json:"tools_digest,omitempty" doc:"The digest of the tool list in GET .../tools. It is absent if the validate did not list the tools."`
-	CheckedAt     *time.Time                 `json:"checked_at,omitempty" doc:"The time when the router listed the tools. It is absent if the validate did not list the tools."`
+	ConnectionID       string                        `json:"connection_id"`
+	Status             ConnectionValidationStatus    `json:"status"`
+	Code               string                        `json:"code,omitempty" doc:"The code for a status other than connected. With needs_scopes, the code is connector_scope_required. With needs_reapproval, the code is connector_tool_schema_changed. With needs_reauthorization, the code is connector_credential_rejected for a bearer, api_key or none connection: save the credentials again with PUT .../credentials."`
+	MissingScopes      []string                      `json:"missing_scopes,omitempty" doc:"The scopes that the checked tools need and that the grant does not have, sorted. Only with needs_scopes."`
+	ChangedTools       []string                      `json:"changed_tools,omitempty" doc:"The names of the pinned tools whose schema at the provider changed, sorted. A tool of a built-in connector that Stream approved at its new schema is not in the list. It is present only with needs_reapproval. The name (instructions) means that the MCP server of a custom connector changed its instructions."`
+	ToolChanges        []ConnectionToolChange        `json:"tool_changes,omitempty" doc:"The pinned version and the listed version of each tool in changed_tools, sorted by name. The server instructions are not in this list: they are in instructions_change. This field is present only with needs_reapproval. It is not in last_validation. The digest of a tool of an HTTP source also covers its method, path, read_only, accepted and flags, which this answer does not show. If the two versions show the same description and input schema but different digests, the change is in one of those."`
+	InstructionsChange *ConnectionInstructionsChange `json:"instructions_change,omitempty" doc:"The pinned version and the listed version of the server instructions. This field is present only if changed_tools has the name (instructions). It is not in last_validation."`
+	Error              string                        `json:"error,omitempty" doc:"The reason for a status other than connected, for a person to read."`
+	ToolsDigest        string                        `json:"tools_digest,omitempty" doc:"The digest of the tool list in GET .../tools. It is absent if the validate did not list the tools."`
+	CheckedAt          *time.Time                    `json:"checked_at,omitempty" doc:"The time when the router listed the tools. It is absent if the validate did not list the tools."`
 }
 
 func (*ConnectionValidation) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -175,6 +177,33 @@ func (*ConnectionValidation) TransformSchema(_ huma.Registry, schema *huma.Schem
 
 type validationResponse struct {
 	Body ConnectionValidation
+}
+
+// ConnectionToolChange is a tool that sessions do not use until it is approved again.
+type ConnectionToolChange struct {
+	Name   string                `json:"name" doc:"The name of the tool, as in changed_tools."`
+	Pinned ConnectionToolVersion `json:"pinned" doc:"The tool as it was when it was pinned."`
+	Listed ConnectionToolVersion `json:"listed" doc:"The tool as the provider lists it now. POST .../tools/approve pins this version."`
+}
+
+// ConnectionToolVersion is one version of a tool.
+type ConnectionToolVersion struct {
+	Description  *string        `json:"description,omitempty" doc:"The description of the tool. It is absent in pinned if the router did not keep the old text of the tool."`
+	InputSchema  map[string]any `json:"input_schema,omitempty" doc:"The JSON Schema of the arguments. It is absent if the tool has no input schema, and in pinned if the router did not keep the old text of the tool."`
+	SchemaDigest string         `json:"schema_digest" doc:"The SHA-256 digest of the tool definition."`
+}
+
+// ConnectionInstructionsChange is the server instructions that sessions leave out of the prompt
+// until they are approved again.
+type ConnectionInstructionsChange struct {
+	Pinned ConnectionInstructionsVersion `json:"pinned" doc:"The instructions as they were when they were pinned."`
+	Listed ConnectionInstructionsVersion `json:"listed" doc:"The instructions that the server sends now. POST .../tools/approve pins this version."`
+}
+
+// ConnectionInstructionsVersion is one version of a server's instructions.
+type ConnectionInstructionsVersion struct {
+	Text   *string `json:"text,omitempty" doc:"The text of the instructions. It is absent in pinned if the router did not keep the old text."`
+	Digest string  `json:"digest" doc:"The digest of the instructions."`
 }
 
 // ConnectionTool is one tool a connection offered when it was last validated.
@@ -705,14 +734,19 @@ func (s *Server) checkConnection(ctx context.Context, connection store.Connector
 	}
 	// Read only: a session pins a tool (session.pinGrants), a validate never does, so a tool
 	// whose schema moved stays left out until it is approved again.
-	pins, err := s.store.ConnectorToolPins.Select(ctx, connection.ID, resolved.ConnectedAt)
+	pins, err := s.store.ConnectorToolPins.SelectPins(ctx, connection.ID, resolved.ConnectedAt)
 	if err != nil {
 		return nil, err
 	}
 	for _, instructions := range said {
-		specs = append(specs, core.ToolSpec{Name: instructions.Name, SchemaDigest: instructions.SchemaDigest})
+		specs = append(specs, core.ToolSpec{Name: instructions.Name, Description: instructions.Description,
+			SchemaDigest: instructions.SchemaDigest})
 	}
-	changed := changedTools(specs, pins, func(spec core.ToolSpec) bool {
+	digests := make(map[string]string, len(pins))
+	for name, pin := range pins {
+		digests[name] = pin.SchemaDigest
+	}
+	changed := changedTools(specs, digests, func(spec core.ToolSpec) bool {
 		_, approved := latest.ApprovedSpec(mcpListed, spec.Name, resolved.Metadata)
 		return approved
 	})
@@ -725,6 +759,7 @@ func (s *Server) checkConnection(ctx context.Context, connection store.Connector
 			`": start a consent that asks for them`
 	} else if len(changed) > 0 {
 		validation.Status, validation.Code, validation.ChangedTools = validationNeedsReapproval, codeToolSchemaChanged, changed
+		validation.ToolChanges, validation.InstructionsChange = toolChanges(changed, specs, pins)
 		validation.Error = `the provider changed the pinned tools or instructions "` + strings.Join(changed, `", "`) +
 			`": approve them with POST /v1/agents/connections/{id}/tools/approve`
 	}
@@ -805,6 +840,40 @@ func changedTools(specs []core.ToolSpec, pins map[string]string, approved func(c
 	}
 	slices.Sort(changed)
 	return changed
+}
+
+// toolChanges returns the pinned and the listed version of each tool in changed, in that order. It
+// returns the instructions separately, if changed has the name (instructions).
+func toolChanges(changed []string, specs []core.ToolSpec, pins map[string]store.ConnectorToolPin) ([]ConnectionToolChange, *ConnectionInstructionsChange) {
+	listed := make(map[string]core.ToolSpec, len(specs))
+	for _, spec := range specs {
+		listed[spec.Name] = spec
+	}
+	var tools []ConnectionToolChange
+	var instructions *ConnectionInstructionsChange
+	for _, name := range changed {
+		spec, pin := listed[name], pins[name]
+		kept, found := pin.KeptDefinition()
+		if name == core.InstructionsPin {
+			instructions = &ConnectionInstructionsChange{
+				Pinned: ConnectionInstructionsVersion{Digest: pin.SchemaDigest},
+				Listed: ConnectionInstructionsVersion{Text: &spec.Description, Digest: spec.SchemaDigest},
+			}
+			if found {
+				instructions.Pinned.Text = &kept.Description
+			}
+			continue
+		}
+		change := ConnectionToolChange{Name: name,
+			Pinned: ConnectionToolVersion{SchemaDigest: pin.SchemaDigest},
+			Listed: ConnectionToolVersion{Description: &spec.Description, InputSchema: spec.InputSchema, SchemaDigest: spec.SchemaDigest},
+		}
+		if found {
+			change.Pinned.Description, change.Pinned.InputSchema = &kept.Description, kept.InputSchema
+		}
+		tools = append(tools, change)
+	}
+	return tools, instructions
 }
 
 // missingScopes returns the scopes that the checked tools need and granted does not meet, sorted.

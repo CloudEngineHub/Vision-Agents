@@ -202,8 +202,8 @@ func (s *SessionConnectorsSuite) TestAToolCallAnswered400KeepsAStaticTokenConnec
 // says about its tools when the session opens it is what the call records the agent was told,
 // after the config's own instructions.
 func (s *SessionConnectorsSuite) TestACustomConnectorsServerInstructionsFollowTheAgentsOwn() {
-	s.Equal("Be brief.\n\nThe crm tools (crm__*) come with these instructions from their server:\n\nQuote ticket ids whole.",
-		s.recordedInstructions(s.connector(), "Quote ticket ids whole."))
+	s.Equal("Be brief.\n\nThe crm tools (crm__*) come with these instructions from their server:\n\n"+instructionsToQuoteIDs,
+		s.recordedInstructions(s.connector(), instructionsToQuoteIDs))
 }
 
 // TestABuiltInConnectorsServerInstructionsAreLeftOut is a control: the call records the
@@ -213,7 +213,7 @@ func (s *SessionConnectorsSuite) TestABuiltInConnectorsServerInstructionsAreLeft
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), fstest.MapFS{builtin + ".yaml": {
 		Data: []byte(strings.Replace(s.manifest(), "custom_crm", builtin, 1))}}))
 
-	s.Equal("Be brief.", s.recordedInstructions(builtin, "Quote ticket ids whole."))
+	s.Equal("Be brief.", s.recordedInstructions(builtin, instructionsToQuoteIDs))
 }
 
 // TestChangedServerInstructionsStayOutUntilApprovedAgain, end to end: Alice's first session
@@ -221,12 +221,12 @@ func (s *SessionConnectorsSuite) TestABuiltInConnectorsServerInstructionsAreLeft
 // needs_reapproval and her next session is told the config's instructions alone. Her backend
 // reads the new text in GET .../tools and approves it, and the session after that is told it.
 func (s *SessionConnectorsSuite) TestChangedServerInstructionsStayOutUntilApprovedAgain() {
-	s.provider.InstructMCP("Quote ticket ids whole.")
+	s.provider.InstructMCP(instructionsToQuoteIDs)
 	s.T().Cleanup(func() { s.provider.InstructMCP("") })
 	connector := s.connector()
 	mine, echo := s.connection(s.client, connector)
 	config := s.instructedConfig(connector, echo)
-	s.Require().Equal(serverSaid("Quote ticket ids whole."), s.toldIn(config, mine))
+	s.Require().Equal(serverSaid(instructionsToQuoteIDs), s.toldIn(config, mine))
 	backend := s.serverClient.actingFor(s.client)
 	validate := func() ConnectionValidation {
 		var validation ConnectionValidation

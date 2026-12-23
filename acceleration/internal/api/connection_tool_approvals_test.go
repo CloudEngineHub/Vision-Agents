@@ -134,7 +134,7 @@ func (s *SessionConnectorsSuite) TestAToolApprovedAgainIsOfferedToTheNextSession
 	connection, err := s.store.ConnectorConnections.Get(context.Background(), s.customerID(), mine)
 	s.Require().NoError(err)
 	_, err = s.store.ConnectorToolPins.Pin(context.Background(), mine, connection.ConnectedAt,
-		map[string]string{"echo": pinnedBefore})
+		atDigests(map[string]string{"echo": pinnedBefore}))
 
 	s.Require().NoError(err)
 	backend := s.serverClient.actingFor(s.client)
@@ -222,7 +222,7 @@ func (s *SessionConnectorsSuite) TestOnlyTheOwnersBackendApprovesTheirTools() {
 	connection, err := s.store.ConnectorConnections.Get(context.Background(), s.customerID(), mine)
 	s.Require().NoError(err)
 	_, err = s.store.ConnectorToolPins.Pin(context.Background(), mine, connection.ConnectedAt,
-		map[string]string{"echo": pinnedBefore})
+		atDigests(map[string]string{"echo": pinnedBefore}))
 
 	s.Require().NoError(err)
 	body := map[string]any{"tools": []map[string]any{echo}}

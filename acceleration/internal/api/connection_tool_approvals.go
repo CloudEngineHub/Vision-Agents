@@ -100,9 +100,9 @@ func (s *Server) approveConnectionTools(ctx context.Context, request *approveCon
 	}
 	// What GET .../tools shows: the session compares its pins with what the provider lists
 	// when it opens, and a validate is how the caller reads that list.
-	listed := make(map[string]string, len(connection.CachedTools))
+	listed := make(map[string]store.ConnectorTool, len(connection.CachedTools))
 	for _, tool := range connection.CachedTools {
-		listed[tool.Name] = tool.SchemaDigest
+		listed[tool.Name] = tool
 	}
 	pins, err := s.store.ConnectorToolPins.Select(ctx, connection.ID, connection.ConnectedAt)
 	if err != nil {
@@ -116,15 +116,16 @@ func (s *Server) approveConnectionTools(ctx context.Context, request *approveCon
 			return nil, invalidRequest(fmt.Sprintf("the tool %q is in tools more than once", quote.Value(tool.Name)))
 		}
 		named[tool.Name] = true
-		digest, found := listed[tool.Name]
+		current, found := listed[tool.Name]
 		if !found {
 			return nil, invalidRequest(fmt.Sprintf("the connection has no tool with the name %q: validate the "+
 				"connection to get its current tools", quote.Value(tool.Name)))
 		}
-		if digest != tool.SchemaDigest {
+		if current.SchemaDigest != tool.SchemaDigest {
 			moved = append(moved, tool.Name)
 		}
-		approved = append(approved, store.ApprovedTool{Name: tool.Name, SchemaDigest: digest, PreviousSchemaDigest: pins[tool.Name]})
+		approved = append(approved, store.ApprovedTool{Name: tool.Name, SchemaDigest: current.SchemaDigest,
+			PreviousSchemaDigest: pins[tool.Name], Description: current.Description, InputSchema: current.InputSchema})
 	}
 	if len(moved) > 0 {
 		return nil, conflict(`the schema_digest is not current for the tools "` + strings.Join(moved, `", "`) +
@@ -154,7 +155,8 @@ func approvedTools(tools []store.ApprovedTool) []ApprovedConnectionTool {
 	}
 	shown := make([]ApprovedConnectionTool, 0, len(tools))
 	for _, tool := range tools {
-		shown = append(shown, ApprovedConnectionTool(tool))
+		shown = append(shown, ApprovedConnectionTool{Name: tool.Name, SchemaDigest: tool.SchemaDigest,
+			PreviousSchemaDigest: tool.PreviousSchemaDigest})
 	}
 	return shown
 }

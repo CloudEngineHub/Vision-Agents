@@ -105,6 +105,38 @@ func (s *ConnectorInstructionsSuite) TestASessionBindingByNamePinsItsToolAndTheI
 	s.ElementsMatch([]string{"whoami", core.InstructionsPin}, slices.Collect(maps.Keys(s.pins(mine))))
 }
 
+// TestASessionPinsTheDefinitionOfEachToolAndTheInstructionsItReads: a validate shows what a pin
+// kept once the provider changes the tool or the text.
+func (s *ConnectorInstructionsSuite) TestASessionPinsTheDefinitionOfEachToolAndTheInstructionsItReads() {
+	mine := s.connection("alice", "primary")
+	s.provider.instruct("primary", "Quote ticket ids whole.")
+
+	_, _, _, err := s.attach(s.spec(s.config(byName(s.chosen("crm", "whoami"))), "alice", map[string]string{"crm": mine}))
+
+	s.Require().NoError(err)
+	whoami, instructions := s.kept(mine, "whoami"), s.kept(mine, core.InstructionsPin)
+	s.Equal(store.PinnedDefinition{SchemaDigest: s.pins(mine)["whoami"], Description: toolWhoami.Description,
+		InputSchema: map[string]any{"type": "object", "properties": map[string]any{}}}, whoami)
+	s.Equal(store.PinnedDefinition{SchemaDigest: core.InstructionsDigest("Quote ticket ids whole."),
+		Description: "Quote ticket ids whole."}, instructions)
+}
+
+// TestAPatternBindingPinsTheDefinitionOfEachToolItMatches: a binding by pattern pins each tool it
+// matches, as a binding by name does.
+func (s *ConnectorInstructionsSuite) TestAPatternBindingPinsTheDefinitionOfEachToolItMatches() {
+	crm := s.connection("", "primary")
+
+	_, tools, _, err := s.attach(s.spec(s.config(withPatterns(s.fixed("crm", crm), "who*", "ech*")), "", nil))
+
+	s.Require().NoError(err)
+	s.Len(tools, 2)
+	s.Equal(store.PinnedDefinition{SchemaDigest: s.pins(crm)["whoami"], Description: toolWhoami.Description,
+		InputSchema: map[string]any{"type": "object", "properties": map[string]any{}}}, s.kept(crm, "whoami"))
+	s.Equal(store.PinnedDefinition{SchemaDigest: s.pins(crm)["echo"], Description: toolEcho.Description,
+		InputSchema: map[string]any{"type": "object", "properties": map[string]any{"note": map[string]any{"type": "string"}}}},
+		s.kept(crm, "echo"))
+}
+
 // TestInstructionsChangedAfterTheGrantAreLeftOut: the tools are still offered, since their
 // schemas did not change, and only the new text stays out.
 func (s *ConnectorInstructionsSuite) TestInstructionsChangedAfterTheGrantAreLeftOut() {
@@ -217,6 +249,17 @@ func (s *ConnectorInstructionsSuite) pins(id string) map[string]string {
 	pins, err := s.store.ConnectorToolPins.Select(s.ctx, id, connection.ConnectedAt)
 	s.Require().NoError(err)
 	return pins
+}
+
+// kept returns the definition that the pin of tool kept for the current grant of connection id.
+func (s *ConnectorInstructionsSuite) kept(id, tool string) store.PinnedDefinition {
+	connection, err := s.store.ConnectorConnections.Get(s.ctx, s.customerID, id)
+	s.Require().NoError(err)
+	pins, err := s.store.ConnectorToolPins.SelectPins(s.ctx, id, connection.ConnectedAt)
+	s.Require().NoError(err)
+	definition, found := pins[tool].KeptDefinition()
+	s.Require().True(found, tool)
+	return definition
 }
 
 // told is what the agent of a session of a config with bindings, told "Be brief.", is told.

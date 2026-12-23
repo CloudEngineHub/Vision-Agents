@@ -595,7 +595,7 @@ func (m *Manager) instructionsPinned(ctx context.Context, alias string, connecti
 	}
 	if _, found := pins[core.InstructionsPin]; !found {
 		pins, err = m.options.Store.ConnectorToolPins.Pin(ctx, connection.ID, connection.ConnectedAt,
-			map[string]string{core.InstructionsPin: digest})
+			map[string]store.PinnedDefinition{core.InstructionsPin: {SchemaDigest: digest, Description: text}})
 		if err != nil {
 			return false, err
 		}
@@ -724,10 +724,10 @@ func (m *Manager) patternGrants(ctx context.Context, binding store.ConnectorBind
 	if err != nil {
 		return nil, nil, "", err
 	}
-	first := map[string]string{}
+	first := map[string]store.PinnedDefinition{}
 	for _, name := range matched {
 		if _, pinned := pins[name]; !pinned {
-			first[name] = listed[name].SchemaDigest
+			first[name] = pinnedDefinition(listed[name])
 		}
 	}
 	if len(first) > 0 {
@@ -873,24 +873,24 @@ func (m *Manager) pinGrants(ctx context.Context, alias string, connection store.
 		return "", err
 	}
 	if slices.ContainsFunc(named, func(i int) bool { _, pinned := pins[grants[i].Name]; return !pinned }) {
-		listed := map[string]string{}
+		listed := map[string]core.ToolSpec{}
 		sources, reason := m.discover(ctx, alias, resolved)
 		if reason != "" {
 			return reason, nil
 		}
 		for _, source := range sources {
 			for _, spec := range source.specs {
-				listed[spec.Name] = spec.SchemaDigest
+				listed[spec.Name] = spec
 			}
 		}
-		first := map[string]string{}
+		first := map[string]store.PinnedDefinition{}
 		for _, i := range named {
 			name := grants[i].Name
 			if _, pinned := pins[name]; pinned {
 				continue
 			}
-			if digest, found := listed[name]; found {
-				first[name] = digest
+			if spec, found := listed[name]; found {
+				first[name] = pinnedDefinition(spec)
 			}
 		}
 		pins, err = m.options.Store.ConnectorToolPins.Pin(ctx, connection.ID, connection.ConnectedAt, first)
@@ -902,6 +902,11 @@ func (m *Manager) pinGrants(ctx context.Context, alias string, connection store.
 		grants[i].SchemaDigest = pins[grants[i].Name]
 	}
 	return "", nil
+}
+
+// pinnedDefinition returns the definition that a pin keeps for spec.
+func pinnedDefinition(spec core.ToolSpec) store.PinnedDefinition {
+	return store.PinnedDefinition{SchemaDigest: spec.SchemaDigest, Description: spec.Description, InputSchema: spec.InputSchema}
 }
 
 // mayUse is the owner rule. A fixed binding uses the app's own connection it names. A session

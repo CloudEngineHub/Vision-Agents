@@ -76,6 +76,7 @@ The same with the API (operations in `acceleration/api/openapi.yaml`):
 | OAuth consent | `POST /v1/agents/connections/{id}/authorizations` → open `launch_url` in a popup |
 | A token or key | `PUT /v1/agents/connections/{id}/credentials` |
 | Check it | `POST /v1/agents/connections/{id}/validate`, then `GET /v1/agents/connections/{id}/tools` |
+| A tool the provider changed | The validate answers `needs_reapproval`. `tool_changes` has the pinned and the listed version of each tool, and `instructions_change` the server instructions. Approve them with `POST /v1/agents/connections/{id}/tools/approve` |
 
 A consent whose `return_url` is http on a loopback host, such as a CLI's local page, can also open
 `launch_url#handoff_token=<handoff_token>` with no popup. Some browsers (webviews, an editor's

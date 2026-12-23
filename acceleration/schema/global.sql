@@ -703,6 +703,7 @@ END)
 TABLE connector_tool_pins
     connected_at timestamp with time zone
     connection_id text NOT NULL
+    definition jsonb
     pinned_at timestamp with time zone NOT NULL DEFAULT now()
     schema_digest text NOT NULL
     tool_name text NOT NULL

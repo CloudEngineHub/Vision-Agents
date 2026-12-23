@@ -582,8 +582,8 @@ go test ./internal/scheduling/
 go test -run 'TestAPeerIsGivenLongEnough|TestInstructionsCannotClose|TestPlainInstructions|TestATurnThatSaidNothing|TestATaskIsRenderedWithout' ./internal/api/
 ```
 
-The suites need Postgres and Redis (`docker compose up -d postgres redis` at the repo root:
-`:55432`, `:56379`). `internal/testenv` loads `internal/config/testing.yaml` over the shell,
+The suites need Postgres and Redis (`docker compose -f compose.test.yaml up -d --wait` at the repo root:
+`:55434`, `:56381`). `internal/testenv` loads `internal/config/testing.yaml` over the shell,
 so `testing.yaml` wins over `ROUTER_POSTGRES_DSN` (`TestTheTestingFileWinsOverTheEnvironment`):
 
 1. Point `testing.yaml` at a database of your own whose name ends in `_test`, such as
@@ -599,8 +599,8 @@ so `testing.yaml` wins over `ROUTER_POSTGRES_DSN` (`TestTheTestingFileWinsOverTh
    (`RouterSuite.database`): a worker claims every task due in its database, so a worker of
    another suite or package would take their tasks (AI-1555). Each of their tests deletes its
    tasks when it ends, so the next test's worker finds none.
-2. Keep `redis.addr: localhost:56379` there: `ScheduledTasksSuite` skips without both
-   `ROUTER_POSTGRES_DSN` and `ROUTER_REDIS_ADDR` (`internal/api/router_suite_test.go:367`).
+2. Keep `redis.addr: localhost:56381` there: `ScheduledTasksSuite` skips without both
+   `ROUTER_POSTGRES_DSN` and `ROUTER_REDIS_ADDR` (`internal/api/router_suite_test.go:688-690`).
 3. Run one package at a time (`-p 1`), as the `parallel-agents` skill says:
 
 ```bash

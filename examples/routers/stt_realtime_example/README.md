@@ -161,7 +161,7 @@ docker compose up -d postgres redis
 ```
 
 That is Postgres on `:55432` and Redis on `:56379`. The standalone `va-pg` and `va-redis`
-containers use the same ports, so stop those first if they are running.
+containers from an older setup use the same ports, so stop those first if they are running.
 
 **2. The router.** It does not read `.env` itself, which is the step that is easy to miss:
 

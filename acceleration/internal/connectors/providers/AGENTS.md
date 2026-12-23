@@ -47,7 +47,7 @@ The built-in connector manifests: one `<id>.yaml` per connector, in the schema `
 From `acceleration/`: `go test ./internal/store ./internal/connectors/...` without Postgres (the store's unit tests parse every file here; `TestConsentSuite` here runs each consent), and with it:
 
 ```bash
-ROUTER_POSTGRES_DSN='postgres://postgres:postgres@localhost:55432/model_router_test?sslmode=disable' \
+ROUTER_POSTGRES_DSN='postgres://postgres:postgres@localhost:55434/model_router_test?sslmode=disable' \
   go test -tags integration -run 'TestStoreSuite|TestOpenStoreSuite' ./internal/store ./cmd/router
 ```
 

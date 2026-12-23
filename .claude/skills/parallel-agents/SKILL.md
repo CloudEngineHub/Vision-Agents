@@ -31,9 +31,10 @@ a mistake that actually happened.
   database on it. Do not start a Postgres container per agent. Eight of them, with fsync on, put
   the Docker VM into swap. Run the shared server with `fsync=off`, `synchronous_commit=off` and
   `full_page_writes=off`: the suites truncate their tables before every test, and each `TRUNCATE`
-  waits on fsync. `testing.yaml` points at `localhost:55432`, which is the compose router's
-  Postgres (fsync on). Start the shared server on its own port once, and put that port in each
-  agent's `testing.yaml` copy:
+  waits on fsync. `testing.yaml` points at `localhost:55434`, which is the Postgres of
+  `compose.test.yaml` (`docker compose -f compose.test.yaml up -d --wait`), with `max_connections=500`
+  and 1 GB of shared memory. For many agents at once, start a larger server on its own port
+  instead (below), and put that port in each agent's `testing.yaml` copy:
   ```bash
   docker run -d --name va-test-pg --restart unless-stopped --shm-size=2g -p 127.0.0.1:55433:5432 \
     -e POSTGRES_PASSWORD=postgres -v va-test-pg19data:/var/lib/postgresql postgres:19-alpine \
@@ -47,7 +48,7 @@ a mistake that actually happened.
     prefix, so two agents on one Redis share counters, health and session keys.
   - Set the agent's Redis address as `redis: addr:` in its `testing.yaml` copy, next to its `dsn`.
     `ROUTER_REDIS_ADDR` alone is not enough: the embedded `testing.yaml` wins over the
-    environment (`config.go:691-697`), so the suites would still use `localhost:56379`.
+    environment (`acceleration/internal/config/config.go:1045-1052`), so the suites would still use `localhost:56381`.
   - The suites that wipe tables use their own database, named
     `model_router_<suite>_test_<slug>_test`. Find an agent's databases with
     `datname LIKE '%\_<slug>\_test'`.

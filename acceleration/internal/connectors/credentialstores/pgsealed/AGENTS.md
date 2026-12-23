@@ -82,7 +82,7 @@ A 62-bit key still allows rare hash collisions. A collision only causes contenti
 
 ## Tests
 
-From `acceleration/`, with Postgres on `:55432`:
+From `acceleration/`, with the test stack running (`docker compose -f compose.test.yaml up -d --wait` at the repo root):
 
 ```bash
 go test ./internal/connectors/credentialstores/...                                   # unit: seal, open, AAD

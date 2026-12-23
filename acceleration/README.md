@@ -3310,7 +3310,8 @@ go run ./cmd/phone release -number +1719XXXXXXX
 `cmd/router` applies migrations on startup, unless `router migrate` does
 ([below](#a-serving-role-that-owns-no-table)): the global set and the shard set, each with its own
 goose version table (`goose_global_version`, `goose_shard_version`). After changing a migration,
-regenerate the schema description from `acceleration/`; a test fails while it is out of date:
+regenerate the schema description from `acceleration/`, with the test stack running
+(`docker compose -f compose.test.yaml up -d --wait` at the repo root); a test fails while it is out of date:
 
 ```bash
 go run ./cmd/schema
@@ -3607,9 +3608,7 @@ go test -tags integration -run TestConversationSuite ./internal/agent
 Postgres and Redis for local runs:
 
 ```bash
-docker run -d --name va-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=model_router \
-  -p 55432:5432 postgres:19-alpine
-docker run -d --name va-redis -p 56379:6379 redis:7-alpine
+docker compose -f compose.test.yaml up -d --wait   # at the repo root: Postgres on :55434, Redis on :56381
 ```
 
 The API suites run as one database by default. To run them as a shard does, against a
@@ -3617,7 +3616,7 @@ second database and Redis:
 
 ```bash
 docker run -d --name va-redis-shard -p 56380:6379 redis:7-alpine
-ROUTER_POSTGRES_SHARD_DSN='postgres://postgres:postgres@localhost:55432/model_router_shard?sslmode=disable' \
+ROUTER_POSTGRES_SHARD_DSN='postgres://postgres:postgres@localhost:55434/model_router_shard?sslmode=disable' \
 ROUTER_REDIS_SHARD_ADDR=localhost:56380 go test -tags integration ./internal/api
 ```
 

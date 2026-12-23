@@ -1,0 +1,46 @@
+name: vision-agents-test
+
+# The integration suites' Postgres and Redis (acceleration/internal/config/testing.yaml),
+# apart from the dev stack in compose.yaml:
+#
+#   docker compose -f compose.test.yaml up -d --wait
+#
+# A COMPOSE_PROJECT_NAME in .env or the shell wins over the name above, and can put this file
+# in the dev stack's project. The service and volume names differ from compose.yaml's, so the
+# test stack then only adds containers and never replaces a dev one or mounts the dev data.
+#
+# Postgres never waits on a disk flush, so a crash of the Docker VM can corrupt its volume.
+# Delete it with `docker compose -f compose.test.yaml down -v`, and the suites create their
+# databases again. The data stays on disk, since the suites keep their databases and these
+# grow past the memory of a laptop's Docker VM.
+services:
+  postgres-test:
+    image: postgres:19-alpine
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "max_connections=500"]
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:55434:5432"
+    volumes:
+      - pgdata-test:/var/lib/postgresql
+    # Postgres keeps the statistics of every table in shared memory; Docker gives 64 MB.
+    shm_size: 1g
+    healthcheck:
+      # Over TCP: while the image sets up a new volume, a temporary server answers on the
+      # Unix socket only.
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
+      interval: 5s
+      retries: 10
+
+  redis-test:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:56381:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  pgdata-test:
+    name: vision-agents-test-pgdata19

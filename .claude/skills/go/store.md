@@ -62,7 +62,8 @@ A state change that is more than a column write gets a domain verb on the same r
   sets, written idempotently, because a row's change is recorded in the database it is
   written to. A migration that changes it goes in both sets.
 - `schema/global.sql` and `schema/shard.sql` describe what each set leaves. Regenerate them
-  with `go run ./cmd/schema`; `TestTheSchemaFilesAreCurrent` fails while they are stale.
+  with `go run ./cmd/schema`, with the test stack running (`docker compose -f compose.test.yaml
+  up -d --wait` at the repo root); `TestTheSchemaFilesAreCurrent` fails while they are stale.
 
 ## Redis
 
@@ -127,7 +128,8 @@ A state change that is more than a column write gets a domain verb on the same r
 3. If a data move must carry it, add it to `dataTables` (`datamove.go`).
 4. Test it in `x_test.go` on `StoreSuite`: behaviour, the other customer's rows staying
    invisible, `Validate` refusing bad rows, and the query budget.
-5. Regenerate `acceleration/schema/*.sql` with `go run ./cmd/schema`.
+5. Regenerate `acceleration/schema/*.sql` with `go run ./cmd/schema`, with the test stack
+   running.
 
 ## Other SDKs
 

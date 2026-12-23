@@ -56,8 +56,8 @@ docker compose -f compose.yaml -f ../volt-dashboard/docs/local-agents/compose.vo
 
 That serves the router on `:8080`, with Postgres 19 on `:55432` and Redis on `:56379`, its data
 in the `vision-agents_pgdata19` volume. Rerun it after router changes so you never test an old
-build. Those two ports are also what the standalone `va-pg` and `va-redis` containers use, so
-stop those first if they are running.
+build. Those two ports are also what the standalone `va-pg` and `va-redis` containers from an
+older setup use, so stop those first if they are running.
 
 Never rename the default project: the data lives in `vision-agents_pgdata19`. For a second,
 isolated stack (its own containers, volume and `<name>-router` image), use

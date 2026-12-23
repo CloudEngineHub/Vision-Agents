@@ -384,6 +384,19 @@ func (s *LLMQuotaSuite) TestFailedCreateReleasesReservedMessage() {
 	s.answer(provider, stream, 0, 10, 5)
 }
 
+// Three pictures and a cap of 100 hold 765 + 85 + 765 + 100 = 1,715 tokens of the day, so a day
+// of 1,716 has one token left for the next turn.
+func (s *LLMQuotaSuite) TestPicturesHoldTheDailyLimitAsBefore() {
+	session, _ := s.session(10, 765+85+765+100+1, s.caller)
+
+	first, err := session.reserveQuota(s.ctx, pictures())
+	s.Require().NoError(err)
+	s.Require().NotNil(first)
+
+	_, err = session.reserveQuota(s.ctx, pictures())
+	s.NoError(err, "the first turn held 1,715 tokens, so one is left")
+}
+
 func (s *LLMQuotaSuite) TestHedgedTurnWinningTokensAreCountedAfterLosingAttemptSettlesFirst() {
 	// Original stalls until hedge fires; hedge produces content first so original is abandoned.
 	// Original settles first with 1 token, then winning hedge settles with 110 tokens (> 100).

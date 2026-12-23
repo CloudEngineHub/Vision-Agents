@@ -316,6 +316,14 @@ func (l *LLM) Model() string { return l.options.Model }
 // Capabilities is what this model accepts.
 func (l *LLM) Capabilities() llm.Capabilities { return l.capabilities }
 
+// maxImageTokens is the 30,000 patches the API takes at most for one image, at 1.2 tokens a patch on
+// gpt-6-astra and gpt-5.6: https://developers.openai.com/api/docs/guides/images-vision
+const maxImageTokens = 36_000
+
+// mostImageTokens counts every image at that figure. OpenAI says low detail does not always use fewer
+// tokens than high, so no image counts for less.
+func mostImageTokens(llm.ImagePart) int64 { return maxImageTokens }
+
 // MostBilled is the most OpenAI may bill for one response to request. It assumes the whole output
 // cap is written and every prompt token is written to the cache, which costs more than a plain
 // input token.
@@ -324,7 +332,7 @@ func (l *LLM) MostBilled(request llm.ResponseParams) pricing.Quantities {
 	if output <= 0 {
 		output = outputCaps.For(l.options.Model)
 	}
-	return pricing.Quantities{pricing.OutputTokens: output, pricing.CacheWriteInputTokens: llm.Compose(request).Total()}
+	return pricing.Quantities{pricing.OutputTokens: output, pricing.CacheWriteInputTokens: llm.ComposeWith(request, mostImageTokens).Total()}
 }
 
 // MinOutputTokens is the smallest output cap a request may be sent with.

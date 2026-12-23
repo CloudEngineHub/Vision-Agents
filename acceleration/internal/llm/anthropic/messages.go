@@ -637,6 +637,13 @@ func maxTokens(request llm.ResponseParams) int64 {
 	return defaultMaxTokens
 }
 
+// maxImageTokens is the most one image costs on the high-resolution tier of Claude 4.7 and later:
+// https://platform.claude.com/docs/en/build-with-claude/vision
+const maxImageTokens = 4_784
+
+// mostImageTokens counts every image at that figure, since Claude has no detail setting that costs less.
+func mostImageTokens(llm.ImagePart) int64 { return maxImageTokens }
+
 // MostBilled is the most Anthropic may bill for one response to request. It assumes the whole
 // output cap is written and every prompt token is a cache write, which costs more than a plain
 // input token. When the request asks for a one hour TTL, the tools and the system prompt are
@@ -648,8 +655,8 @@ func (l *LLM) MostBilled(request llm.ResponseParams) pricing.Quantities {
 	for leading < len(input) && input[leading].Role == llm.System {
 		leading++
 	}
-	prefix := llm.Compose(llm.ResponseParams{Instructions: request.Instructions, Tools: request.Tools, Input: input[:leading]}).Total()
-	conversation := llm.Compose(request).Total() - prefix
+	prefix := llm.ComposeWith(llm.ResponseParams{Instructions: request.Instructions, Tools: request.Tools, Input: input[:leading]}, mostImageTokens).Total()
+	conversation := llm.ComposeWith(request, mostImageTokens).Total() - prefix
 	most := pricing.Quantities{pricing.OutputTokens: maxTokens(request)}
 	prefixMeter, conversationMeter := pricing.CacheWriteInputTokens, pricing.CacheWriteInputTokens
 	if request.PromptCacheOptions.TTL == time.Hour {

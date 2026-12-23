@@ -279,3 +279,15 @@ func (t *Thinker) Provider() string               { return "stub" }
 func (t *Thinker) Model() string                  { return "stub-thinker" }
 func (t *Thinker) Capabilities() llm.Capabilities { return llm.Capabilities{} }
 func (t *Thinker) Close() error                   { return nil }
+
+// Picture is a small JPEG sent at the detail given.
+func Picture(detail string) llm.ContentPart {
+	return llm.ContentPart{Image: &llm.ImagePart{MIME: "image/jpeg", Data: []byte{0xff, 0xd8, 0xff}, Detail: detail}}
+}
+
+// Pictures is a user turn of three pictures: one plain, one sent at low detail and one that is a video frame.
+func Pictures() llm.Message {
+	frame := Picture("")
+	frame.Image.Video = true
+	return llm.Message{Role: llm.User, Parts: []llm.ContentPart{Picture(""), Picture("low"), frame}}
+}

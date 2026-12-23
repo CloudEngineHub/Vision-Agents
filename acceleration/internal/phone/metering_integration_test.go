@@ -879,6 +879,139 @@ func (s *MeteringSuite) TestALegWrittenAfterItsCallEndedEndsWithTheCall() {
 	s.True(minutes.Billable)
 }
 
+// A kept end time is not an event's: however late the leg is written, it ends with the call.
+func (s *MeteringSuite) TestALegWrittenLongAfterItsCallEndedIsBilledToTheEndOfTheCall() {
+	callID := "call-" + uuid.NewString()
+	s.failing.fail(`INSERT INTO "call_legs"`, openAttempts)
+	s.arrived(callID)
+	s.clock.advance(90 * time.Second)
+	made := s.clock.now()
+	s.clock.advance(time.Minute)
+	s.Require().NoError(s.service.EndLegs(s.ctx, everyApp, defaultCallType, callID, made))
+	s.clock.advance(eventLateness + time.Minute)
+
+	_, err := s.service.SweepLegs(s.ctx)
+
+	s.Require().NoError(err)
+	s.Empty(s.openLegs())
+	s.Equal(pricing.Quantities{pricing.CallSeconds: 90}, s.row(ModelCallMinutes).Meters)
+}
+
+// The store never ends a leg before its phone joined: such a leg ends when it is written.
+func (s *MeteringSuite) TestALegWhosePhoneJoinedAfterTheKeptEndEndsWhenItIsWritten() {
+	callID := "call-" + uuid.NewString()
+	s.failing.fail(`INSERT INTO "call_legs"`, openAttempts)
+	s.service.OpenLeg(s.ctx, s.owner(), store.CallLeg{CallType: defaultCallType, CallID: callID, StreamSessionID: "session-1",
+		Vendor: s.vendor.vendor, Direction: store.Outbound, LocalNumber: s.e164, RemoteNumber: transferredNumber}, false)
+	s.ended(defaultCallType, callID)
+	s.clock.advance(time.Minute)
+	s.joined(defaultCallType, callID, transferredSession, transferredNumber)
+	s.clock.advance(eventLateness + time.Minute)
+
+	_, err := s.service.SweepLegs(s.ctx)
+
+	s.Require().NoError(err)
+	s.Empty(s.openLegs())
+	s.Equal(pricing.Quantities{pricing.CallSeconds: int64((eventLateness + time.Minute) / time.Second)},
+		s.row(ModelCallMinutes).Meters)
+}
+
+func (s *MeteringSuite) TestAnEndOlderThanFifteenMinutesCountsAsNow() {
+	callID := "call-" + uuid.NewString()
+	s.arrived(callID)
+	s.clock.advance(20 * time.Minute)
+
+	s.Require().NoError(s.service.EndLegs(s.ctx, everyApp, defaultCallType, callID,
+		s.clock.now().Add(-eventLateness-time.Minute)))
+
+	s.Equal(pricing.Quantities{pricing.CallSeconds: 20 * 60}, s.row(ModelCallMinutes).Meters)
+}
+
+// failToEndACallWithALegToWrite opens a leg pinned to first, and one pinned to late that only the sweep
+// can write. The hook that ends the call 90 seconds later fails to end the legs, and Stream does not send
+// it again.
+func (s *MeteringSuite) failToEndACallWithALegToWrite(first, late int64, hook store.AppScope) string {
+	callID := "call-" + uuid.NewString()
+	s.service.OpenLeg(s.ctx, s.owner(), store.CallLeg{CallType: defaultCallType, CallID: callID, StreamSessionID: "session-1",
+		StreamAppPK: first, Vendor: s.vendor.vendor, Direction: store.Inbound, LocalNumber: s.e164, Country: "US"}, true)
+	s.failing.fail(`INSERT INTO "call_legs"`, openAttempts)
+	s.service.OpenLeg(s.ctx, s.owner(), store.CallLeg{CallType: defaultCallType, CallID: callID, StreamSessionID: "session-1",
+		StreamAppPK: late, Vendor: s.vendor.vendor, Direction: store.Outbound, LocalNumber: s.e164, RemoteNumber: transferredNumber}, false)
+	s.clock.advance(90 * time.Second)
+	s.failing.fail("SET ended_at = ", 1)
+	s.Require().Error(s.service.EndLegs(s.ctx, hook, defaultCallType, callID, time.Time{}))
+	return callID
+}
+
+// writeLateAfterAFailedEnd is failToEndACallWithALegToWrite, and the sweep that writes the leg.
+func (s *MeteringSuite) writeLateAfterAFailedEnd(first, late int64, hook store.AppScope) {
+	s.failToEndACallWithALegToWrite(first, late, hook)
+	s.clock.advance(10 * time.Minute)
+
+	_, err := s.service.SweepLegs(s.ctx)
+	s.Require().NoError(err)
+}
+
+func (s *MeteringSuite) TestALegPinnedToTheDeploymentsAppWrittenLateEndsTheUnpinnedPhoneOfItsCall() {
+	pin := s.service.apps.DeploymentApp()
+
+	s.writeLateAfterAFailedEnd(0, pin, store.AppScope{App: pin, Unpinned: true})
+
+	s.Empty(s.openLegs())
+	s.Equal(pricing.Quantities{pricing.CallSeconds: 90}, s.row(ModelCallMinutes).Meters)
+}
+
+func (s *MeteringSuite) TestAnUnpinnedLegWrittenLateEndsThePhonePinnedToTheDeploymentsApp() {
+	pin := s.service.apps.DeploymentApp()
+
+	s.writeLateAfterAFailedEnd(pin, 0, store.AppScope{App: pin, Unpinned: true})
+
+	s.Empty(s.openLegs())
+	s.Equal(pricing.Quantities{pricing.CallSeconds: 90}, s.row(ModelCallMinutes).Meters)
+}
+
+func (s *MeteringSuite) TestBothLegsOfACallEndWithItWhenOneIsWrittenLongAfter() {
+	pin := s.service.apps.DeploymentApp()
+	callID := s.failToEndACallWithALegToWrite(0, pin, store.AppScope{App: pin, Unpinned: true})
+	end := s.clock.now()
+	s.clock.advance(eventLateness + time.Minute)
+
+	_, err := s.service.SweepLegs(s.ctx)
+
+	s.Require().NoError(err)
+	s.bothLegsEndedAt(callID, end)
+}
+
+func (s *MeteringSuite) TestBothLegsOfACallEndWithItWhenOneIsWrittenAsTheRouterStopsLongAfter() {
+	pin := s.service.apps.DeploymentApp()
+	callID := s.failToEndACallWithALegToWrite(pin, 0, store.AppScope{App: pin, Unpinned: true})
+	end := s.clock.now()
+	s.clock.advance(eventLateness + time.Minute)
+
+	s.service.StopLegSweep(s.ctx)
+
+	s.bothLegsEndedAt(callID, end)
+}
+
+// bothLegsEndedAt asserts that the caller's leg and the transfer's ended at end.
+func (s *MeteringSuite) bothLegsEndedAt(callID string, end time.Time) {
+	legs := s.legsOf(callID)
+	s.Require().Len(legs, 2)
+	for direction, leg := range legs {
+		s.Require().NotNil(leg.EndedAt, direction)
+		s.Equal(end, leg.EndedAt.UTC(), direction)
+	}
+}
+
+// Two apps can each have a call with the same type and id.
+func (s *MeteringSuite) TestALegOfAnotherAppWrittenLateLeavesThePhoneOfTheDeploymentsApp() {
+	s.writeLateAfterAFailedEnd(0, 4242, store.AppScope{App: 4242})
+
+	open := s.openLegs()
+	s.Require().Len(open, 1)
+	s.Equal(store.Inbound, open[0].Direction)
+}
+
 // The legs the sweep still holds when the router stops get a last write, once the database is
 // back, and are billed as the sweep would have.
 func (s *MeteringSuite) TestALegKeptWhenTheRouterStopsIsWrittenOnceMore() {

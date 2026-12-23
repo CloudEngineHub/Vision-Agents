@@ -257,7 +257,11 @@ func (s *Service) EndLegs(ctx context.Context, scope store.AppScope, callType, c
 	if s.store == nil {
 		return nil
 	}
-	at = s.eventAt(at)
+	return s.endCallLegs(ctx, scope, callType, callID, s.eventAt(at))
+}
+
+// endCallLegs is EndLegs at a time already judged by eventAt, or kept from then.
+func (s *Service) endCallLegs(ctx context.Context, scope store.AppScope, callType, callID string, at time.Time) error {
 	s.unopened.end(scope, callType, callID, at)
 	ended, err := s.store.CallLegs.EndCall(ctx, scope, callType, callID, at, s.now())
 	if err != nil {
@@ -425,9 +429,10 @@ func (u *unopenedLegs) take(stop bool) []unopenedLeg {
 }
 
 // openUnopened writes the row of each leg OpenLeg could not, and follows it as OpenLeg would.
-// A leg whose call ended meanwhile ends then, as EndLegs would have ended its row: its phone's
-// leave may never come. A write that fails in a way a retry may pass leaves it and those after
-// it for the next sweep, or, once the sweep has stopped, logs them.
+// A leg whose call ended meanwhile ends then, and so does every other open leg of that call in
+// its app, as EndLegs would have ended them: their phones' leaves may never come. A write that
+// fails in a way a retry may pass leaves it and those after it for the next sweep, or, once the
+// sweep has stopped, logs them.
 func (s *Service) openUnopened(ctx context.Context, stop bool) {
 	kept := s.unopened.take(stop)
 	for i := range kept {
@@ -443,8 +448,7 @@ func (s *Service) openUnopened(ctx context.Context, stop bool) {
 		}
 		s.recorded(ctx, leg, opened, err)
 		if opened && leg.EndedAt == nil && !kept[i].ended.IsZero() {
-			scope := store.AppScope{App: leg.StreamAppPK, Unpinned: leg.StreamAppPK == 0}
-			if err := s.EndLegs(ctx, scope, leg.CallType, leg.CallID, kept[i].ended); err != nil {
+			if err := s.endCallLegs(ctx, s.appOf(leg.StreamAppPK), leg.CallType, leg.CallID, kept[i].ended); err != nil {
 				s.logger.Error("could not end a call leg written after its call ended; the sweep ends it at the longest a call lasts",
 					"call", leg.CallType+":"+leg.CallID, "vendor", leg.Vendor, "error", err)
 			}

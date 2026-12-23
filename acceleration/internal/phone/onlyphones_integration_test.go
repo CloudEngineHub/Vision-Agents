@@ -920,6 +920,25 @@ func (s *MeteringSuite) TestALegPinnedToTheDeploymentsAppFindsTheUnpinnedPhoneOf
 	s.True(s.endedAtStream(defaultCallType, callID))
 }
 
+// The caller's leg names the deployment's app by id, and the transfer's leg, written after its
+// phone left, has no pin.
+func (s *MeteringSuite) TestAnUnpinnedLegFindsThePhoneOfItsCallPinnedToTheDeploymentsApp() {
+	s.service.agentJoinTimeout = 0
+	hook := store.AppScope{App: s.service.apps.DeploymentApp(), Unpinned: true}
+	callID := "call-" + uuid.NewString()
+	s.service.OpenLeg(s.ctx, s.owner(), store.CallLeg{CallType: defaultCallType, CallID: callID, StreamSessionID: "session-1",
+		StreamAppPK: hook.App, Vendor: s.vendor.vendor, Direction: store.Inbound, LocalNumber: s.e164, Country: "US"}, true)
+	s.Require().NoError(s.service.Connect(s.ctx, hook, defaultCallType, callID, "session-1", callerSession, callerNumber, time.Time{}))
+	s.Require().NoError(s.service.Connect(s.ctx, hook, defaultCallType, callID, "session-1", transferredSession, transferredNumber, time.Time{}))
+	s.Require().NoError(s.service.Left(s.ctx, hook, defaultCallType, callID, transferredSession, time.Time{}))
+	s.deployment.PutCallParticipants(defaultCallType, callID, callerIn)
+
+	s.service.OpenLeg(s.ctx, s.owner(), store.CallLeg{CallType: defaultCallType, CallID: callID, StreamSessionID: "session-1",
+		Vendor: s.vendor.vendor, Direction: store.Outbound, LocalNumber: s.e164, RemoteNumber: transferredNumber}, false)
+
+	s.True(s.endedAtStream(defaultCallType, callID))
+}
+
 func (s *MeteringSuite) TestALegPinnedToTheDeploymentsAppSharesTheCheckOfTheHooks() {
 	callID, hook, open := s.deploymentPinned()
 	waits := s.waitsInOrder(s.service)

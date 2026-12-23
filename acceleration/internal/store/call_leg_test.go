@@ -1440,3 +1440,174 @@ CREATE TRIGGER refuse_home BEFORE INSERT ON call_homes FOR EACH ROW EXECUTE FUNC
 	_, err = s.store.CallLegs.GetByToken(s.ctx, token)
 	s.Error(err, "the leg was kept")
 }
+
+func (s *StoreSuite) TestTheLegLeftBehindIsTheOnlyOpenOneAfterATransfer() {
+	app, callType, scope := int64(7), "default", AppScope{App: 7}
+	open := func(callID, direction, phone string, dialed time.Time, ended *time.Time) {
+		leg := CallLeg{CustomerID: "app", StreamAppPK: app, CallType: callType, CallID: callID, StreamSessionID: "sfu-" + phone,
+			ParticipantSession: phone, Vendor: "telnyx", Direction: direction, DialedAt: dialed, EndedAt: ended}
+		if phone != "" {
+			leg.StartedAt = &dialed
+		}
+		opened, err := s.store.CallLegs.Open(s.ctx, &leg)
+		s.Require().NoError(err)
+		s.Require().True(opened)
+	}
+	left := func(scope AppScope, callID string) string {
+		leg, found, err := s.store.CallLegs.LeftBehind(s.ctx, scope, "default", callID)
+		s.Require().NoError(err)
+		if !found {
+			return ""
+		}
+		return leg.ParticipantSession
+	}
+	later, before := s.base.Add(time.Minute), s.base.Add(-time.Minute)
+
+	s.Equal(1, s.countQueries(func() { s.Empty(left(scope, "video")) }), "a call with no phone costs one read")
+
+	open("caller-left", Inbound, "caller-1", s.base, &later)
+	open("caller-left", Outbound, "human-1", s.base, nil)
+	s.Equal(2, s.countQueries(func() { s.Equal("human-1", left(scope, "caller-left")) }))
+	app = 8
+	open("caller-left", Outbound, "person-1", s.base, nil)
+	app = 7
+	s.Equal("human-1", left(scope, "caller-left"), "another app's call of the same id adds no leg")
+	s.Empty(left(AppScope{App: 8}, "caller-left"), "nobody left that app's call")
+	callType = "livestream"
+	open("caller-left", Outbound, "person-2", s.base, nil)
+	open("no-transfer", Outbound, "person-4", s.base, &later)
+	callType = "default"
+	s.Equal("human-1", left(scope, "caller-left"), "a call of another type with the same id adds no leg")
+	legs, err := s.store.CallLegs.OfParticipants(s.ctx, scope, "default", "caller-left", []string{"person-2"})
+	s.Require().NoError(err)
+	s.Empty(legs, "the phone of a call of another type")
+	s.Zero(s.countQueries(func() { _, _ = s.store.CallLegs.OfParticipants(s.ctx, scope, "default", "caller-left", nil) }))
+
+	open("human-left", Outbound, "human-2", s.base, &later)
+	open("human-left", Inbound, "caller-2", s.base, nil)
+	s.Equal("caller-2", left(scope, "human-left"))
+
+	open("no-transfer", Outbound, "person-3", s.base, nil)
+	s.Empty(left(scope, "no-transfer"))
+
+	open("unanswered", Outbound, "", s.base, &later)
+	open("unanswered", Outbound, "person-9", s.base, nil)
+	s.Empty(left(scope, "unanswered"), "nobody answered the other leg")
+
+	open("rings", Outbound, "human-4", s.base, &later)
+	open("rings", Inbound, "caller-4", s.base, nil)
+	open("rings", Outbound, "", s.base, nil)
+	s.Equal("caller-4", left(scope, "rings"), "a phone that rings is not in the call")
+
+	open("two-phones", Outbound, "caller-9", s.base, &later)
+	open("two-phones", Outbound, "human-9", s.base, nil)
+	open("two-phones", Outbound, "human-10", s.base, nil)
+	s.Empty(left(scope, "two-phones"), "two phones are still in the call")
+
+	open("nobody", Outbound, "caller-11", s.base, &later)
+	open("nobody", Outbound, "", s.base, nil)
+	s.Empty(left(scope, "nobody"), "no phone is left to check")
+
+	open("earlier", Outbound, "person-5", before.Add(-time.Minute), &before)
+	open("earlier", Outbound, "person-6", s.base, nil)
+	s.Empty(left(scope, "earlier"), "the other phone was in an earlier call")
+}
+
+func (s *StoreSuite) TestAPhoneThatLeftBeforeTheDialCountsOnlyInTheSameStreamSession() {
+	before := s.base.Add(-time.Second)
+	open := func(callID string, change func(*CallLeg)) {
+		leg := CallLeg{CustomerID: "app", StreamAppPK: 7, CallType: "default", CallID: callID, Vendor: "telnyx",
+			Direction: Outbound, DialedAt: s.base, StartedAt: &s.base}
+		change(&leg)
+		opened, err := s.store.CallLegs.Open(s.ctx, &leg)
+		s.Require().NoError(err)
+		s.Require().True(opened)
+	}
+	staying := func(callID, session string) {
+		open(callID, func(leg *CallLeg) { leg.StreamSessionID, leg.ParticipantSession = session, "staying" })
+	}
+	gone := func(callID, session string, ended time.Time, change ...func(*CallLeg)) {
+		open(callID, func(leg *CallLeg) {
+			leg.StreamSessionID, leg.ParticipantSession, leg.EndedAt = session, "gone", &ended
+			leg.DialedAt, leg.StartedAt = ended.Add(-time.Minute), nil
+			for _, apply := range change {
+				apply(leg)
+			}
+		})
+	}
+	found := func(callID string) bool {
+		_, found, err := s.store.CallLegs.LeftBehind(s.ctx, AppScope{App: 7}, "default", callID)
+		s.Require().NoError(err)
+		return found
+	}
+
+	staying("same-session", "sfu-1")
+	gone("same-session", "sfu-1", before)
+	s.True(found("same-session"), "the phone hung up before the dial of the one that stays")
+
+	staying("other-session", "sfu-2")
+	gone("other-session", "sfu-1", before)
+	s.False(found("other-session"), "the phone that left was in an earlier call with this id")
+
+	staying("no-session", "")
+	gone("no-session", "", before)
+	s.False(found("no-session"), "two legs with no session are not known to share one")
+
+	staying("at-the-dial", "")
+	gone("at-the-dial", "", s.base)
+	s.True(found("at-the-dial"), "a phone that left as the dial was taken is part of this call")
+
+	answered := s.base.Add(10 * time.Second)
+	open("during-the-ring", func(leg *CallLeg) { leg.ParticipantSession, leg.StartedAt = "staying", &answered })
+	gone("during-the-ring", "", s.base.Add(time.Second))
+	s.True(found("during-the-ring"), "a phone that left while the other one rang is part of this call")
+
+	open("caller-stays", func(leg *CallLeg) {
+		leg.Direction, leg.StreamSessionID, leg.ParticipantSession = Inbound, "sfu-1", "caller"
+		leg.DialedAt = s.base.Add(-time.Minute)
+	})
+	gone("caller-stays", "sfu-1", s.base)
+	s.True(found("caller-stays"), "the transferred phone left the caller behind")
+
+	staying("other-app", "sfu-1")
+	gone("other-app", "sfu-1", before, func(leg *CallLeg) { leg.StreamAppPK = 8 })
+	s.False(found("other-app"), "another app's call of the same id")
+
+	staying("other-type", "sfu-1")
+	gone("other-type", "sfu-1", before, func(leg *CallLeg) { leg.CallType = "livestream" })
+	s.False(found("other-type"), "a call of another type with the same id")
+}
+
+func (s *StoreSuite) TestAPhoneCanRingUntilItAnswersOrItsWindowEnds() {
+	since := s.base.Add(-2 * time.Minute)
+	open := func(callID string, change func(*CallLeg)) {
+		leg := CallLeg{CustomerID: "app", StreamAppPK: 7, CallType: "default", CallID: callID, Vendor: "telnyx",
+			Direction: Outbound, DialedAt: s.base}
+		change(&leg)
+		opened, err := s.store.CallLegs.Open(s.ctx, &leg)
+		s.Require().NoError(err)
+		s.Require().True(opened)
+	}
+	canRing := func(scope AppScope, callType, callID string) bool {
+		ringing, err := s.store.CallLegs.CanRing(s.ctx, scope, callType, callID, since)
+		s.Require().NoError(err)
+		return ringing
+	}
+	own := AppScope{App: 7}
+
+	s.Equal(1, s.countQueries(func() { s.False(canRing(own, "default", "nobody")) }))
+
+	open("rings", func(leg *CallLeg) { leg.DialedAt = since.Add(time.Microsecond) })
+	s.True(canRing(own, "default", "rings"))
+	s.False(canRing(AppScope{App: 8, Unpinned: true}, "default", "rings"), "another app's call of the same id")
+	s.False(canRing(own, "livestream", "rings"), "a call of another type with the same id")
+
+	open("rang-out", func(leg *CallLeg) { leg.DialedAt = since })
+	s.False(canRing(own, "default", "rang-out"))
+
+	open("answered", func(leg *CallLeg) { leg.StartedAt = &leg.DialedAt })
+	s.False(canRing(own, "default", "answered"))
+
+	open("ended", func(leg *CallLeg) { leg.EndedAt = &leg.DialedAt })
+	s.False(canRing(own, "default", "ended"))
+}

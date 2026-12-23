@@ -464,6 +464,62 @@ func (r *CallLegs) HasParticipant(ctx context.Context, scope AppScope, callType,
 	return known, nil
 }
 
+// OfParticipants returns the legs of the call, open or ended, whose phone is one of participants.
+func (r *CallLegs) OfParticipants(ctx context.Context, scope AppScope, callType, callID string, participants []string) ([]CallLeg, error) {
+	if len(participants) == 0 {
+		return nil, nil
+	}
+	var legs []CallLeg
+	err := r.store.shard.NewSelect().Model(&legs).
+		Where("call_type = ?", callType).Where("call_id = ?", callID).
+		Where("participant_session IN (?)", bun.In(participants)).ApplyQueryBuilder(scope.where).Scan(ctx)
+	if err != nil {
+		return nil, stack.Wrap(fmt.Errorf("store: call legs of participants: %w", err))
+	}
+	return legs, nil
+}
+
+// LeftBehind returns the leg of the only phone that is in a call which another phone left after a
+// transfer. A leg whose phone has not joined does not count.
+func (r *CallLegs) LeftBehind(ctx context.Context, scope AppScope, callType, callID string) (CallLeg, bool, error) {
+	var joined []CallLeg
+	err := r.store.shard.NewSelect().Model(&joined).
+		Where("call_type = ?", callType).Where("call_id = ?", callID).
+		Where("ended_at IS NULL").Where("started_at IS NOT NULL").ApplyQueryBuilder(scope.where).Scan(ctx)
+	if err != nil {
+		return CallLeg{}, false, stack.Wrap(fmt.Errorf("store: phones in a call: %w", err))
+	}
+	if len(joined) != 1 {
+		return CallLeg{}, false, nil
+	}
+	// A phone that left before the dial counts only if it was in the same Stream session.
+	found, err := r.store.shard.NewSelect().Model((*CallLeg)(nil)).
+		Where("call_type = ?", callType).Where("call_id = ?", callID).
+		Where("participant_session <> ''").Where("ended_at IS NOT NULL").
+		WhereGroup(" AND ", func(q *bun.SelectQuery) *bun.SelectQuery {
+			return q.Where("ended_at >= ?", joined[0].DialedAt).
+				WhereOr("stream_session_id <> '' AND stream_session_id = ?", joined[0].StreamSessionID)
+		}).
+		ApplyQueryBuilder(scope.where).Exists(ctx)
+	if err != nil {
+		return CallLeg{}, false, stack.Wrap(fmt.Errorf("store: ended legs of a call: %w", err))
+	}
+	return joined[0], found, nil
+}
+
+// CanRing reports whether a phone of the call has not joined yet and can still ring. As in CountOpen,
+// a leg dialled at ringingSince or before cannot.
+func (r *CallLegs) CanRing(ctx context.Context, scope AppScope, callType, callID string, ringingSince time.Time) (bool, error) {
+	ringing, err := r.store.shard.NewSelect().Model((*CallLeg)(nil)).
+		Where("call_type = ?", callType).Where("call_id = ?", callID).
+		Where("ended_at IS NULL").Where("started_at IS NULL").WhereGroup(" AND ", upOrRinging(ringingSince)).
+		ApplyQueryBuilder(scope.where).Exists(ctx)
+	if err != nil {
+		return false, stack.Wrap(fmt.Errorf("store: call can ring: %w", err))
+	}
+	return ringing, nil
+}
+
 // EndParticipant ends the open leg of a phone that left a call, at at (falling back to now
 // if at precedes started_at), and returns it.
 func (r *CallLegs) EndParticipant(ctx context.Context, scope AppScope, callType, callID, participant string,
@@ -548,12 +604,17 @@ func countOpen(ctx context.Context, db bun.IDB, organizationID string, ringingSi
 		ColumnExpr("count(*) AS total").
 		ColumnExpr("count(*) FILTER (WHERE call_type = ? AND call_id = ?) AS in_call", callType, callID).
 		Where("organization_id = ?", organizationID).Where("ended_at IS NULL").
-		WhereGroup(" AND ", func(q *bun.SelectQuery) *bun.SelectQuery {
-			return q.Where("started_at IS NOT NULL").WhereOr("dialed_at > ?", ringingSince.UTC()).
-				WhereOr("placed_at > ?", ringingSince.UTC())
-		}).
+		WhereGroup(" AND ", upOrRinging(ringingSince)).
 		Scan(ctx, &found)
 	return found, err
+}
+
+// upOrRinging keeps only the open legs whose phone has joined or can still ring.
+func upOrRinging(ringingSince time.Time) func(*bun.SelectQuery) *bun.SelectQuery {
+	return func(q *bun.SelectQuery) *bun.SelectQuery {
+		return q.Where("started_at IS NOT NULL").WhereOr("dialed_at > ?", ringingSince.UTC()).
+			WhereOr("placed_at > ?", ringingSince.UTC())
+	}
 }
 
 // Sweep ends the legs of this shard open longer than longest at now: one whose phone

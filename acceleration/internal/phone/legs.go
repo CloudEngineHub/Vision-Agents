@@ -127,10 +127,24 @@ func (s *Service) recorded(ctx context.Context, leg store.CallLeg, opened bool, 
 	case leg.EndedAt != nil:
 		// Its phone joined and left before it was recorded.
 		s.settleLegs(ctx, []store.CallLeg{leg})
+		// Only a leg the router dialled can be a transfer's. A router that stops skips the Stream
+		// request, because it has seconds left to write the other legs.
+		if leg.Direction == store.Outbound && !s.stopping() {
+			s.endIfOnlyPhones(ctx, s.appOf(leg.StreamAppPK), leg)
+		}
 	case leg.StartedAt != nil:
 		s.told(ctx, leg)
 		s.awaitAgent(ctx, leg)
 	}
+}
+
+// appOf is the scope of the Stream app a pin names, the same one a hook of that app has.
+func (s *Service) appOf(pin int64) store.AppScope {
+	var deployment int64
+	if s.apps != nil {
+		deployment = s.apps.DeploymentApp()
+	}
+	return store.AppOf(pin, deployment)
 }
 
 // Connect starts the leg of a phone that joined a call: the caller of a call that arrived, or
@@ -194,7 +208,9 @@ func (s *Service) Connect(ctx context.Context, scope store.AppScope, callType, c
 			}
 		}
 	}
-	return s.store.CallParticipants.Forget(ctx, scope, callType, callID, participant, left)
+	// The router has applied the stored leave, so the leave is deleted even if Stream cancelled
+	// the request during the check.
+	return s.store.CallParticipants.Forget(context.WithoutCancel(ctx), scope, callType, callID, participant, left)
 }
 
 // Left ends the leg of a phone that left a call at at (or now, when zero), and bills its

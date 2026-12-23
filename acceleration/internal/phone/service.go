@@ -72,10 +72,11 @@ type Service struct {
 	// connecting, when set, runs in Connect between reading the phone's kept leave and
 	// connecting its leg, where a leave delivered at the same moment lands.
 	connecting func()
-	// agentJoinTimeout is how long an answered outbound leg waits before the agent check
-	// (awaitAgent). Zero turns the check off. agentWait is the timer of that wait.
+	// agentJoinTimeout is how long an agent check waits before it looks: after an answer (awaitAgent)
+	// or after a leave (checkAfterLeave). Zero turns the checks off. agentWait is the timer of that wait.
 	agentJoinTimeout time.Duration
 	agentWait        func(time.Duration) <-chan time.Time
+	leaves           leaveChecks
 	// closing is closed by Close, which stops the agent checks still waiting.
 	closing   chan struct{}
 	closeOnce sync.Once
@@ -118,8 +119,9 @@ type ServiceOptions struct {
 	// Now is the clock call legs are timed by. Nil is the wall clock.
 	Now func() time.Time
 	// AgentJoinTimeout is how long the person who answered a placed call waits for someone
-	// else to be in the call. After it, a call with only the person in it is ended. Zero turns
-	// the check off, as phone.agent_join_timeout 0 does.
+	// else to be in the call. After it, a call with only the person in it is ended. A check after
+	// somebody leaves a transferred call waits this long too. Zero turns the checks off, as
+	// phone.agent_join_timeout 0 does.
 	AgentJoinTimeout time.Duration
 	Logger           *slog.Logger
 }
@@ -1495,11 +1497,7 @@ func (s *Service) call(ctx context.Context, request CallRequest, sent *bool) (Pl
 	// the customer's.
 	var on *store.NamedCall
 	if request.SessionID != "" && !request.MintedID {
-		var deployment int64
-		if s.apps != nil {
-			deployment = s.apps.DeploymentApp()
-		}
-		on = &store.NamedCall{Scope: store.AppOf(pin, deployment)}
+		on = &store.NamedCall{Scope: s.appOf(pin)}
 		if request.Holder != nil {
 			app := pin
 			if on.Scope.Unpinned {

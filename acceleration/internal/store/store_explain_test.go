@@ -542,6 +542,18 @@ func (s *ExplainSuite) TestReads() {
 			_, err := store.CallLegs.HasParticipant(ctx, app, "default", "stream-100", "phone-100")
 			return err
 		}},
+		{name: "CallLegs.OfParticipants", index: "call_legs_participant_idx", run: func(ctx context.Context, store *Store) error {
+			_, err := store.CallLegs.OfParticipants(ctx, app, "default", "stream-100", []string{"phone-100", "phone-101"})
+			return err
+		}},
+		{name: "CallLegs.LeftBehind", index: "call_legs_participant_idx", run: func(ctx context.Context, store *Store) error {
+			_, _, err := store.CallLegs.LeftBehind(ctx, app, "default", "stream-100")
+			return err
+		}},
+		{name: "CallLegs.CanRing", index: "call_legs_call_idx", run: func(ctx context.Context, store *Store) error {
+			_, err := store.CallLegs.CanRing(ctx, app, "default", "stream-100", s.base.Add(-time.Minute))
+			return err
+		}},
 		{name: "CallLegs.EndParticipant", index: "call_legs_call_idx", run: func(ctx context.Context, store *Store) error {
 			_, err := store.CallLegs.EndParticipant(ctx, app, "default", "stream-200", "phone-200", s.base, s.base)
 			return err

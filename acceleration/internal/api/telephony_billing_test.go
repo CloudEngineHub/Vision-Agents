@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ import (
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/channels"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation/chattest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dispatch"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dlc"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/node"
@@ -439,6 +441,64 @@ func (s *TelephonyBillingSuite) TestAJoinOrLeaveTheDatabaseCouldNotTakeIsAnswere
 	s.Equal(http.StatusServiceUnavailable, s.participant("joined", callID, "sip-+15125550123", "phone-1"))
 	s.Equal(http.StatusServiceUnavailable, s.participant("left", callID, "sip-+15125550123", "phone-1"))
 	s.Equal(http.StatusOK, s.participant("joined", callID, "agent-1", "agent-session"), "nobody's minutes ride on the agent")
+	s.Equal(http.StatusOK, s.participant("left", callID, "agent-1", "agent-session"), "nor on the agent's leave")
+}
+
+// checksAgents gives the router a phone service that waits a millisecond before each agent check.
+func (s *RouterSuite) checksAgents() {
+	config, err := phone.DefaultConfig()
+	s.Require().NoError(err)
+	service, err := phone.NewService(phone.ServiceOptions{
+		Registry: vendors.Registry(config), Store: s.store, Stream: phone.NewStreamFromClient(s.chat.Client),
+		Logger: slog.New(slog.DiscardHandler), AgentJoinTimeout: time.Millisecond,
+	})
+	s.Require().NoError(err)
+	kept := s.router.phone
+	s.router.phone = service
+	s.T().Cleanup(func() { s.router.phone = kept })
+}
+
+// onePhoneLeft makes a call after a transfer in the deployment's app. One phone left it, and only
+// the other phone is in it.
+func (s *RouterSuite) onePhoneLeft() string {
+	callID, now := s.utils.uuid(), time.Now()
+	for session, ended := range map[string]*time.Time{"phone-1": &now, "phone-2": nil} {
+		_, err := s.store.CallLegs.Open(context.Background(), &store.CallLeg{CustomerID: s.customerID(), CallType: "default", CallID: callID,
+			ParticipantSession: session, Vendor: "telnyx", Direction: store.Outbound, DialedAt: now, StartedAt: &now, EndedAt: ended})
+		s.Require().NoError(err)
+	}
+	s.chat.PutCallParticipants("default", callID, chattest.Participant{UserID: "sip-+15125550124", UserSessionID: "phone-2"})
+	return callID
+}
+
+// asksStream reports whether Stream got a request about the call whose path ends in suffix.
+func (s *RouterSuite) asksStream(callID, suffix string) bool {
+	return slices.ContainsFunc(s.chat.Requests(s.chat.Key), func(request chattest.Request) bool {
+		return strings.Contains(request.Path, "/video/call/default/"+callID) && strings.HasSuffix(request.Path, suffix)
+	})
+}
+
+// The agent has no leg, so this test checks that its leave through the hook still ends the call.
+func (s *TelephonyBillingSuite) TestAnAgentLeavingLastAfterATransferEndsTheCall() {
+	s.checksAgents()
+	callID := s.onePhoneLeft()
+
+	s.Require().Equal(http.StatusOK, s.participant("joined", callID, "agent-1", "agent-session"))
+	s.Never(func() bool { return s.asksStream(callID, "") }, 300*time.Millisecond, 10*time.Millisecond, "a join starts no check")
+	s.Require().Equal(http.StatusOK, s.participant("left", callID, "agent-1", "agent-session"))
+
+	s.Eventually(func() bool { return s.asksStream(callID, "/mark_ended") }, settleFor, 10*time.Millisecond)
+}
+
+// Stream delivers a leave again. A phone's leg has ended by then, so only a check like the agent's
+// could ask Stream about the call.
+func (s *TelephonyBillingSuite) TestAPhonesLeaveThroughTheHookStartsNoCheckLikeTheAgents() {
+	s.checksAgents()
+	callID := s.onePhoneLeft()
+
+	s.Require().Equal(http.StatusOK, s.participant("left", callID, "sip-+15125550123", "phone-1"))
+
+	s.Never(func() bool { return s.asksStream(callID, "") }, 300*time.Millisecond, 10*time.Millisecond)
 }
 
 func (s *TelephonyBillingSuite) TestALegOfACountryWithNoRateIsBillableWorkWithNoPrice() {

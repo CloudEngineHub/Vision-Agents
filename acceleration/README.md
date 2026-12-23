@@ -3232,7 +3232,16 @@ the answered leg lands somewhere an agent can be waiting. The response says whic
 is, and an agent that is not in it hears nothing when the person picks up. After
 `phone.agent_join_timeout` (10 s by default) from the answer, the router asks Stream who is in
 the call. If only the person is there, it ends the call. If Stream does not answer, the call
-continues. `0` turns this check off.
+continues. After a transfer, the router also makes this check in two cases. The first case is that
+anybody who is not a phone leaves (the agent or an app user) and one phone is left. The second case
+is that a phone leaves, and one phone stays in the call with the agent or an app user. In both cases
+the router ends the call only if that phone is alone two times in a row, with a wait before each
+time, so by default the call ends 10 to 20 seconds after the last leave. It can end sooner if the
+phone was answered less than 10 seconds before, because the check after the answer still runs. While
+another phone can still ring, a check that a leave started does not end the call. `0` turns all these
+checks off. One case is still open. If a phone's join arrived before the router wrote its leg, that
+leg has no Stream session. A caller who hung up before the transfer was dialled is then not counted,
+and the agent's leave starts no check for the transferred phone.
 
 Vendors do not agree on what a call can be asked for, so a provider declares which terms its
 API can express and a call naming one it cannot is refused rather than placed without it. A

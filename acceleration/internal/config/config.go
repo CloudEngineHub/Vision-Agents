@@ -629,10 +629,12 @@ type Episodes struct {
 
 // Phone is how the router treats the phone calls it places.
 type Phone struct {
-	// AgentJoinTimeout is how long a person who answered a call the router placed waits for
-	// someone else to be in the call. After it, the router asks Stream who is in the call. A
-	// call with only the person in it is ended. Zero turns the check off. One setting for the
-	// whole router.
+	// AgentJoinTimeout is how long the router waits before it asks Stream who is in a call, and it
+	// ends a call that has only a phone in it. The wait starts when a person answers a call that the
+	// router placed. After a transfer, it also starts when somebody who is not a phone leaves and one
+	// phone is left, or when a phone leaves and one phone is left with somebody else. A check that a
+	// leave starts ends the call only when the phone is alone after two waits in a row and no other
+	// phone can still ring. Zero turns all these checks off. The value is one setting for the whole router.
 	AgentJoinTimeout time.Duration `koanf:"agent_join_timeout"`
 	// EchoCancellation takes the agent's voice out of what a phone caller's line sends back
 	// (internal/echocancel), before anything of the agent's hears it: a phone with no echo

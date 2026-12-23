@@ -118,7 +118,7 @@ func (s *ConnectorEventsSuite) TestACustomConnectorsEventIsCountedAsCustom() {
 	s.Require().NoError(err)
 	s.Require().NoError(response.Body.Close())
 
-	s.Equal(http.StatusNotFound, response.StatusCode, "its manifest has no channel")
+	s.Equal(http.StatusUnauthorized, response.StatusCode, "its manifest has no channel")
 	s.Greater(eventsOf("custom", eventRefused), before)
 	s.Zero(eventSeries(connector))
 }
@@ -149,7 +149,7 @@ func (s *SlackChannelSuite) TestAnEventOnTheProviderAppRouteOfAnIdNobodyDefinedI
 	unknown := "no_such_connector_" + strings.ReplaceAll(s.utils.uuid(), "-", "")
 	status, _ := s.slack.Deliver(s.server.URL+providerAppEventsPath+unknown+"/A"+s.utils.uuid(), s.secret,
 		[]byte(`{"synthetic":"unknown"}`), 0)
-	s.Equal(http.StatusNotFound, status)
+	s.Equal(http.StatusUnauthorized, status)
 	s.Zero(eventSeries(unknown), "a provider app nobody holds")
 
 	// Not a custom_ id, so the label of a counted event would be the id itself, which no other
@@ -170,10 +170,14 @@ provider_app_id, signing_secret_sealed, signing_kek_version) VALUES (?, ?, ?, ?,
 		s.Require().NoError(err)
 	})
 
+	before := len(s.logged.String())
 	status, _ = s.slack.Deliver(s.server.URL+providerAppEventsPath+connector+"/"+appID, secret, []byte(`{"synthetic":"gone"}`), 0)
 
-	s.Equal(http.StatusNotFound, status)
+	s.Equal(http.StatusUnauthorized, status)
 	s.Zero(eventSeries(connector), "an event no definition reads is not counted")
+	s.Contains(s.since(before), `level=INFO msg="dropped a provider app's event: the customer has no definition of the connector" `+
+		"connector="+connector+" provider_app="+appID+" app_id="+s.customerID())
+	s.answeredAsABadSignature(connector + "/" + appID)
 }
 
 // An event the forwarder fails to queue is answered 500 so the provider delivers it again, and

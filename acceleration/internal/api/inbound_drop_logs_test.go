@@ -89,7 +89,7 @@ func (s *SlackChannelSuite) TestAnEventForAProviderAppNobodyHoldsIsLoggedAtInfo(
 	status, _ := s.slack.Deliver(s.server.URL+providerAppEventsPath+"slack_bot/"+unknown, s.secret,
 		s.message("U0000ALICE", "synthetic unknown text", "1759740000.004600", ""), 0)
 
-	s.Equal(http.StatusNotFound, status, "as before")
+	s.Equal(http.StatusUnauthorized, status)
 	logged := s.since(before)
 	s.Contains(logged, `level=INFO msg="dropped a provider app's event: no customer holds the provider app with a signing secret" `+
 		"connector=slack_bot provider_app="+unknown)
@@ -97,7 +97,7 @@ func (s *SlackChannelSuite) TestAnEventForAProviderAppNobodyHoldsIsLoggedAtInfo(
 }
 
 // A provider app of a connector whose channel does not read the app's events (github has no
-// channel) takes none: 404 as before, and a line that says why.
+// channel) takes none. It gets the answer to a bad signature, and the log has a line that says why.
 func (s *SlackChannelSuite) TestAnEventForAProviderAppOfAConnectorWithoutAChannelIsLoggedAtInfo() {
 	appID := "synthetic-github-" + s.utils.uuid()
 	secret := "synthetic-github-signing-" + s.utils.uuid()
@@ -116,9 +116,8 @@ func (s *SlackChannelSuite) TestAnEventForAProviderAppOfAConnectorWithoutAChanne
 	})
 	before := len(s.logged.String())
 
-	status, _ := s.slack.Deliver(s.server.URL+providerAppEventsPath+"github/"+appID, secret, []byte(`{"synthetic":"github"}`), 0)
+	s.answeredAsABadSignature("github/" + appID)
 
-	s.Equal(http.StatusNotFound, status, "as before")
 	s.Contains(s.since(before), `level=INFO msg="dropped a provider app's event: the connector reads no provider app's events" `+
 		"connector=github provider_app="+appID+" app_id="+s.customerID())
 }

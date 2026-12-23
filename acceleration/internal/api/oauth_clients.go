@@ -575,7 +575,7 @@ func checkOAuthClient(manifest core.Manifest, sent ConnectorOAuthClientRequest) 
 		(!slices.Contains(manifest.Schemes, oauth2code.Name) && !manifest.ReadsProviderAppEvents()) {
 		return stack.Wrap(fmt.Errorf("the connector with ID %q does not accept your own OAuth client", quote.Value(manifest.ID)))
 	}
-	// The events route answers 404 for a provider app without its signing secret.
+	// The events route takes no events for a provider app without its signing secret.
 	if !slices.Contains(manifest.Schemes, oauth2code.Name) {
 		id := quote.Value(manifest.ID)
 		unused := fmt.Sprintf("the connector with ID %q takes no OAuth client: remove this field", id)
@@ -754,13 +754,9 @@ func openOAuthClient(ctx context.Context, records *store.Store, secrets *auth.Se
 // verified (resealSigningSecret).
 func ProviderApp(ctx context.Context, records *store.Store, secrets *auth.Sealer, dataKeys *appkeys.Keys,
 	connectorID, providerAppID string) (store.ConnectorOAuthClient, string, error) {
-	record, err := records.ConnectorOAuthClients.GetByProviderApp(ctx, connectorID, providerAppID)
+	record, err := providerAppWithSecret(ctx, records, connectorID, providerAppID)
 	if err != nil {
 		return store.ConnectorOAuthClient{}, "", err
-	}
-	if len(record.SigningSecretSealed) == 0 {
-		return store.ConnectorOAuthClient{}, "", stack.Wrap(fmt.Errorf("%w: provider app %s of %s has no signing secret",
-			store.ErrNoConnectorOAuthClient, providerAppID, connectorID))
 	}
 	aad := providerAppAAD(record.CustomerID, record.ConnectorID, record.ProviderAppID)
 	secret, err := openOAuthSecret(ctx, secrets, dataKeys, newSigningSecretRecord(record), record.SigningSecretSealed,
@@ -770,6 +766,20 @@ func ProviderApp(ctx context.Context, records *store.Store, secrets *auth.Sealer
 			providerAppID, connectorID, err))
 	}
 	return record, secret, nil
+}
+
+// providerAppWithSecret is the provider app record that holds a signing secret, left sealed. A
+// record without one is store.ErrNoConnectorOAuthClient.
+func providerAppWithSecret(ctx context.Context, records *store.Store, connectorID, providerAppID string) (store.ConnectorOAuthClient, error) {
+	record, err := records.ConnectorOAuthClients.GetByProviderApp(ctx, connectorID, providerAppID)
+	if err != nil {
+		return store.ConnectorOAuthClient{}, err
+	}
+	if len(record.SigningSecretSealed) == 0 {
+		return store.ConnectorOAuthClient{}, stack.Wrap(fmt.Errorf("%w: provider app %s of %s has no signing secret",
+			store.ErrNoConnectorOAuthClient, providerAppID, connectorID))
+	}
+	return record, nil
 }
 
 // resealSigningSecret seals a provider app's signing secret again once a request has been

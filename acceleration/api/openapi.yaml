@@ -23392,7 +23392,7 @@ paths:
       summary: Classify text
   /v1/connectors/events/{connector_id}/{provider_app_id}:
     get:
-      description: Answers the check that a provider does on the events URL of a provider app before it sends events, for example the Verify Token check of Meta for the WhatsApp webhook of a customer. Only a connector whose manifest declares channel.handshake answers it. The verify token is the ID of the provider app in the URL. The router still checks each event with the secret of the app. If hub.mode is subscribe, hub.verify_token is the ID of the provider app, and hub.challenge has only digits, the response is the challenge as text/plain. For another connector, a provider app that does not exist, or a deployment without connectors, the response is a 405. It has no authentication. Only the provider calls it.
+      description: Answers the check that a provider does on the events URL of a provider app before it sends events, for example the Verify Token check of Meta for the WhatsApp webhook of a customer. Only a connector whose manifest declares channel.handshake answers it. The verify token is the ID of the provider app in the URL. The router still checks each event with the secret of the app. If hub.mode is subscribe, hub.verify_token is the ID of the provider app, and hub.challenge has only digits, the response is the challenge as text/plain. In every other case, for example a query that does not match or a provider app that does not exist, the response is a 405. It has no authentication. Only the provider calls it.
       operationId: answerProviderAppHandshake
       parameters:
         - description: The ID of the connector of the provider app, for example whatsapp.
@@ -23429,16 +23429,14 @@ paths:
               schema:
                 type: string
           description: The challenge
-        "404":
-          description: 'The query does not match the handshake of this URL: another mode or token, or a challenge that does not have only digits'
         "405":
-          description: This connector or this deployment does not answer a handshake at this URL
+          description: 'This URL does not answer the query: the query does not match the handshake, the provider app does not exist, its connector has no handshake, or the deployment has no connectors.'
         "500":
           $ref: '#/components/responses/InternalError'
       security: []
       summary: Answer the handshake of a provider app
     post:
-      description: Receives the events that a provider sends for the provider app of one customer, for example to the Request URL of the Slack app of a customer. The router checks each request with the verifier of the connector manifest (channel.verifier) and the signing secret of that app. An event that is signed for another app gets a 401 and changes nothing. The router answers a URL verification with its challenge as text/plain. If an event ends a grant, the connections of the customer to that provider account go to needs_reauthorization, except connections that connected after the event. The router writes each message that an agent answers into the thread channel of its external thread in Stream Chat, and drops a message that the provider sends again. The router also forwards each event to the event destinations of the customer. The body must be 256 KiB or smaller. It has no authentication. Only the provider calls it.
+      description: Receives the events that a provider sends for the provider app of one customer, for example to the Request URL of the Slack app of a customer. The router checks each request with the verifier of the connector manifest (channel.verifier) and the signing secret of that app. An event that is signed for another app gets a 401 and changes nothing. If the provider app does not exist, the response is the same 401. The router answers a URL verification with its challenge as text/plain. If an event ends a grant, the connections of the customer to that provider account go to needs_reauthorization, except connections that connected after the event. The router writes each message that an agent answers into the thread channel of its external thread in Stream Chat, and drops a message that the provider sends again. The router also forwards each event to the event destinations of the customer. The body must be 256 KiB or smaller. It has no authentication. Only the provider calls it.
       operationId: receiveProviderAppEvent
       parameters:
         - description: The ID of the connector of the provider app, for example slack_bot.
@@ -23461,9 +23459,9 @@ paths:
                 type: string
           description: The router accepted the event, or the body is the challenge of a URL verification
         "401":
-          description: The request is not signed with the signing secret of the app, or its signed timestamp is more than the max_age of the manifest from the time of the router
+          description: The request is not signed with the signing secret of the app, or its signed timestamp is more than the max_age of the manifest from the time of the router. The response is the same if the provider app does not exist or its connector does not accept events at this URL.
         "404":
-          description: The provider app does not exist, or its connector does not accept events at this URL
+          description: This deployment has no connectors, so it does not accept events at this URL
         "413":
           description: The event is larger than 256 KiB
         "500":

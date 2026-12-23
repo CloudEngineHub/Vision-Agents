@@ -620,7 +620,8 @@ func documentHandWritten(api huma.API) {
 		Description: "Receives the events that a provider sends for the provider app of one customer, for example " +
 			"to the Request URL of the Slack app of a customer. The router checks each request with the verifier " +
 			"of the connector manifest (channel.verifier) and the signing secret of that app. An event that is " +
-			"signed for another app gets a 401 and changes nothing. The router answers a URL verification with " +
+			"signed for another app gets a 401 and changes nothing. If the provider app does not exist, the " +
+			"response is the same 401. The router answers a URL verification with " +
 			"its challenge as text/plain. If an event ends a grant, the connections of the customer to that " +
 			"provider account go to needs_reauthorization, except connections that connected after the event. " +
 			"The router writes each message that an agent answers into the thread channel of its external thread " +
@@ -634,8 +635,8 @@ func documentHandWritten(api huma.API) {
 		},
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The router accepted the event, or the body is the challenge of a URL verification", Content: map[string]*huma.MediaType{"text/plain": {Schema: &huma.Schema{Type: huma.TypeString}}}},
-			"401": {Description: "The request is not signed with the signing secret of the app, or its signed timestamp is more than the max_age of the manifest from the time of the router"},
-			"404": {Description: "The provider app does not exist, or its connector does not accept events at this URL"},
+			"401": {Description: "The request is not signed with the signing secret of the app, or its signed timestamp is more than the max_age of the manifest from the time of the router. The response is the same if the provider app does not exist or its connector does not accept events at this URL."},
+			"404": {Description: "This deployment has no connectors, so it does not accept events at this URL"},
 			"413": {Description: "The event is larger than 256 KiB"},
 		},
 	})
@@ -707,9 +708,8 @@ func documentHandWritten(api huma.API) {
 			"connector whose manifest declares channel.handshake answers it. The verify token is the ID of the " +
 			"provider app in the URL. The router still checks each event with the secret of the app. If hub.mode " +
 			"is subscribe, hub.verify_token is the ID of the provider app, and hub.challenge has only digits, the " +
-			"response is the challenge as text/plain. For another connector, a provider app that does not exist, " +
-			"or a deployment without connectors, the response is a 405. It has no authentication. Only the " +
-			"provider calls it.",
+			"response is the challenge as text/plain. In every other case, for example a query that does not " +
+			"match or a provider app that does not exist, the response is a 405. It has no authentication. Only the provider calls it.",
 		Security: []map[string][]string{},
 		Parameters: []*huma.Param{
 			{Name: "connector_id", In: "path", Description: "The ID of the connector of the provider app, for example whatsapp.", Required: true, Schema: &huma.Schema{Type: huma.TypeString}},
@@ -720,8 +720,7 @@ func documentHandWritten(api huma.API) {
 		},
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The challenge", Content: map[string]*huma.MediaType{"text/plain": {Schema: &huma.Schema{Type: huma.TypeString}}}},
-			"404": {Description: "The query does not match the handshake of this URL: another mode or token, or a challenge that does not have only digits"},
-			"405": {Description: "This connector or this deployment does not answer a handshake at this URL"},
+			"405": {Description: "This URL does not answer the query: the query does not match the handshake, the provider app does not exist, its connector has no handshake, or the deployment has no connectors."},
 		},
 	})
 	document.AddOperation(&huma.Operation{

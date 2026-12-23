@@ -441,9 +441,9 @@ func (s *WriterSuite) TestARowLostToAFullQueueStillReachesTheLiveCounters() {
 	s.EqualValues(75, used.CostMicros, "quotas and spend see every row, written or not")
 }
 
-// stalledWriteTimeout ends a stalled live call well inside the Redis client's own 10 s socket
-// limit, so the tests do not race it.
-const stalledWriteTimeout = 3 * time.Second
+// stalledWriteTimeout ends a stalled live call well after any test's setup and well before
+// the 30 s the tests wait for it; the Redis client's own 10 s socket limit only ends it sooner.
+const stalledWriteTimeout = 15 * time.Second
 
 // stuckOnRedis enqueues a row and waits until the live stage has sent it to the stalled proxy,
 // so every row after it waits behind that round trip.
@@ -455,10 +455,17 @@ func (s *WriterSuite) stuckOnRedis(writer *Writer, proxy *testenv.RedisProxy) {
 	}, 5*time.Second, time.Millisecond)
 }
 
+// idle waits until the test's customer has n rows and the writer holds none, so a row
+// enqueued next is kept by a small queue.
+func (s *WriterSuite) idle(writer *Writer, n int) {
+	s.written(n)
+	s.Require().Eventually(func() bool { return writer.pending() == 0 }, 5*time.Second, time.Millisecond)
+}
+
 // skipped waits until usageLiveSkipped has risen by exactly n since before, and stays there.
 func (s *WriterSuite) skipped(before, n float64) {
 	s.Require().Eventually(func() bool { return testutil.ToFloat64(usageLiveSkipped)-before == n },
-		20*time.Second, 10*time.Millisecond, "want %v rows skipped", n)
+		2*stalledWriteTimeout, 10*time.Millisecond, "want %v rows skipped", n)
 	s.Never(func() bool { return testutil.ToFloat64(usageLiveSkipped)-before != n },
 		300*time.Millisecond, 10*time.Millisecond, "want %v rows skipped", n)
 }
@@ -561,7 +568,7 @@ func (s *WriterSuite) fillLiveQueue() (*Writer, *testenv.RedisProxy) {
 	writer := NewWriter(WriterOptions{Store: s.store, Live: stalled, Logger: s.logger, QueueSize: 2, WriteTimeout: stalledWriteTimeout})
 	s.stuckOnRedis(writer, proxy)
 	for i := range 2 {
-		s.written(i + 1)
+		s.idle(writer, i+1)
 		s.Require().True(writer.enqueue(s.row(nil)))
 	}
 	s.written(3)
@@ -604,7 +611,11 @@ func (s *WriterSuite) TestRowsTheLiveQueueHadNoRoomForAndACloseTimeoutLostAreNot
 
 func (s *WriterSuite) TestALiveOnlyWriterCountsEachRowOnce() {
 	writer := NewWriter(WriterOptions{Live: s.live, Logger: s.logger})
-	s.T().Cleanup(func() { writer.Close(context.WithoutCancel(s.ctx)) })
+	s.T().Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		writer.Close(ctx)
+	})
 	for range 3 {
 		writer.enqueue(s.row(nil))
 	}
@@ -621,9 +632,9 @@ func (s *WriterSuite) TestARowLostToAFullQueueIsNotSkipped() {
 	stalled, proxy := s.stalledLive()
 	writer := NewWriter(WriterOptions{Store: s.store, Live: stalled, Logger: s.logger, QueueSize: 1, WriteTimeout: stalledWriteTimeout})
 	s.stuckOnRedis(writer, proxy)
-	s.written(1)
+	s.idle(writer, 1)
 	s.Require().True(writer.enqueue(s.row(nil)))
-	s.written(2)
+	s.idle(writer, 2)
 	release := s.lock()
 	s.Require().True(writer.enqueue(s.row(nil)))
 	s.waitsOnTheLock()
@@ -658,7 +669,7 @@ func (s *WriterSuite) TestARowStillQueuedAtACloseTimeoutIsLostNotSkipped() {
 	release()
 
 	s.Equal(2.0, testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown))-lostBefore)
-	s.Require().Eventually(func() bool { return len(writer.counting) == 0 }, 20*time.Second, 10*time.Millisecond)
+	s.Require().Eventually(func() bool { return len(writer.counting) == 0 }, 2*stalledWriteTimeout, 10*time.Millisecond)
 	s.Never(func() bool { return testutil.ToFloat64(usageLiveSkipped) != skippedBefore },
 		300*time.Millisecond, 10*time.Millisecond, "a lost row is not skipped")
 }
@@ -687,7 +698,7 @@ func (s *WriterSuite) TestARowNotKeptThatWaitsForTheLiveStageAtCloseIsNotSkipped
 	writer.Close(ctx)
 	release()
 
-	s.Require().Eventually(func() bool { return len(writer.counting) == 0 }, 20*time.Second, 10*time.Millisecond)
+	s.Require().Eventually(func() bool { return len(writer.counting) == 0 }, 2*stalledWriteTimeout, 10*time.Millisecond)
 	s.Never(func() bool { return testutil.ToFloat64(usageLiveSkipped) != skippedBefore },
 		300*time.Millisecond, 10*time.Millisecond, "a row that was not kept is not skipped")
 }

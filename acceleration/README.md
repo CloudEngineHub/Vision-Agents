@@ -2280,8 +2280,9 @@ A step's `voicemail` says what happens when an answering machine picks up. `off`
 default, and what a step with no `voicemail` does) does nothing special: nobody is asked who
 answered, and the agent talks to a machine as to a person. `hang_up` ends the call saying
 nothing, and `leave_message` says the step's message, variables
-filled in, once the greeting ends, then hangs up. Telnyx and Twilio are asked who answered. A
-verdict they cannot make counts as a machine while nobody has spoken to the agent, and with no
+filled in, once the greeting ends, then hangs up. Telnyx and Twilio are asked who answered. On
+other vendors and on your own SIP trunk, the router decides from the first words on the call. A
+verdict that cannot be made counts as a machine while nobody has spoken to the agent, and with no
 verdict at all, so does a call where nobody speaks for 40 seconds after answering. Such a dial
 ends as `voicemail`: it uses the attempt like one nobody answered, gets no outcome, and is not
 dialed again at once.

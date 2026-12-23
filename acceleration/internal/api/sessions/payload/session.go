@@ -369,8 +369,8 @@ func (*SessionCall) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schem
 type SessionPhone struct {
 	Number       string            `json:"number" doc:"One of your own phone numbers, in E.164 format, for example +15551234567."`
 	Vendor       *string           `json:"vendor,omitempty" doc:"The vendor that carries the outbound call."`
-	VendorCallId *string           `json:"vendor_call_id,omitempty" doc:"The ID of the outbound call at the vendor, for a call that the agent placed. Without it, the agent cannot press keys."`
-	Voicemail    *SessionVoicemail `json:"voicemail,omitempty" doc:"The action of the agent when an answering machine answers the placed call. The router uses the verdict of the vendor if the placed call sets detect_voicemail. By default, the agent talks to a machine as to a person."`
+	VendorCallId *string           `json:"vendor_call_id,omitempty" doc:"The ID of the outbound call at the vendor, for a call that the agent placed. Set it so that the agent can press keys and the router can detect an answering machine from the first words on the call."`
+	Voicemail    *SessionVoicemail `json:"voicemail,omitempty" doc:"The action of the agent when an answering machine answers the placed call. The router uses the verdict of the vendor if the placed call sets detect_voicemail. If the vendor of the number cannot detect machines and the session sets vendor_call_id, the router detects them from the first words on the call. By default, the agent talks to a machine as to a person."`
 }
 
 func (*SessionPhone) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {

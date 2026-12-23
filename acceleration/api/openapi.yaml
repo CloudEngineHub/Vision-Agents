@@ -8055,7 +8055,7 @@ components:
           description: Custom data for the Stream call. The agent in the call can read it. It must not have the key phone_number. If the call of the session has no custom data, for example a call that an agent made, the call gets this custom data.
           type: object
         detect_voicemail:
-          description: If true, the vendor of the number reports whether an answering machine answers the call. For a machine, the agent does the action in the phone.voicemail field of the session. A vendor that cannot detect machines ignores it.
+          description: If true, the vendor of the number reports whether an answering machine answers the call. For a machine, the agent does the action in the phone.voicemail field of the session. A vendor that cannot detect machines ignores it. For such a vendor and for your own SIP trunk, the router decides from the first words on the call whether a machine answers. The router does this only if the session sets phone.voicemail and phone.vendor_call_id.
           type: boolean
         from:
           description: One of your phone numbers. The person sees this number.
@@ -10299,11 +10299,11 @@ components:
           description: The vendor that carries the outbound call.
           type: string
         vendor_call_id:
-          description: The ID of the outbound call at the vendor, for a call that the agent placed. Without it, the agent cannot press keys.
+          description: The ID of the outbound call at the vendor, for a call that the agent placed. Set it so that the agent can press keys and the router can detect an answering machine from the first words on the call.
           type: string
         voicemail:
           $ref: '#/components/schemas/SessionVoicemail'
-          description: The action of the agent when an answering machine answers the placed call. The router uses the verdict of the vendor if the placed call sets detect_voicemail. By default, the agent talks to a machine as to a person.
+          description: The action of the agent when an answering machine answers the placed call. The router uses the verdict of the vendor if the placed call sets detect_voicemail. If the vendor of the number cannot detect machines and the session sets vendor_call_id, the router detects them from the first words on the call. By default, the agent talks to a machine as to a person.
       required:
         - number
       type: object

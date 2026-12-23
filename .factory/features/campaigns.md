@@ -104,7 +104,8 @@ person's phone joined the Stream call, whatever the vendor said, else the vendor
   `successful`.
 - **`do_not_call`.** Also writes an opt-out for the number on voice, so no campaign rings it again.
 - **Answering machine.** A step's `voicemail` is `off`, `hang_up` or `leave_message`. When it is
-  not `off`, the call asks the vendor to detect a machine (Twilio and Telnyx do). On a machine
+  not `off`, the call asks the vendor to detect a machine (Twilio and Telnyx do). On other vendors
+  and on your own SIP trunk, the router decides from the first words. On a machine
   the agent says the message word for word, or nothing, and hangs up. The attempt is used, and
   no second dial follows.
 - **Invalid number.** A number that cannot be possible is refused when added. One the vendor

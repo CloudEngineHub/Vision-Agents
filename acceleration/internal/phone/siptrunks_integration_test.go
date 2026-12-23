@@ -337,3 +337,51 @@ func (s *SIPTrunkSuite) TestAResumedCallReportsHowItEndedWithItsToken() {
 	s.Require().NoError(err)
 	s.Equal(outcome.Completed, call.Outcome)
 }
+
+// A call whose vendor is not named is read off the number it was placed from, the customer's own.
+func (s *SIPTrunkSuite) TestTheVendorOfACallIsReadOffItsNumber() {
+	s.Require().NoError(s.store.PhoneNumbers.Insert(s.ctx, &store.PhoneNumber{E164: "+15550000310", Vendor: "telnyx", CustomerID: "acme"}))
+	s.Require().NoError(s.store.PhoneNumbers.Insert(s.ctx, &store.PhoneNumber{E164: "+15550000311", Vendor: SIPTrunkVendor, CustomerID: "acme"}))
+	service, err := NewService(ServiceOptions{Registry: withTelnyx(s.T(), reportingProvider{}), Store: s.store, SIPTrunks: s.trunks})
+	s.Require().NoError(err)
+
+	onTelnyx, err := service.ReportsMachines(s.ctx, "acme", "", "+15550000310")
+	s.Require().NoError(err)
+	onTrunk, err := service.ReportsMachines(s.ctx, "acme", "", "+15550000311")
+	s.Require().NoError(err)
+
+	s.True(onTelnyx, "the telnyx number's calls are reported by telnyx")
+	s.False(onTrunk, "the trunk number's calls are reported by nobody")
+}
+
+func (s *SIPTrunkSuite) TestTheNumberOfAnotherCustomerIsNotRead() {
+	s.Require().NoError(s.store.PhoneNumbers.Insert(s.ctx, &store.PhoneNumber{E164: "+15550000312", Vendor: SIPTrunkVendor, CustomerID: "acme"}))
+
+	_, err := s.service.ReportsMachines(s.ctx, "another", "", "+15550000312")
+
+	s.Error(err)
+}
+
+// The stored number's vendor wins over the one a session names: a session that names another
+// vendor must not have both detectors act on one call.
+func (s *SIPTrunkSuite) TestTheStoredNumbersVendorWinsOverTheSessions() {
+	s.Require().NoError(s.store.PhoneNumbers.Insert(s.ctx, &store.PhoneNumber{E164: "+15550000313", Vendor: SIPTrunkVendor, CustomerID: "acme"}))
+	service, err := NewService(ServiceOptions{Registry: withTelnyx(s.T(), reportingProvider{}), Store: s.store, SIPTrunks: s.trunks})
+	s.Require().NoError(err)
+
+	stored, err := service.ReportsMachines(s.ctx, "acme", "telnyx", "+15550000313")
+	s.Require().NoError(err)
+
+	s.False(stored, "the session's vendor won over the stored number's")
+}
+
+// A number the customer does not hold leaves the vendor unknown, whatever the session names: the
+// router then does not read the call.
+func (s *SIPTrunkSuite) TestANumberTheCustomerDoesNotHoldLeavesTheVendorUnknown() {
+	service, err := NewService(ServiceOptions{Registry: withTelnyx(s.T(), silentProvider{}), Store: s.store, SIPTrunks: s.trunks})
+	s.Require().NoError(err)
+
+	_, err = service.ReportsMachines(s.ctx, "acme", "telnyx", "+15550000314")
+
+	s.ErrorIs(err, store.ErrNoNumber, "the session's vendor was trusted for a number the customer does not hold")
+}

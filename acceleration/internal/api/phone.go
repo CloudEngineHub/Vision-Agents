@@ -1643,7 +1643,7 @@ type PhoneVendor struct {
 
 // PlaceCallRequest is the PlaceCallRequest schema.
 type PlaceCallRequest struct {
-	DetectVoicemail    *bool              `json:"detect_voicemail,omitempty" doc:"If true, the vendor of the number reports whether an answering machine answers the call. For a machine, the agent does the action in the phone.voicemail field of the session. A vendor that cannot detect machines ignores it."`
+	DetectVoicemail    *bool              `json:"detect_voicemail,omitempty" doc:"If true, the vendor of the number reports whether an answering machine answers the call. For a machine, the agent does the action in the phone.voicemail field of the session. A vendor that cannot detect machines ignores it. For such a vendor and for your own SIP trunk, the router decides from the first words on the call whether a machine answers. The router does this only if the session sets phone.voicemail and phone.vendor_call_id."`
 	Custom             *map[string]string `json:"custom,omitempty" doc:"Custom data for the Stream call. The agent in the call can read it. It must not have the key phone_number. If the call of the session has no custom data, for example a call that an agent made, the call gets this custom data."`
 	From               string             `json:"from" doc:"One of your phone numbers. The person sees this number."`
 	Headers            *map[string]string `json:"headers,omitempty" doc:"Custom SIP headers for the call to the person. If the vendor cannot send SIP headers, the response is a 400."`

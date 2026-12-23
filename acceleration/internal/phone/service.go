@@ -2095,6 +2095,33 @@ func (s *Service) Machine(ctx context.Context, token, contentType string, body [
 	return nil
 }
 
+// ReportsMachines reports whether the vendor of a placed call posts who picked up. With a database,
+// the stored number's vendor decides; vendor, the one the session names, is used only without one.
+func (s *Service) ReportsMachines(ctx context.Context, customerID, vendor, number string) (bool, error) {
+	// The router places every call from a number the customer holds, so the stored vendor placed
+	// it. A number the customer does not hold is an error: the vendor a session names is then
+	// only the backend's word, and trusting it could let both detectors act on one call.
+	if s.store != nil {
+		held, err := s.store.PhoneNumbers.GetByE164(ctx, customerID, number)
+		if err != nil {
+			return false, err
+		}
+		vendor = held.Vendor
+	}
+	if vendor == "" {
+		return false, stack.Wrap(errors.New("phone: the vendor of the call is not known"))
+	}
+	if vendor == SIPTrunkVendor {
+		return false, nil
+	}
+	provider, err := s.registry.Open(vendor)
+	if err != nil {
+		return false, err
+	}
+	_, detects := provider.(MachineDetector)
+	return detects, nil
+}
+
 // OnMachine sets what is told who picked up a placed call. Called before the service is used.
 // hook is called on the vendor's request, so it must not hold up the answer.
 func (s *Service) OnMachine(hook func(ctx context.Context, customerID, sessionID string, machine Machine)) {

@@ -165,7 +165,7 @@ func (s *STTTargetSuite) TestMovingACallOffSpeechToSpeechOntoATranscriberThatDoe
 			Stt: pointerTo(madeUpSTT)})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	s.Equal(unknownModel("stt", sttDoesNotExist), refused)
 	s.Equal(SessionModeNative, value(s.serverClient.getSession(opened.Id).Mode), "the session stays on its speech-to-speech model")
 }
 
@@ -178,7 +178,59 @@ func (s *STTTargetSuite) TestMovingACallOffSpeechToSpeechOntoItsConfigsSTTThatDo
 		UpdateSessionRequest{Sts: pointerTo(""), Llm: pointerTo("stub/stub-model"), Tts: pointerTo("stub/stub-model")})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(unknownSTT("stt", `the stt model "`+madeUpSTT+
-		`" of the agent config does not exist: send stt`), refused)
+	s.Equal(unknownModel("stt", `the stt model "`+madeUpSTT+
+		`" of the session does not exist: send stt`), refused)
+	s.Equal(SessionModeNative, value(s.serverClient.getSession(opened.Id).Mode), "the session stays on its speech-to-speech model")
+}
+
+func (s *STTTargetSuite) TestMovingACallOffSpeechToSpeechOntoAVoiceThatDoesNotExistIsRefused() {
+	opened := s.serverClient.createSession(CreateSessionRequest{StartVoice: pointerTo(true), Sts: pointerTo("sts-fast")})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/sessions/"+opened.Id,
+		UpdateSessionRequest{Sts: pointerTo(""), Llm: pointerTo("stub/stub-model"), Stt: pointerTo("stub/stub-model"),
+			Tts: pointerTo(madeUpTTS)})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("tts", ttsDoesNotExist), refused)
+	s.Equal(SessionModeNative, value(s.serverClient.getSession(opened.Id).Mode), "the session stays on its speech-to-speech model")
+}
+
+func (s *STTTargetSuite) TestMovingACallOffSpeechToSpeechOntoItsConfigsTTSThatDoesNotExistIsToldToSendOne() {
+	config := s.storedSpeakingConfig("support", madeUpTTS)
+	opened := s.serverClient.createSession(CreateSessionRequest{StartVoice: pointerTo(true), ConfigId: &config.ID,
+		Sts: pointerTo("sts-fast")})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/sessions/"+opened.Id,
+		UpdateSessionRequest{Sts: pointerTo(""), Llm: pointerTo("stub/stub-model"), Stt: pointerTo("stub/stub-model")})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("tts", `the tts model "`+madeUpTTS+
+		`" of the session does not exist: send tts`), refused)
+	s.Equal(SessionModeNative, value(s.serverClient.getSession(opened.Id).Mode), "the session stays on its speech-to-speech model")
+}
+
+func (s *STTTargetSuite) TestMovingACallOffSpeechToSpeechOntoItsOwnTTSThatDoesNotExistIsToldToSendOne() {
+	opened := s.serverClient.createSession(CreateSessionRequest{StartVoice: pointerTo(true), Sts: pointerTo("sts-fast"),
+		Tts: pointerTo(madeUpTTS)})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/sessions/"+opened.Id,
+		UpdateSessionRequest{Sts: pointerTo(""), Llm: pointerTo("stub/stub-model"), Stt: pointerTo("stub/stub-model")})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("tts", `the tts model "`+madeUpTTS+
+		`" of the session does not exist: send tts`), refused)
+	s.Equal(SessionModeNative, value(s.serverClient.getSession(opened.Id).Mode), "the session stays on its speech-to-speech model")
+}
+
+func (s *STTTargetSuite) TestMovingACallOffSpeechToSpeechOntoItsOwnSTTThatDoesNotExistIsToldToSendOne() {
+	opened := s.serverClient.createSession(CreateSessionRequest{StartVoice: pointerTo(true), Sts: pointerTo("sts-fast"),
+		Stt: pointerTo(madeUpSTT)})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/sessions/"+opened.Id,
+		UpdateSessionRequest{Sts: pointerTo(""), Llm: pointerTo("stub/stub-model"), Tts: pointerTo("stub/stub-model")})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("stt", `the stt model "`+madeUpSTT+
+		`" of the session does not exist: send stt`), refused)
 	s.Equal(SessionModeNative, value(s.serverClient.getSession(opened.Id).Mode), "the session stays on its speech-to-speech model")
 }

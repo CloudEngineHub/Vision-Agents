@@ -504,7 +504,7 @@ func (s *Server) setSessionSettings(ctx context.Context, request *setSessionSett
 		settings.Verbosity = &verbosity
 	}
 	if err := found.SetSettings(ctx, settings); err != nil {
-		return nil, settingsRefused(ctx, err, body.Stt)
+		return nil, settingsRefused(ctx, err, body.Stt, body.Tts)
 	}
 	return &setSessionSettingsResponse{Body: renderSession(ctx, found)}, nil
 }
@@ -519,17 +519,23 @@ func (s *Server) setSessionSettings(ctx context.Context, request *setSessionSett
 // When the new model fails the test request, the caller gets a fixed message, and the request log
 // keeps the error. A money refusal or a quota refusal of the test request keeps its text.
 //
-// All other errors are a refusal of the change, and they keep their text. sent is the stt of the
-// request: an stt the request did not send came from the session's agent config.
-func settingsRefused(ctx context.Context, err error, sent *string) error {
+// All other errors are a refusal of the change, and they keep their text. stt and tts are the
+// models of the request: one the request did not send came from the session's agent config.
+func settingsRefused(ctx context.Context, err error, stt, tts *string) error {
 	failed, cannotAnswer := errors.AsType[*agent.CannotAnswerError](err)
 	_, moneyRefused := moneyError(err)
-	from := agentconfig.STTOfSessionConfig
-	if value(sent) != "" {
-		from = agentconfig.STTOfRequest
-	}
-	if answer, refused := agentconfig.STTRefusal(err, "stt", from); refused {
-		return answer
+	if unknown, ok := errors.AsType[*agent.UnknownModelError](err); ok {
+		sent := stt
+		if unknown.Model == agent.ModelTTS {
+			sent = tts
+		}
+		from := agentconfig.ModelOfSession
+		if value(sent) != "" {
+			from = agentconfig.ModelOfRequest
+		}
+		if answer, refused := agentconfig.ModelRefusal(err, unknown.Model, from); refused {
+			return answer
+		}
 	}
 	switch {
 	case errors.Is(err, session.ErrCardedToNative):

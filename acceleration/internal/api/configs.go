@@ -226,7 +226,7 @@ func (s *Server) createAgentConfig(ctx context.Context, request *createAgentConf
 	} else if !ok {
 		return nil, invalidRequest(message)
 	}
-	if failure := s.liveSTTComplaint(config, store.AgentConfig{}); failure != nil {
+	if failure := s.voiceModelComplaint(config, store.AgentConfig{}); failure != nil {
 		return nil, failure
 	}
 	if message, ok := s.llmFallbacksComplaint(config, nil); !ok {
@@ -432,7 +432,7 @@ func (s *Server) tryUpdateAgentConfig(ctx context.Context, request *updateAgentC
 	} else if !ok {
 		return nil, invalidRequest(message)
 	}
-	if failure := s.liveSTTComplaint(config, existing); failure != nil {
+	if failure := s.voiceModelComplaint(config, existing); failure != nil {
 		return nil, failure
 	}
 	if message, ok := s.llmFallbacksComplaint(config, existing.Models.LLMFallbacks); !ok {
@@ -790,34 +790,42 @@ func storeFailure(err error, taken APIError) error {
 	return err
 }
 
-// liveSTTComplaint refuses a voice config whose stt does not exist with a 400 `validation_failed`,
-// and one whose stt can only be used for recordings with a 400 `invalid_request`. A config with an
-// STS model, or a text config, opens no transcriber and passes. `was` is the config before this
-// save: an stt it already opened a transcriber with is not checked, so a config stored earlier
-// stays editable.
-func (s *Server) liveSTTComplaint(config, was store.AgentConfig) error {
-	if s.streams == nil || s.streams.STT == nil || !opensTranscriber(config) ||
-		opensTranscriber(was) && config.Models.STT == was.Models.STT {
+// voiceModelComplaint refuses a voice config whose stt or tts does not exist with a 400
+// `validation_failed`, and one whose stt can only be used for recordings with a 400
+// `invalid_request`. A config with an STS model, or a text config, opens neither and passes. `was`
+// is the config before this save: a model it already opened is not checked again, so a config
+// stored earlier stays editable.
+func (s *Server) voiceModelComplaint(config, was store.AgentConfig) error {
+	if s.streams == nil || !opensVoice(config) {
 		return nil
 	}
-	if answer, refused := agentconfig.STTRefusal(agent.CheckSTT(s.streams.STT, config.Models.STT), "stt", agentconfig.STTOfRequest); refused {
-		return answer
+	opened := opensVoice(was)
+	if s.streams.STT != nil && !(opened && config.Models.STT == was.Models.STT) {
+		if answer, refused := agentconfig.ModelRefusal(agent.CheckSTT(s.streams.STT, config.Models.STT), agent.ModelSTT, agentconfig.ModelOfRequest); refused {
+			return answer
+		}
+		if err := s.streams.STT.Live(sttrouter.Request{Target: config.Models.STT}); err != nil {
+			return invalidRequest(err.Error())
+		}
 	}
-	if err := s.streams.STT.Live(sttrouter.Request{Target: config.Models.STT}); err != nil {
-		return invalidRequest(err.Error())
+	if s.streams.TTS != nil && !(opened && config.Models.TTS == was.Models.TTS) {
+		if answer, refused := agentconfig.ModelRefusal(agent.CheckTTS(s.streams.TTS, config.Models.TTS), agent.ModelTTS, agentconfig.ModelOfRequest); refused {
+			return answer
+		}
 	}
 	return nil
 }
 
-// opensTranscriber reports whether the sessions of config hear through a transcriber.
-func opensTranscriber(config store.AgentConfig) bool {
+// opensVoice reports whether the sessions of config hear through a transcriber and speak
+// through a tts.
+func opensVoice(config store.AgentConfig) bool {
 	return config.Models.STS == "" && config.Mode != store.AgentModeText
 }
 
 // llmFallbacksComplaint refuses a fallback this deployment could never route. llm alone is
 // left to the session, which refuses it on the first turn; a fallback that cannot route is
 // only skipped, so a typo would show once the model it backs had already failed. A list the
-// save leaves as it was is not asked about again, as liveSTTComplaint leaves a transcriber.
+// save leaves as it was is not asked about again, as voiceModelComplaint leaves an stt or a tts.
 func (s *Server) llmFallbacksComplaint(config store.AgentConfig, was []string) (string, bool) {
 	if slices.Equal(config.Models.LLMFallbacks, was) {
 		return "", true

@@ -494,15 +494,23 @@ func (m *Manager) resolveThreadChannel(ctx context.Context, spec *Spec) (_ conte
 	return persistent.RouterOpensThread(ctx, spec.ConversationID), ""
 }
 
-// CheckSTT refuses a normalized spec whose transcriber could never start, as Create does: an
-// stt that names no model or shortcut of this deployment, or one that serves only recordings.
-// A caller can check it before it rings anyone. A spec in writing or on a speech-to-speech model
-// opens no transcriber and passes.
-func (m *Manager) CheckSTT(spec Spec) error {
-	if spec.Text || spec.Native() || m.options.STT == nil {
+// CheckVoiceModels refuses a normalized spec whose transcriber or voice could never start, as Create
+// does: an stt that names no model or shortcut of this deployment, or one that serves only
+// recordings, and then a tts that names no model or shortcut. A caller can check it before it
+// rings anyone. A spec in writing or on a speech-to-speech model opens neither and passes.
+func (m *Manager) CheckVoiceModels(spec Spec) error {
+	if spec.Text || spec.Native() {
 		return nil
 	}
-	return agent.CheckSTTStart(m.options.STT, spec.STTTarget)
+	if m.options.STT != nil {
+		if err := agent.CheckSTTStart(m.options.STT, spec.STTTarget); err != nil {
+			return err
+		}
+	}
+	if m.options.TTS != nil {
+		return agent.CheckTTS(m.options.TTS, spec.TTSTarget)
+	}
+	return nil
 }
 
 // Create joins a call and returns the session running it.
@@ -550,7 +558,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 		if m.options.TTS == nil {
 			return nil, stack.Wrap(notConfigured(errors.New("session: a tts router is required for voice sessions")))
 		}
-		if err := m.CheckSTT(spec); err != nil {
+		if err := m.CheckVoiceModels(spec); err != nil {
 			return nil, err
 		}
 	}

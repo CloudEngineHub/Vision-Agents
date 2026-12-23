@@ -1172,7 +1172,7 @@ func (s *Server) placeCall(ctx context.Context, delivery scheduledDelivery, foun
 	opening := callSpec(config, delivery, caller, found.Spec().AgentID, phone.Placed{SessionID: sessionID}, from, to)
 	err = opening.Normalize()
 	if err == nil {
-		err = s.sessions.CheckSTT(opening)
+		err = s.sessions.CheckVoiceModels(opening)
 	}
 	if err != nil {
 		return session.Spec{}, undeliveredFinally(scheduling.ReasonFailed, err)

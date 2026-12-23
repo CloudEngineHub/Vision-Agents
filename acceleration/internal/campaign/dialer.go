@@ -66,7 +66,7 @@ func (d *phoneDialer) Dial(ctx context.Context, dial Dial) (Dialed, error) {
 	opening := campaignSpec(config, dial.Campaign, dial.Step, dial.Contact, phone.Placed{SessionID: dial.SessionID})
 	err = opening.Normalize()
 	if err == nil {
-		err = d.sessions.CheckSTT(opening)
+		err = d.sessions.CheckVoiceModels(opening)
 	}
 	if err != nil {
 		d.logger.Warn("a campaign's agent config makes a session that cannot open", "campaign", dial.Campaign.ID, "error", err)

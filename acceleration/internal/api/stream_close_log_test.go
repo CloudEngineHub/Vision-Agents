@@ -106,6 +106,7 @@ func (s *StreamsSuite) TestAStartTheCallerMustChangeIsARefusal() {
 		"an sts option":     {"/v1/sts/stream", frame{"target": "stub/stub-sts", "sts": frame{"turn_detection": "whichever"}}, 1011},
 		"a batch model":     {"/v1/stt/stream", frame{"target": "batch/" + batchModel}, 1008},
 		"an unknown target": {"/v1/stt/stream", frame{"target": "nobody/nothing"}, 1008},
+		"an unknown voice":  {"/v1/tts/stream", frame{"target": madeUpTTS}, 1008},
 	} {
 		s.Run(name, func() {
 			connection, id := s.startNamed(refused.path, refused.opening)

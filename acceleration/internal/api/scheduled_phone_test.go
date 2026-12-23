@@ -716,12 +716,17 @@ func (s *ScheduledTasksSuite) TestACallThatWasPlacedIsNotGivenBackWhenItFails() 
 // deliversACallStoredWithSTT delivers a call whose agent config holds stt as it is, as a config
 // saved before the stt was checked, and asserts that nobody was rung and the call was given back.
 func (s *ScheduledTasksSuite) deliversACallStoredWithSTT(stt string) {
+	s.deliversACallStoredWith(func(models *store.AgentModels) { models.STT = stt })
+}
+
+// deliversACallStoredWith is deliversACallStoredWithSTT for any change of the config's models.
+func (s *ScheduledTasksSuite) deliversACallStoredWith(change func(*store.AgentModels)) {
 	s.placingCalls()
 	task := s.silentTask([]string{"phone"})
 	ctx := context.Background()
 	config, err := s.store.AgentConfigs.Get(ctx, task.CustomerID, task.ConfigID)
 	s.Require().NoError(err)
-	config.Models.STT = stt
+	change(&config.Models)
 	s.Require().NoError(s.store.AgentConfigs.Update(ctx, &config))
 	rung := s.numberRungFor(task)
 
@@ -740,6 +745,10 @@ func (s *ScheduledTasksSuite) TestACallWhoseConfigNamesAnSTTThatDoesNotExistIsNo
 
 func (s *ScheduledTasksSuite) TestACallWhoseConfigNamesABatchSTTIsNotPlaced() {
 	s.deliversACallStoredWithSTT("batch/" + batchModel)
+}
+
+func (s *ScheduledTasksSuite) TestACallWhoseConfigNamesATTSThatDoesNotExistIsNotPlaced() {
+	s.deliversACallStoredWith(func(models *store.AgentModels) { models.TTS = madeUpTTS })
 }
 
 func (s *ScheduledTasksSuite) TestACallBusyBeforeItsSessionOpensIsNotAnswered() {

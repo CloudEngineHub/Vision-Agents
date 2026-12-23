@@ -376,7 +376,7 @@ func (s *SyncSuite) TestASyncNamingATranscriberThatDoesNotExistIsRefused() {
 		map[string]any{"name": "support", "hash": "v1", "stt": madeUpSTT})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	s.Equal(unknownModel("stt", sttDoesNotExist), refused)
 }
 
 func (s *SyncSuite) TestASyncLeavingAStoredTranscriberThatDoesNotExistAsItWasIsStored() {
@@ -395,7 +395,35 @@ func (s *SyncSuite) TestASyncTurningATextConfigIntoVoiceChecksTheSTTItKept() {
 		map[string]any{"name": "analyst", "hash": "v2", "mode": "voice", "stt": madeUpSTT})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	s.Equal(unknownModel("stt", sttDoesNotExist), refused)
+}
+
+func (s *SyncSuite) TestASyncNamingAVoiceThatDoesNotExistIsRefused() {
+	status, refused := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sync",
+		map[string]any{"name": "support", "hash": "v1", "tts": madeUpTTS})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("tts", ttsDoesNotExist), refused)
+}
+
+func (s *SyncSuite) TestASyncLeavingAStoredVoiceThatDoesNotExistAsItWasIsStored() {
+	config := s.storedSpeakingConfig("support", madeUpTTS)
+
+	result := s.sync(map[string]any{"name": "support", "hash": "v1", "stt": "en-low-latency", "tts": madeUpTTS,
+		"instructions": "Be brief."})
+
+	s.Equal(config.ID, result.Config.Id)
+	s.Equal("Be brief.", value(result.Config.Instructions))
+}
+
+func (s *SyncSuite) TestASyncTurningATextConfigIntoVoiceChecksTheTTSItKept() {
+	s.sync(map[string]any{"name": "analyst", "hash": "v1", "mode": "text", "tts": madeUpTTS})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sync",
+		map[string]any{"name": "analyst", "hash": "v2", "mode": "voice", "tts": madeUpTTS})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("tts", ttsDoesNotExist), refused)
 }
 
 func (s *SyncSuite) TestASyncAskingForTooMuchMemoryIsRefused() {

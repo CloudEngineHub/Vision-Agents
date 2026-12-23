@@ -33,10 +33,10 @@ func agentRegionComplaint(region *string) (string, bool) {
 //
 // was is the agent before this save, nil for a new one. A model, a knowledge base or a sandbox
 // the save leaves as it was, in the region it was in, is not asked about again, so an agent
-// stored before the check stays editable, as liveSTTComplaint leaves it. An stt that does not
-// exist is refused by liveSTTComplaint. Any other target this deployment does not route at all
-// is left to the session to refuse, as before regions. A read that fails is the error, and the
-// caller tries again.
+// stored before the check stays editable, as voiceModelComplaint leaves it. An stt or a tts that
+// does not exist, on a config that opens a voice, is refused by voiceModelComplaint. Any other target
+// this deployment does not route at all is left to the session to refuse, as before regions. A read
+// that fails is the error, and the caller tries again.
 func (s *Server) regionComplaint(ctx context.Context, config store.AgentConfig, was *store.AgentConfig) (APIError, bool, error) {
 	region := cmp.Or(config.Region, pricing.DefaultRegion)
 	moved := was == nil || cmp.Or(was.Region, pricing.DefaultRegion) != region

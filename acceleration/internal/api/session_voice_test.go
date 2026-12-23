@@ -105,6 +105,19 @@ func (s *SessionVoiceSuite) TestStartingVoiceOnATextSessionWhoseTranscriberDoesN
 	s.Empty(s.serverClient.getSession(opened.Id).CallId, "the session stays a text session")
 }
 
+func (s *SessionVoiceSuite) TestStartingVoiceOnATextSessionWhoseVoiceDoesNotExistIsRefusedAndLeavesItText() {
+	opened := s.serverClient.createSession(CreateSessionRequest{Tts: pointerTo(madeUpTTS)})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/voice", nil)
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(ErrorDetail{
+		Type: ErrorTypeInvalidRequest, Code: errcode.InvalidRequest, DocURL: errcode.DocURL(errcode.InvalidRequest),
+		Message: `the tts model of the session cannot start: the target "` + madeUpTTS + `" does not exist`,
+	}, refused, "nothing in this request set the tts, so no field is named")
+	s.Empty(s.serverClient.getSession(opened.Id).CallId, "the session stays a text session")
+}
+
 func (s *SessionVoiceSuite) TestACallNamedForAPhoneSessionIsRefused() {
 	call := s.namedCall()
 

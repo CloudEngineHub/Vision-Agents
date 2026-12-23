@@ -335,7 +335,7 @@ func (s *Server) tryPatchAgentConfig(ctx context.Context, request *patchAgentCon
 	} else if !ok {
 		return nil, invalidRequest(message)
 	}
-	if failure := s.liveSTTComplaint(config, original); failure != nil {
+	if failure := s.voiceModelComplaint(config, original); failure != nil {
 		return nil, failure
 	}
 	if message, ok := s.llmFallbacksComplaint(config, original.Models.LLMFallbacks); !ok {

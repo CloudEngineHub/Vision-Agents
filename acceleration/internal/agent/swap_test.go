@@ -101,6 +101,15 @@ type swappable struct {
 	deaf map[string]error
 	// held is a gate a provider's transcribers wait on in Start until it is closed.
 	held map[string]chan struct{}
+	// muted is the error a provider's voices fail to open with.
+	muted map[string]error
+}
+
+// mute makes every voice opened on a provider from now on fail to open with err.
+func (w *swappable) mute(provider string, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.muted[provider] = err
 }
 
 // holdStart makes every transcriber opened on a provider from now on wait in Start until the
@@ -191,6 +200,7 @@ func (s *AgentSuite) joinSwappable() *swappable {
 		refuses: map[string]error{},
 		deaf:    map[string]error{},
 		held:    map[string]chan struct{}{},
+		muted:   map[string]error{},
 	}
 	logger := slog.New(slog.DiscardHandler)
 
@@ -228,6 +238,9 @@ func (s *AgentSuite) joinSwappable() *swappable {
 			opened := newStubTTS(true)
 			w.mu.Lock()
 			defer w.mu.Unlock()
+			if err := w.muted[provider]; err != nil {
+				return nil, err
+			}
 			w.voices[provider] = append(w.voices[provider], opened)
 			return opened, nil
 		})
@@ -383,17 +396,46 @@ func (s *AgentSuite) TestAMoveThatCannotOpenEverythingLeavesTheSessionAsItWas() 
 	w := s.joinSwappable()
 	alice := stt.Participant{ID: "alice"}
 	model := s.agent.LLM()
+	// The transcriber fails after the model opened, since a target that does not exist is
+	// refused before anything opens.
+	w.deafen("other", errConnectFailed)
 
 	err := s.agent.SetSettings(s.ctx, Settings{
-		LLMTarget: otherTarget, STTTarget: "stub/stub-model", TTSTarget: "nobody/nothing",
+		LLMTarget: otherTarget, STTTarget: otherTarget, TTSTarget: "stub/stub-model",
 	})
 
-	s.Require().Error(err)
+	s.Require().ErrorContains(err, "the stt model of the session cannot start")
 	s.Same(model, s.agent.LLM())
 	s.hears(w, alice, "hello", 1)
 	s.Len(w.model("stub").turns(), 1, "the session still answers on the model it had")
 	s.Empty(w.model("other").turns())
 	s.Zero(countOf[ModelsChanged](s.reported()))
+}
+
+func (s *AgentSuite) TestAMoveOntoAVoiceThatCannotOpenNamesTheVoice() {
+	w := s.joinSwappable()
+	w.mute("other", errConnectFailed)
+
+	err := s.agent.SetSettings(s.ctx, Settings{
+		LLMTarget: "stub/stub-model", STTTarget: "stub/stub-model", TTSTarget: otherTarget,
+	})
+
+	s.Require().ErrorContains(err, "the tts model of the session cannot start")
+	s.Zero(countOf[ModelsChanged](s.reported()))
+}
+
+func (s *AgentSuite) TestAChangeFromSpeechToSpeechOntoAVoiceThatCannotOpenNamesTheVoice() {
+	w := s.joinSwappable()
+	native := cascadeOnStub
+	native.STSTarget = "openai/gpt-realtime-2"
+	s.Require().NoError(s.agent.SetSettings(s.ctx, native))
+	w.mute("other", errConnectFailed)
+
+	err := s.agent.SetSettings(s.ctx, Settings{
+		LLMTarget: "stub/stub-model", STTTarget: "stub/stub-model", TTSTarget: otherTarget,
+	})
+
+	s.Require().ErrorContains(err, "the tts model of the session cannot start")
 }
 
 func (s *AgentSuite) TestAMoveOntoAModelThatAnswersNothingIsRefusedRatherThanGoingQuiet() {

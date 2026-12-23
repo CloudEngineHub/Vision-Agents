@@ -118,11 +118,11 @@ still has to make. Never write the source's header values or tokens into the out
 
 Provider/model spellings: a competitor's model name is almost never a valid target.
 `openai/gpt-4.1-mini` and `cartesia/sonic-3` do not exist here, and `deepgram/nova-3` is for
-recordings only. The sync refuses an `stt` that does not exist with a 400 `validation_failed` when the config
-opens a transcriber after the sync (a voice config without an `sts` model) and either it did not open one before
-(a text config that the sync turns into voice is checked even when its `stt` is unchanged) or the sync sets a
-different `stt`. A text config, a config with an `sts` model, and a stored voice config whose `stt` the sync
-leaves as it is are not checked. An `llm` or `tts` that does not
+recordings only. The sync refuses an `stt` or a `tts` that does not exist with a 400 `validation_failed`
+that names the field. The sync checks them only when the config opens a voice after the sync (a voice
+config without an `sts` model). A text config that the sync turns into voice is checked even when its `stt` and
+`tts` are unchanged. A config that already opened a voice is checked only for an `stt` or `tts` the sync changes.
+A text config and a config with an `sts` model are not checked. An `llm` that does not
 exist fails when the session starts. Before writing any
 `stt`/`tts`/`sts`/`llm` value, list what the deployment serves:
 

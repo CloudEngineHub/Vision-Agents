@@ -517,13 +517,23 @@ func (s *SocketSessionSuite) assertSocketRefuses(device *testClient, sent map[st
 
 // A start frame that names a transcriber that does not exist gets the answer that createSession gives.
 func (s *SocketSessionSuite) TestAStartFrameNamingATranscriberThatDoesNotExistIsRefused() {
-	s.startRefusedAsCreateIs(map[string]any{"stt": madeUpSTT}, unknownSTT("stt", sttDoesNotExist))
+	s.startRefusedAsCreateIs(map[string]any{"stt": madeUpSTT}, unknownModel("stt", sttDoesNotExist))
 }
 
 func (s *SocketSessionSuite) TestAStartFrameOfAConfigWhoseTranscriberDoesNotExistNamesTheConfig() {
 	config := s.storedVoiceConfig("support-"+s.utils.uuid(), madeUpSTT)
 
-	s.startRefusedAsCreateIs(map[string]any{"config_id": config.ID}, unknownSTT("config_id", configSTTDoesNotExist))
+	s.startRefusedAsCreateIs(map[string]any{"config_id": config.ID}, unknownModel("config_id", configSTTDoesNotExist))
+}
+
+func (s *SocketSessionSuite) TestAStartFrameNamingAVoiceThatDoesNotExistIsRefused() {
+	s.startRefusedAsCreateIs(map[string]any{"tts": madeUpTTS}, unknownModel("tts", ttsDoesNotExist))
+}
+
+func (s *SocketSessionSuite) TestAStartFrameOfAConfigWhoseVoiceDoesNotExistNamesTheConfig() {
+	config := s.storedSpeakingConfig("support-"+s.utils.uuid(), madeUpTTS)
+
+	s.startRefusedAsCreateIs(map[string]any{"config_id": config.ID}, unknownModel("config_id", configTTSDoesNotExist))
 }
 
 // startRefusedAsCreateIs checks that a voice session created with sent is refused with want, and

@@ -14,6 +14,19 @@ at a time and is judged on time-to-first-byte. A recording is a job at `/v1/tts/
 which returns one file — nobody is listening to an audiobook while it is being made, and that
 is exactly what lets a codec and a bitrate be chosen instead of raw PCM.
 
+A voice agent's `tts` is checked where its `stt` is ([router-stt](../router-stt/SKILL.md)): when the
+config is saved or synced, when a session is created or updated, when voice starts, and before a
+campaign or scheduled call rings. A `tts` that is not a model or shortcut of the deployment
+(`cartesia/sonic-3`), is retired, or is a vendor's name alone is refused with a 400
+`validation_failed` that names `tts`, `model_overwrites.tts`, or the `config_id` or `agent` whose
+config holds it. Two cases name no field, because no field can fix them. They get a 400
+`invalid_request`: a voice starts on a text session whose `tts` does not exist, or the deployment's
+own default `tts` does not exist. When the `stt` does not exist either, the `stt` is refused first.
+A model marked `realtime: false` (`mock/mock-tts`) passes, since only a target that does not exist
+is refused. A text agent and an agent with an STS model are not checked. An empty `tts` passes a
+config save or a session create, because the router picks one; on a voice session without an `sts`
+target, a session update with `tts: ""` is refused as an empty target.
+
 ## The three that carry the live path, and what each calls the same thing
 
 `eleven_v3_conversational`, Sonic 3.6 and Realtime TTS-2 are the models the router leans on.

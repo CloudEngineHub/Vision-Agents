@@ -21,8 +21,9 @@ func (s *AgentSuite) TestAnAgentWhoseTranscriberDoesNotExistIsRefusedOnceWhenItJ
 	err := agent.Join(s.ctx)
 
 	s.Require().ErrorIs(err, routing.ErrRequest, "the caller's to change")
-	_, unknown := errors.AsType[*UnknownSTTError](err)
-	s.True(unknown, "%v", err)
+	unknown, ok := errors.AsType[*UnknownModelError](err)
+	s.Require().True(ok, "%v", err)
+	s.Equal(ModelSTT, unknown.Model)
 	s.EqualError(err, `the stt model of the session cannot start: the target "`+madeUpSTT+`" does not exist`)
 	s.Zero(built.Load(), "nothing was built, so no vendor was dialled")
 	s.False(s.edge.joined, "the call was never joined, so no frame is heard and refused")
@@ -37,8 +38,9 @@ func (s *AgentSuite) TestAMoveOntoATranscriberThatDoesNotExistIsRefusedAndLeaves
 
 		err := s.agent.SetSettings(s.ctx, before)
 
-		_, unknown := errors.AsType[*UnknownSTTError](err)
-		s.True(unknown, "%v", err)
+		unknown, ok := errors.AsType[*UnknownModelError](err)
+		s.Require().True(ok, "%v", err)
+		s.Equal(ModelSTT, unknown.Model)
 		s.hears(w, alice, "hello", 1)
 		s.Zero(countOf[ModelsChanged](s.reported()))
 	})
@@ -55,8 +57,9 @@ func (s *AgentSuite) TestAMoveOffSpeechToSpeechOntoATranscriberThatDoesNotExistI
 
 		err := s.agent.SetSettings(s.ctx, cascade)
 
-		_, unknown := errors.AsType[*UnknownSTTError](err)
-		s.True(unknown, "%v", err)
+		unknown, ok := errors.AsType[*UnknownModelError](err)
+		s.Require().True(ok, "%v", err)
+		s.Equal(ModelSTT, unknown.Model)
 		s.True(s.agent.Native(), "the session stays on the speech-to-speech model")
 	})
 }
@@ -67,8 +70,9 @@ func (s *AgentSuite) TestAMoveOntoATranscriberThatDoesNotExistOpensNoOtherModel(
 
 	err := s.agent.SetSettings(s.ctx, moved)
 
-	_, unknown := errors.AsType[*UnknownSTTError](err)
-	s.True(unknown, "%v", err)
+	unknown, ok := errors.AsType[*UnknownModelError](err)
+	s.Require().True(ok, "%v", err)
+	s.Equal(ModelSTT, unknown.Model)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	s.Zero(w.opens["other"], "no conversation model or flow controller was opened")

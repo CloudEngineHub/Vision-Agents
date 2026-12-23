@@ -160,7 +160,7 @@ func (s *SessionVerbsSuite) TestMovingACallOntoATranscriberThatDoesNotExistIsRef
 		UpdateSessionRequest{Stt: pointerTo(madeUpSTT)})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	s.Equal(unknownModel("stt", sttDoesNotExist), refused)
 }
 
 func (s *SessionVerbsSuite) TestMovingACallOntoATranscriberThatDoesNotExistThroughItsSettingsIsRefusedAsAFieldOfTheRequest() {
@@ -171,7 +171,27 @@ func (s *SessionVerbsSuite) TestMovingACallOntoATranscriberThatDoesNotExistThrou
 		SessionSettingsRequest{Stt: pointerTo(madeUpSTT)})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	s.Equal(unknownModel("stt", sttDoesNotExist), refused)
+}
+
+func (s *SessionVerbsSuite) TestMovingACallOntoAVoiceThatDoesNotExistIsRefusedAsAFieldOfTheRequest() {
+	opened := s.onACall()
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/sessions/"+opened.Id,
+		UpdateSessionRequest{Tts: pointerTo(madeUpTTS)})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("tts", ttsDoesNotExist), refused)
+}
+
+func (s *SessionVerbsSuite) TestMovingACallOntoAVoiceThatDoesNotExistThroughItsSettingsIsRefusedAsAFieldOfTheRequest() {
+	opened := s.onACall()
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/sessions/"+opened.Id+"/settings",
+		SessionSettingsRequest{Tts: pointerTo(madeUpTTS)})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("tts", ttsDoesNotExist), refused)
 }
 
 func (s *SessionVerbsSuite) TestAConversationInWritingHasNoVoiceToChange() {

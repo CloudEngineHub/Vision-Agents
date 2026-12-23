@@ -32,6 +32,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/streamapp"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sttrouter"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/testenv"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/ttsrouter"
 )
 
 type RunnerSuite struct {
@@ -1073,17 +1074,21 @@ func (s *RunnerSuite) hearing() *session.Manager {
 		Logger: slog.New(slog.DiscardHandler)})
 	s.Require().NoError(err)
 	s.T().Cleanup(transcriber.Close)
-	return s.sessionsHearingWith(transcriber)
+	voice, err := ttsrouter.New(ttsrouter.Options{Config: liveModels(), Registry: ttsrouter.NewRegistry(),
+		Logger: slog.New(slog.DiscardHandler)})
+	s.Require().NoError(err)
+	s.T().Cleanup(voice.Close)
+	return s.sessionsHearingWith(transcriber, voice)
 }
 
-// sessionsHearingWith is a session manager that hears through transcriber, nil for a deployment
-// with no stt router. It joins no call.
-func (s *RunnerSuite) sessionsHearingWith(transcriber *sttrouter.Router) *session.Manager {
+// sessionsHearingWith is a session manager that hears through transcriber and speaks through voice,
+// each nil for a deployment with no such router. It joins no call.
+func (s *RunnerSuite) sessionsHearingWith(transcriber *sttrouter.Router, voice *ttsrouter.Router) *session.Manager {
 	logger := slog.New(slog.DiscardHandler)
 	reasoner, err := llmrouter.New(llmrouter.Options{Config: liveModels(), Registry: llmrouter.NewRegistry(), Logger: logger})
 	s.Require().NoError(err)
 	s.T().Cleanup(reasoner.Close)
-	manager, err := session.NewManager(session.ManagerOptions{Logger: logger, LLM: reasoner, STT: transcriber,
+	manager, err := session.NewManager(session.ManagerOptions{Logger: logger, LLM: reasoner, STT: transcriber, TTS: voice,
 		Permissions: permission.NewChecker(config.Permissions{Mode: config.PermissionsEnforce}, logger),
 		Edge: func(context.Context, session.Spec, streamapp.Bound, *slog.Logger) (agent.Edge, error) {
 			return nil, errors.New("no call is joined here")
@@ -1149,8 +1154,31 @@ func (s *RunnerSuite) TestACampaignOnASpeechToSpeechModelIsRungWhateverItsSTT() 
 }
 
 func (s *RunnerSuite) TestACampaignOnADeploymentWithNoTranscriberIsLeftToItsSession() {
-	s.Equal(reachedThePhone, s.dialedOnSuspendedTelephony(s.sessionsHearingWith(nil), store.AgentConfig{}),
+	s.Equal(reachedThePhone, s.dialedOnSuspendedTelephony(s.sessionsHearingWith(nil, nil), store.AgentConfig{}),
 		"the call reached the phone service")
+}
+
+// madeUpTTS is a tts that names no model or shortcut of the deployment.
+const madeUpTTS = "cartesia/sonic-3"
+
+func (s *RunnerSuite) TestACampaignWhoseConfigNamesATTSThatDoesNotExistPausesBeforeRinging() {
+	paused, attempts := s.ticksACampaignOn(store.AgentConfig{Models: store.AgentModels{TTS: madeUpTTS}})
+
+	s.Equal(store.Paused, paused.State, "every other contact would be refused the same session")
+	s.Equal("session_refused", paused.PausedReason)
+	s.Zero(attempts, "the attempt is unused")
+}
+
+func (s *RunnerSuite) TestACampaignWhoseConfigNamesATTSTheRouterHasIsRung() {
+	s.Equal(reachedThePhone, s.dialedOnSuspendedTelephony(s.hearing(),
+		store.AgentConfig{Models: store.AgentModels{TTS: "stub/live"}}), "the call reached the phone service")
+}
+
+func (s *RunnerSuite) TestACampaignOnASpeechToSpeechModelIsRungWhateverItsTTS() {
+	native := store.AgentConfig{Models: store.AgentModels{STS: "stub/stub-sts", TTS: madeUpTTS}}
+
+	s.Equal(reachedThePhone, s.dialedOnSuspendedTelephony(s.hearing(), native),
+		"a speech-to-speech model speaks for itself, so the call reached the phone service")
 }
 
 // reachedThePhone is what dialedOnSuspendedTelephony answers for a call that reached the phone service.

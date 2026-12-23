@@ -173,7 +173,7 @@ func (s *SessionCreateSuite) TestAVoiceSessionWhoseTranscriberDoesNotExistIsRefu
 		CreateSessionRequest{Id: &id, StartVoice: pointerTo(true), Stt: pointerTo(madeUpSTT)})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	s.Equal(unknownModel("stt", sttDoesNotExist), refused)
 	sessions, calls := s.sessionRows(id)
 	s.Zero(sessions, "no session row is left")
 	s.Zero(calls, "no call row is left")
@@ -186,14 +186,14 @@ func (s *SessionCreateSuite) TestAModelOverwriteOntoATranscriberThatDoesNotExist
 			ModelOverwrites: &ModelOverwrites{Stt: pointerTo(madeUpSTT)}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(unknownSTT("model_overwrites.stt", sttDoesNotExist), refused)
+	s.Equal(unknownModel("model_overwrites.stt", sttDoesNotExist), refused)
 
 	status, refused = s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sessions",
 		CreateSessionRequest{StartVoice: pointerTo(true), Stt: pointerTo(madeUpSTT),
 			ModelOverwrites: &ModelOverwrites{Thinking: pointerTo(ModelOverwritesThinkingHigh)}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(unknownSTT("stt", sttDoesNotExist), refused, "an overwrite with no stt leaves the stt where it was set")
+	s.Equal(unknownModel("stt", sttDoesNotExist), refused, "an overwrite with no stt leaves the stt where it was set")
 }
 
 func (s *SessionCreateSuite) TestAVoiceSessionOfAConfigWhoseTranscriberDoesNotExistNamesTheConfig() {
@@ -205,9 +205,57 @@ func (s *SessionCreateSuite) TestAVoiceSessionOfAConfigWhoseTranscriberDoesNotEx
 		CreateSessionRequest{StartVoice: pointerTo(true), Agent: &config.Name})
 
 	s.Equal(http.StatusBadRequest, byID)
-	s.Equal(unknownSTT("config_id", configSTTDoesNotExist), refusedByID)
+	s.Equal(unknownModel("config_id", configSTTDoesNotExist), refusedByID)
 	s.Equal(http.StatusBadRequest, byName)
-	s.Equal(unknownSTT("agent", configSTTDoesNotExist), refusedByName)
+	s.Equal(unknownModel("agent", configSTTDoesNotExist), refusedByName)
+}
+
+func (s *SessionCreateSuite) TestAVoiceSessionWhoseVoiceDoesNotExistIsRefusedBeforeAnythingIsKept() {
+	id := s.utils.uuid()
+
+	status, refused := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sessions",
+		CreateSessionRequest{Id: &id, StartVoice: pointerTo(true), Tts: pointerTo(madeUpTTS)})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("tts", ttsDoesNotExist), refused)
+	sessions, calls := s.sessionRows(id)
+	s.Zero(sessions, "no session row is left")
+	s.Zero(calls, "no call row is left")
+	s.False(s.manager.Running(s.customerID(), id), "no session runs")
+}
+
+func (s *SessionCreateSuite) TestAModelOverwriteOntoAVoiceThatDoesNotExistIsRefused() {
+	status, refused := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sessions",
+		CreateSessionRequest{StartVoice: pointerTo(true), Tts: pointerTo("en-low-latency"),
+			ModelOverwrites: &ModelOverwrites{Tts: pointerTo(madeUpTTS)}})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("model_overwrites.tts", ttsDoesNotExist), refused)
+}
+
+func (s *SessionCreateSuite) TestAVoiceSessionOfAConfigWhoseVoiceDoesNotExistNamesTheConfig() {
+	config := s.storedSpeakingConfig("support-"+s.utils.uuid(), madeUpTTS)
+	id := s.utils.uuid()
+
+	byID, refusedByID := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sessions",
+		CreateSessionRequest{Id: &id, StartVoice: pointerTo(true), ConfigId: &config.ID})
+	byName, refusedByName := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sessions",
+		CreateSessionRequest{StartVoice: pointerTo(true), Agent: &config.Name})
+
+	s.Equal(http.StatusBadRequest, byID)
+	s.Equal(unknownModel("config_id", configTTSDoesNotExist), refusedByID)
+	s.Equal(http.StatusBadRequest, byName)
+	s.Equal(unknownModel("agent", configTTSDoesNotExist), refusedByName)
+	sessions, calls := s.sessionRows(id)
+	s.Zero(sessions, "no session row is left")
+	s.Zero(calls, "no call row is left")
+}
+
+func (s *SessionCreateSuite) TestAVoiceSessionOnAVoiceTheRouterHasStarts() {
+	opened := s.serverClient.createSession(CreateSessionRequest{StartVoice: pointerTo(true), Tts: pointerTo("stub/stub-model")})
+
+	s.Equal(SessionModeCascade, value(opened.Mode))
+	s.Equal("stub/stub-model", value(opened.Tts))
 }
 
 // batchSTTRefusal is the answer to a voice session whose stt serves recordings only.
@@ -1461,6 +1509,20 @@ func (s *STTTargetSuite) TestASessionThatOpensNoTranscriberMayNameOneThatDoesNot
 	sent := s.serverClient.createSession(CreateSessionRequest{Stt: pointerTo(madeUpSTT)})
 	native := s.serverClient.createSession(CreateSessionRequest{StartVoice: pointerTo(true),
 		Sts: pointerTo("sts-fast"), Stt: pointerTo(madeUpSTT)})
+
+	s.Equal(SessionModeText, value(written.Mode))
+	s.Equal(SessionModeText, value(sent.Mode))
+	s.Equal(SessionModeNative, value(native.Mode))
+}
+
+func (s *STTTargetSuite) TestASessionThatOpensNoVoiceMayNameOneThatDoesNotExist() {
+	// A session in writing and one on a speech-to-speech model open no voice, so they start with any tts.
+	config := s.storedSpeakingConfig("support", madeUpTTS)
+
+	written := s.serverClient.createSession(CreateSessionRequest{ConfigId: &config.ID})
+	sent := s.serverClient.createSession(CreateSessionRequest{Tts: pointerTo(madeUpTTS)})
+	native := s.serverClient.createSession(CreateSessionRequest{StartVoice: pointerTo(true),
+		Sts: pointerTo("sts-fast"), Tts: pointerTo(madeUpTTS)})
 
 	s.Equal(SessionModeText, value(written.Mode))
 	s.Equal(SessionModeText, value(sent.Mode))

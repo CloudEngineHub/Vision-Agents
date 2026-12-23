@@ -42,7 +42,8 @@ is paused, and the scheduled call fails. An empty `stt` passes a config save or 
 because the router picks one; on a voice session without an `sts` target, a session update with
 `stt: ""` is refused as an empty target. `/v1/stt/stream` and priority lists keep their own rules.
 A transcriber that fails to open for any other reason is reported once and asked for again at most
-once a second (`listenRetry`).
+once a second (`listenRetry`). A `tts` is checked on the same paths, after the `stt`
+([router-tts](../router-tts/SKILL.md)).
 
 ## The top five, and what each calls the same thing
 

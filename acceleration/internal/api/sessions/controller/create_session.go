@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/agentconfig"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/callapp"
@@ -138,7 +139,7 @@ func (c CreateSession) refuseFloorControl(ctx context.Context, request payload.C
 
 // createFailure turns an error from creating the session with id into the answer createSession gives.
 func (c CreateSession) createFailure(ctx context.Context, identity reqctx.Identity, request payload.CreateSessionRequest, config *store.AgentConfig, id string, err error) error {
-	if answer, refused := UnknownSTT(request, config, err); refused {
+	if answer, refused := UnknownModel(request, config, err); refused {
 		return answer
 	}
 	if errors.Is(err, session.ErrSessionExists) {
@@ -162,27 +163,46 @@ func (c CreateSession) createFailure(ctx context.Context, identity reqctx.Identi
 	return answer
 }
 
-// UnknownSTT returns the 400 for a session whose stt names no model or shortcut of this
-// deployment, and false for any other error. It names the field that set the refused stt:
-// `model_overwrites.stt`, then `stt`, then the agent config. When the router's default was
+// UnknownModel returns the 400 for a session whose stt or tts names no model or shortcut of this
+// deployment, and false for any other error. It names the field that set the refused model:
+// `model_overwrites.<model>`, then `<model>`, then the agent config. When the router's default was
 // refused, no field can fix it, so the error stays as it was.
-func UnknownSTT(request payload.CreateSessionRequest, config *store.AgentConfig, err error) (apierr.APIError, bool) {
-	unknown, ok := errors.AsType[*routing.UnknownTargetError](err)
-	if !ok {
+func UnknownModel(request payload.CreateSessionRequest, config *store.AgentConfig, err error) (apierr.APIError, bool) {
+	refused, ok := errors.AsType[*agent.UnknownModelError](err)
+	unknown, named := errors.AsType[*routing.UnknownTargetError](err)
+	if !ok || !named {
 		return apierr.APIError{}, false
 	}
-	fromConfig := config != nil && config.Models.STT == unknown.Target
+	overwrite, sent, stored := sessionTargets(request, config, refused.Model)
+	fromConfig := stored == unknown.Target
 	switch {
-	case request.ModelOverwrites != nil && schema.Value(request.ModelOverwrites.Stt) == unknown.Target:
-		return agentconfig.STTRefusal(err, "model_overwrites.stt", agentconfig.STTOfRequest)
-	case schema.Value(request.Stt) == unknown.Target:
-		return agentconfig.STTRefusal(err, "stt", agentconfig.STTOfRequest)
+	case overwrite == unknown.Target:
+		return agentconfig.ModelRefusal(err, "model_overwrites."+refused.Model, agentconfig.ModelOfRequest)
+	case sent == unknown.Target:
+		return agentconfig.ModelRefusal(err, refused.Model, agentconfig.ModelOfRequest)
 	case fromConfig && request.ConfigId != nil:
-		return agentconfig.STTRefusal(err, "config_id", agentconfig.STTOfConfig)
+		return agentconfig.ModelRefusal(err, "config_id", agentconfig.ModelOfConfig)
 	case fromConfig && request.Agent != nil:
-		return agentconfig.STTRefusal(err, "agent", agentconfig.STTOfConfig)
+		return agentconfig.ModelRefusal(err, "agent", agentconfig.ModelOfConfig)
 	}
 	return apierr.APIError{}, false
+}
+
+// sessionTargets returns the targets of model (agent.ModelSTT or agent.ModelTTS) that the
+// request's model_overwrites, the request and the agent config hold. Each is empty when unset.
+func sessionTargets(request payload.CreateSessionRequest, config *store.AgentConfig, model string) (overwrite, sent, stored string) {
+	var overwrites schema.ModelOverwrites
+	if request.ModelOverwrites != nil {
+		overwrites = *request.ModelOverwrites
+	}
+	var models store.AgentModels
+	if config != nil {
+		models = config.Models
+	}
+	if model == agent.ModelTTS {
+		return schema.Value(overwrites.Tts), schema.Value(request.Tts), models.TTS
+	}
+	return schema.Value(overwrites.Stt), schema.Value(request.Stt), models.STT
 }
 
 // callUnanswered refuses a phone session whose placed call already ended, nobody having

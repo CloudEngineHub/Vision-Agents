@@ -1,6 +1,6 @@
 # internal/api/agentconfig
 
-This package finds the agent config a request names (`Resolve`) and turns config fields from a request into what the store keeps. It also checks the `floor_control` in a request and says why it is refused (`FloorRefusal`, `SessionFloorRefusal`, `FloorComplaint`). It turns a transcriber refused for an stt that does not exist into the 400 `validation_failed` that names the field (`STTRefusal`).
+This package finds the agent config a request names (`Resolve`) and turns config fields from a request into what the store keeps. It also checks the `floor_control` in a request and says why it is refused (`FloorRefusal`, `SessionFloorRefusal`, `FloorComplaint`). It turns an stt or a tts that does not exist into the 400 `validation_failed` that names the field (`ModelRefusal`).
 
 Every command below runs from `acceleration/`.
 

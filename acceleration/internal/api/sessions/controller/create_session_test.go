@@ -158,6 +158,19 @@ func (s *CreateSessionControllerSuite) TestARefusedDefaultSTTIsAnInvalidRequestT
 	s.Empty(answer.ExceptionFields())
 }
 
+func (s *CreateSessionControllerSuite) TestARefusedDefaultTTSIsAnInvalidRequestThatNamesNoField() {
+	refused := agent.CheckTTS(voiceOnly(s.T()), "en-low-latency")
+
+	failure := s.controller().createFailure(s.server, reqctx.Identity{AppID: "app-1", ServerSide: true},
+		payload.CreateSessionRequest{ConfigId: new("cfg_1")}, &store.AgentConfig{}, "s-1", refused)
+
+	answer, ok := apierr.Of(failure)
+	s.Require().True(ok, "%v", failure)
+	s.Equal(errcode.InvalidRequest, answer.Code, "no field the caller sent can fix the deployment's default")
+	s.Equal(`the tts model of the session cannot start: the target "en-low-latency" does not exist`, answer.Message)
+	s.Empty(answer.ExceptionFields())
+}
+
 // The text of an error nobody mapped can name the database, so it must not become an answer.
 func (s *CreateSessionControllerSuite) TestAnyOtherErrorGoesOnUnchanged() {
 	err := errors.New("dial tcp 10.0.0.7")

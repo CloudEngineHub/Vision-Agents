@@ -6189,6 +6189,11 @@ func (s *AgentSuite) TestTheFloorHearsEveryFrameOfACallerWhoseTranscriberFailsTo
 // buildTranscribing builds an agent whose transcriber is pinned to target, over a config
 // that also declares the batch model stub/batch.
 func (s *AgentSuite) buildTranscribing(target string) (*Agent, *atomic.Int64) {
+	return s.buildSpeaking(target, "en-low-latency")
+}
+
+// buildSpeaking is buildTranscribing with the voice on ttsTarget.
+func (s *AgentSuite) buildSpeaking(sttTarget, ttsTarget string) (*Agent, *atomic.Int64) {
 	s.edge = newLoopbackEdge()
 	s.model = newStubLLM()
 	s.flow = newStubLLM()
@@ -6215,8 +6220,8 @@ func (s *AgentSuite) buildTranscribing(target string) (*Agent, *atomic.Int64) {
 	agent, err := New(Options{
 		Edge: s.edge, Instructions: "be brief", CustomerID: "acme",
 		LLM: s.reasoner(logger), LLMTarget: "en-low-latency",
-		STT: transcriber, STTTarget: target,
-		TTS: speaker, TTSTarget: "en-low-latency", Logger: logger,
+		STT: transcriber, STTTarget: sttTarget,
+		TTS: speaker, TTSTarget: ttsTarget, Logger: logger,
 	})
 	s.Require().NoError(err)
 	return agent, &built

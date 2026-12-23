@@ -1304,8 +1304,8 @@ const sttDoesNotExist = `the target "` + madeUpSTT + `" does not exist`
 // configSTTDoesNotExist is the message for a `config_id` or an agent whose config holds madeUpSTT.
 const configSTTDoesNotExist = `the stt model "` + madeUpSTT + `" of the agent config does not exist: change stt in the agent config`
 
-// unknownSTT is the answer to a request whose stt, set at the field at, does not exist.
-func unknownSTT(at, message string) ErrorDetail {
+// unknownModel is the answer to a request whose stt or tts, set at the field at, does not exist.
+func unknownModel(at, message string) ErrorDetail {
 	return ErrorDetail{
 		Type: ErrorTypeInvalidRequest, Code: errcode.ValidationFailed, DocURL: errcode.DocURL(errcode.ValidationFailed),
 		Message:         "validation failed: " + message + " (body." + at + ")",
@@ -1315,10 +1315,19 @@ func unknownSTT(at, message string) ErrorDetail {
 
 // storedVoiceConfig stores a voice config with stt as it is, as one saved before the stt was checked.
 func (s *RouterSuite) storedVoiceConfig(name, stt string) store.AgentConfig {
-	config := store.AgentConfig{CustomerID: s.customerID(), Name: name, Mode: store.AgentModeVoice,
-		Models: store.AgentModels{STT: stt}}
+	return s.storedVoiceConfigWith(name, store.AgentModels{STT: stt})
+}
+
+// storedVoiceConfigWith stores a voice config with models as they are, as one saved before they were checked.
+func (s *RouterSuite) storedVoiceConfigWith(name string, models store.AgentModels) store.AgentConfig {
+	config := store.AgentConfig{CustomerID: s.customerID(), Name: name, Mode: store.AgentModeVoice, Models: models}
 	s.Require().NoError(s.store.AgentConfigs.Insert(context.Background(), &config))
 	return config
+}
+
+// storedSpeakingConfig stores a voice config with tts as it is, as one saved before the tts was checked.
+func (s *RouterSuite) storedSpeakingConfig(name, tts string) store.AgentConfig {
+	return s.storedVoiceConfigWith(name, store.AgentModels{STT: "en-low-latency", TTS: tts})
 }
 
 func (s *ConfigsSuite) TestAVoiceConfigWhoseTranscriberDoesNotExistIsRefused() {
@@ -1327,7 +1336,7 @@ func (s *ConfigsSuite) TestAVoiceConfigWhoseTranscriberDoesNotExistIsRefused() {
 		map[string]any{"name": "support", "stt": madeUpSTT})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	s.Equal(unknownModel("stt", sttDoesNotExist), refused)
 	var listed []AgentConfig
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/configs", nil, &listed))
 	s.Empty(listed, "nothing was stored")
@@ -1340,7 +1349,7 @@ func (s *ConfigsSuite) TestUpdatingAConfigOntoATranscriberThatDoesNotExistIsRefu
 		map[string]any{"name": "support", "stt": madeUpSTT})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	s.Equal(unknownModel("stt", sttDoesNotExist), refused)
 	var read AgentConfig
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/configs/"+created.Id, nil, &read))
 	s.Equal("en-low-latency", value(read.Stt), "the stored config is as it was")
@@ -1353,7 +1362,7 @@ func (s *ConfigsSuite) TestPatchingAConfigOntoATranscriberThatDoesNotExistIsRefu
 		map[string]any{"stt": madeUpSTT})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	s.Equal(unknownModel("stt", sttDoesNotExist), refused)
 	var read AgentConfig
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/configs/"+created.Id, nil, &read))
 	s.Equal("en-low-latency", value(read.Stt), "the stored config is as it was")
@@ -1392,7 +1401,7 @@ func (s *ConfigsSuite) TestPatchingATextConfigIntoVoiceChecksTheSTTItKept() {
 		map[string]any{"mode": "voice"})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	s.Equal(unknownModel("stt", sttDoesNotExist), refused)
 }
 
 func (s *ConfigsSuite) TestPatchingAConfigOffItsSTSModelChecksTheSTTItKept() {
@@ -1402,7 +1411,7 @@ func (s *ConfigsSuite) TestPatchingAConfigOffItsSTSModelChecksTheSTTItKept() {
 		map[string]any{"sts": ""})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	s.Equal(unknownModel("stt", sttDoesNotExist), refused)
 }
 
 func (s *ConfigsSuite) TestUpdatingATextConfigIntoVoiceChecksTheSTTItKept() {
@@ -1412,7 +1421,7 @@ func (s *ConfigsSuite) TestUpdatingATextConfigIntoVoiceChecksTheSTTItKept() {
 		map[string]any{"name": "analyst", "mode": "voice", "stt": madeUpSTT})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	s.Equal(unknownModel("stt", sttDoesNotExist), refused)
 }
 
 func (s *ConfigsSuite) TestATextConfigWithAnSTTThatDoesNotExistCanStillBeEdited() {
@@ -1426,11 +1435,129 @@ func (s *ConfigsSuite) TestATextConfigWithAnSTTThatDoesNotExistCanStillBeEdited(
 	s.Equal(madeUpSTT, value(patched.Stt))
 }
 
-func (s *ConfigsSuite) TestADeploymentWithoutATranscriberRouterRefusesNoConfig() {
-	config := store.AgentConfig{Mode: store.AgentModeVoice, Models: store.AgentModels{STT: "batch/" + batchModel}}
+// ttsDoesNotExist is the message for a field that set madeUpTTS.
+const ttsDoesNotExist = `the target "` + madeUpTTS + `" does not exist`
 
-	for name, server := range map[string]*Server{"no streams": {}, "no stt router": {streams: &Streams{}}} {
-		s.NoError(server.liveSTTComplaint(config, store.AgentConfig{}), name)
+// configTTSDoesNotExist is the message for a `config_id` or an agent whose config holds madeUpTTS.
+const configTTSDoesNotExist = `the tts model "` + madeUpTTS + `" of the agent config does not exist: change tts in the agent config`
+
+func (s *ConfigsSuite) TestAVoiceConfigWhoseVoiceDoesNotExistIsRefused() {
+	status, refused := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/configs",
+		map[string]any{"name": "support", "tts": madeUpTTS})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("tts", ttsDoesNotExist), refused)
+	var listed []AgentConfig
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/configs", nil, &listed))
+	s.Empty(listed, "nothing was stored")
+}
+
+func (s *ConfigsSuite) TestAVoiceConfigWhoseTranscriberAndVoiceDoNotExistIsRefusedForItsTranscriber() {
+	status, refused := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/configs",
+		map[string]any{"name": "support", "stt": madeUpSTT, "tts": madeUpTTS})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("stt", sttDoesNotExist), refused)
+}
+
+func (s *ConfigsSuite) TestUpdatingAConfigOntoAVoiceThatDoesNotExistIsRefused() {
+	created := s.createConfig(map[string]any{"name": "support", "tts": "en-low-latency"})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPut, "/v1/agents/configs/"+created.Id,
+		map[string]any{"name": "support", "tts": madeUpTTS})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("tts", ttsDoesNotExist), refused)
+	var read AgentConfig
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/configs/"+created.Id, nil, &read))
+	s.Equal("en-low-latency", value(read.Tts), "the stored config is as it was")
+}
+
+func (s *ConfigsSuite) TestPatchingAConfigOntoAVoiceThatDoesNotExistIsRefused() {
+	created := s.createConfig(map[string]any{"name": "support", "stt": "en-low-latency", "tts": "en-low-latency"})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/configs/"+created.Id,
+		map[string]any{"tts": madeUpTTS})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("tts", ttsDoesNotExist), refused)
+	var read AgentConfig
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/configs/"+created.Id, nil, &read))
+	s.Equal("en-low-latency", value(read.Tts), "the stored config is as it was")
+}
+
+func (s *ConfigsSuite) TestAConfigStoredWithAVoiceThatDoesNotExistCanStillBeEdited() {
+	// This config was stored before saves were checked, so its voice sessions are refused as they start instead.
+	config := s.storedSpeakingConfig("support", madeUpTTS)
+
+	var updated, patched AgentConfig
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/configs/"+config.ID,
+		map[string]any{"name": "support", "stt": "en-low-latency", "tts": madeUpTTS, "instructions": "Be brief."}, &updated))
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPatch, "/v1/agents/configs/"+config.ID,
+		map[string]any{"stt": "stub/stub-model"}, &patched))
+
+	s.Equal("Be brief.", value(updated.Instructions))
+	s.Equal("stub/stub-model", value(patched.Stt), "a new stt does not check the tts the config kept")
+	s.Equal(madeUpTTS, value(patched.Tts))
+}
+
+func (s *ConfigsSuite) TestANewVoiceIsCheckedOnAConfigStoredWithATranscriberThatDoesNotExist() {
+	config := s.storedVoiceConfig("support", madeUpSTT)
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/configs/"+config.ID,
+		map[string]any{"tts": madeUpTTS})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("tts", ttsDoesNotExist), refused, "the stt the config kept is not checked")
+}
+
+func (s *ConfigsSuite) TestAConfigThatOpensNoVoiceMayNameOneThatDoesNotExist() {
+	// These configs open no voice, so they are saved with any tts.
+	written := s.createConfig(map[string]any{"name": "analyst", "mode": "text", "tts": madeUpTTS})
+	native := s.createConfig(map[string]any{"name": "concierge", "sts": "sts-fast", "tts": madeUpTTS})
+	cleared := s.createConfig(map[string]any{"name": "support", "tts": ""})
+
+	s.Equal(madeUpTTS, value(written.Tts), "a config written to has no voice")
+	s.Equal(madeUpTTS, value(native.Tts), "an STS model speaks for itself")
+	s.Empty(value(cleared.Tts), "an empty tts is the router's to choose")
+}
+
+func (s *ConfigsSuite) TestPatchingATextConfigIntoVoiceChecksTheTTSItKept() {
+	created := s.createConfig(map[string]any{"name": "analyst", "mode": "text", "tts": madeUpTTS})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/configs/"+created.Id,
+		map[string]any{"mode": "voice"})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("tts", ttsDoesNotExist), refused)
+}
+
+func (s *ConfigsSuite) TestPatchingAConfigOffItsSTSModelChecksTheTTSItKept() {
+	created := s.createConfig(map[string]any{"name": "concierge", "sts": "sts-fast", "tts": madeUpTTS})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/configs/"+created.Id,
+		map[string]any{"sts": ""})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("tts", ttsDoesNotExist), refused)
+}
+
+func (s *ConfigsSuite) TestUpdatingATextConfigIntoVoiceChecksTheTTSItKept() {
+	created := s.createConfig(map[string]any{"name": "analyst", "mode": "text", "tts": madeUpTTS})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPut, "/v1/agents/configs/"+created.Id,
+		map[string]any{"name": "analyst", "mode": "voice", "tts": madeUpTTS})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownModel("tts", ttsDoesNotExist), refused)
+}
+
+func (s *ConfigsSuite) TestADeploymentWithoutATranscriberRouterRefusesNoConfig() {
+	config := store.AgentConfig{Mode: store.AgentModeVoice,
+		Models: store.AgentModels{STT: "batch/" + batchModel, TTS: madeUpTTS}}
+
+	for name, server := range map[string]*Server{"no streams": {}, "no stt or tts router": {streams: &Streams{}}} {
+		s.NoError(server.voiceModelComplaint(config, store.AgentConfig{}), name)
 	}
 }
 
@@ -4120,7 +4247,7 @@ func (s *ConfigsSuite) TestAVoiceConfigWithCascadeSettingsStaysCascaded() {
 	withSTT := s.createConfig(map[string]any{"name": "with-stt-" + s.utils.uuid(), "stt": "stub/stub-model"})
 	s.Nil(withSTT.Sts)
 
-	withTTS := s.createConfig(map[string]any{"name": "with-tts-" + s.utils.uuid(), "tts": "stub/stub-voice"})
+	withTTS := s.createConfig(map[string]any{"name": "with-tts-" + s.utils.uuid(), "tts": "stub/stub-model"})
 	s.Nil(withTTS.Sts)
 
 	withLLM := s.createConfig(map[string]any{"name": "with-llm-" + s.utils.uuid(), "llm": "stub/stub-model"})

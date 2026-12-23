@@ -29,8 +29,9 @@ func (s *SessionSuite) TestAVoiceSessionWhoseTranscriberDoesNotExistIsRefusedBef
 
 	_, err := s.manager.Create(s.ctx, voiceOn(madeUpSTT))
 
-	_, unknown := errors.AsType[*agent.UnknownSTTError](err)
-	s.True(unknown, "%v", err)
+	unknown, ok := errors.AsType[*agent.UnknownModelError](err)
+	s.Require().True(ok, "%v", err)
+	s.Equal(agent.ModelSTT, unknown.Model)
 	s.ErrorIs(err, routing.ErrRequest, "the caller's to change")
 	s.Empty(s.edges, "no call was joined")
 }
@@ -42,8 +43,9 @@ func (s *SessionSuite) TestAModelOverwriteOntoATranscriberThatDoesNotExistIsRefu
 
 	_, err := s.manager.Create(s.ctx, spec)
 
-	_, unknown := errors.AsType[*agent.UnknownSTTError](err)
-	s.True(unknown, "%v", err)
+	unknown, ok := errors.AsType[*agent.UnknownModelError](err)
+	s.Require().True(ok, "%v", err)
+	s.Equal(agent.ModelSTT, unknown.Model)
 	s.Empty(s.edges)
 }
 
@@ -84,22 +86,22 @@ func (s *SessionSuite) TestAVoiceSessionPinnedToABatchTranscriberIsRefusedBefore
 	s.EqualError(err, `the stt model of the session cannot start: the model "`+recordingSTT+`" is a batch model for `+
 		`recordings: for a live call, use "stub/stub-model"`)
 	s.ErrorIs(err, routing.ErrRequest, "the caller's to change")
-	_, unknown := errors.AsType[*agent.UnknownSTTError](err)
+	_, unknown := errors.AsType[*agent.UnknownModelError](err)
 	s.False(unknown, "the model exists, so the refusal keeps the text a voice start gives")
 	s.Empty(s.edges, "no call was joined")
 }
 
-func (s *SessionSuite) TestCheckSTTRefusesATranscriberThatCouldNeverStart() {
+func (s *SessionSuite) TestCheckVoiceModelsRefusesATranscriberThatCouldNeverStart() {
 	s.hearsRecordings = true
 	s.manages()
 
-	s.Error(s.manager.CheckSTT(voiceOn(madeUpSTT)), "a model that does not exist")
-	s.Error(s.manager.CheckSTT(voiceOn(recordingSTT)), "a model that serves recordings only")
-	s.NoError(s.manager.CheckSTT(voiceOn("stub/stub-model")), "a live model")
-	s.NoError(s.manager.CheckSTT(voiceOn("")), "the router picks")
+	s.Error(s.manager.CheckVoiceModels(voiceOn(madeUpSTT)), "a model that does not exist")
+	s.Error(s.manager.CheckVoiceModels(voiceOn(recordingSTT)), "a model that serves recordings only")
+	s.NoError(s.manager.CheckVoiceModels(voiceOn("stub/stub-model")), "a live model")
+	s.NoError(s.manager.CheckVoiceModels(voiceOn("")), "the router picks")
 }
 
-func (s *SessionSuite) TestCheckSTTPassesASpecThatOpensNoTranscriber() {
+func (s *SessionSuite) TestCheckVoiceModelsPassesASpecThatOpensNoTranscriber() {
 	s.hearsRecordings = true
 	s.manages()
 	native := voiceOn(madeUpSTT)
@@ -108,7 +110,7 @@ func (s *SessionSuite) TestCheckSTTPassesASpecThatOpensNoTranscriber() {
 	for _, target := range []string{madeUpSTT, recordingSTT} {
 		written := voiceOn(target)
 		written.Text = true
-		s.NoError(s.manager.CheckSTT(written), "in writing: %s", target)
+		s.NoError(s.manager.CheckVoiceModels(written), "in writing: %s", target)
 	}
-	s.NoError(s.manager.CheckSTT(native), "speech to speech")
+	s.NoError(s.manager.CheckVoiceModels(native), "speech to speech")
 }

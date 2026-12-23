@@ -582,6 +582,8 @@ type SessionSuite struct {
 	hearsNoDefault bool
 	// hearsRecordings adds a batch-only model, recordingSTT, to the stt router.
 	hearsRecordings bool
+	// speaksNoDefault leaves the shortcut a voice session's tts defaults to out of the tts router.
+	speaksNoDefault bool
 	// phones is the telephony the manager places and reads calls through, when a test sets one. who
 	// is what every model answers when asked who picked up a placed call.
 	phones *phone.Service
@@ -710,6 +712,7 @@ func (s *SessionSuite) SetupTest() {
 	s.opens = nil
 	s.hearsNoDefault = false
 	s.hearsRecordings = false
+	s.speaksNoDefault = false
 	s.phones = nil
 	s.who = nil
 }
@@ -780,8 +783,12 @@ func (s *SessionSuite) manages() {
 	s.voice = &stubTTS{emitter: tts.NewEmitter(64)}
 	speech := ttsrouter.NewRegistry()
 	speech.Register("stub", func(routing.Spec) (tts.TTS, error) { return s.voice, nil })
+	speaking := stubConfig()
+	if s.speaksNoDefault {
+		delete(speaking.Aliases, defaultTTSTarget)
+	}
 	speaker, err := ttsrouter.New(ttsrouter.Options{
-		Config: stubConfig(), Registry: speech, Logger: logger,
+		Config: speaking, Registry: speech, Logger: logger,
 	})
 	s.Require().NoError(err)
 	s.T().Cleanup(speaker.Close)

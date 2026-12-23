@@ -43,14 +43,15 @@ const (
 // Unattributed is the key a row is written under when neither a key nor an origin started it.
 const Unattributed = "unattributed"
 
-// Writer writes the recorders' rows off the request path, in two stages. The first updates the
-// live counters and provider health as rows arrive, so quotas, spend and routing never wait on
-// Postgres; the second writes the rows to Postgres in batches, trying again until they are
-// written. A conversation never waits on either: a row is queued at once.
+// Writer writes the recorders' rows off the request path, so a conversation never waits on
+// Postgres or Redis. Rows go to Postgres in batches; a separate goroutine updates the live
+// counters and skips a row when its queue is full.
 //
-// QueueSize bounds the rows waiting across both stages. A row is lost only when they are full,
-// and it still reaches the live counters; when the process stops before it could be written;
-// or when Postgres refuses it on its own (invalid). Each loss is logged in full and counted.
+// QueueSize bounds the rows kept in memory to be written. A row is lost in three cases: QueueSize
+// rows are already waiting, the process stops before the row is written, or Postgres refuses it
+// (invalid). Each loss is logged in full and counted. A lost row still reaches the live counters
+// when their queue has room. A written row the live counters had no room for is counted in
+// router_usage_live_skipped_total. A lost row never is.
 //
 // With a usage service, a row is written to be shipped, and the shard's requests table is the
 // outbox: the shipper sends each written batch at once, and the sweeper whatever it could not.
@@ -72,6 +73,9 @@ type Writer struct {
 	// their idle pointers on every GC cycle.
 	queue    chan *queued
 	prepared chan *queued
+	// counting holds the rows the live counters have not counted yet. It is separate from
+	// prepared, so a slow Redis delays only the counters.
+	counting chan *queued
 	// held is how many rows are kept to be written: queued, prepared or being written.
 	held atomic.Int64
 	// mu keeps an enqueue from sending on the queue once Close has closed it.
@@ -83,6 +87,7 @@ type Writer struct {
 	cancel    context.CancelFunc
 	closeBy   atomic.Int64
 	done      chan struct{}
+	liveDone  chan struct{}
 	closeOnce sync.Once
 
 	// inFlight is how many rows are being written, and oldest when the first of them was
@@ -169,9 +174,11 @@ func NewWriter(options WriterOptions) *Writer {
 		queueSize:    int64(size),
 		queue:        make(chan *queued, size),
 		prepared:     make(chan *queued, preparedSize),
+		counting:     make(chan *queued, size),
 		ctx:          ctx,
 		cancel:       cancel,
 		done:         make(chan struct{}),
+		liveDone:     make(chan struct{}),
 	}
 	if options.Usage != nil && options.Store != nil {
 		settle := options.Settle
@@ -187,6 +194,7 @@ func NewWriter(options WriterOptions) *Writer {
 	}
 	writers.Store(w, struct{}{})
 	go w.count()
+	go w.countLive()
 	go w.write()
 	return w
 }
@@ -205,13 +213,25 @@ func (w *Writer) Close(ctx context.Context) {
 		w.closed = true
 		close(w.queue)
 		w.mu.Unlock()
+		drained := true
 		select {
 		case <-w.done:
 		case <-ctx.Done():
 			w.cancel()
-			<-w.done
+			// A live-only writer may be inside a Redis call that ignores ctx, and it has no rows
+			// to lose, so Close does not wait for it.
+			drained = w.store != nil
+			if drained {
+				<-w.done
+			}
 		}
 		w.cancel()
+		// Wait for the live goroutine to stop. It skips its queued rows at once, so Close waits only
+		// for a Redis call already running.
+		select {
+		case <-w.liveDone:
+		case <-ctx.Done():
+		}
 		if w.grants != nil {
 			w.grants.close(ctx)
 		}
@@ -219,10 +239,12 @@ func (w *Writer) Close(ctx context.Context) {
 			w.shipper.close(ctx)
 		}
 		writers.Delete(w)
-		w.mu.Lock()
-		w.queue = nil
-		w.prepared = nil
-		w.mu.Unlock()
+		if drained {
+			w.mu.Lock()
+			w.queue = nil
+			w.prepared = nil
+			w.mu.Unlock()
+		}
 	})
 }
 
@@ -238,12 +260,17 @@ type queued struct {
 	private    bool
 	at         time.Time
 	keep       bool
+	// skipped is set by the first stage when the live counters have no room for a kept row. The
+	// row counts as skipped once it is written. lost is set by the write stage when it loses the
+	// row, and a lost row never counts as skipped.
+	skipped bool
+	lost    bool
 }
 
 // live is what the row adds to the live counters. A row that measures nothing its provider did
 // is spent as a cancelled request is, and kept out of health like one. A row of work on the
 // customer's own key is counted for the customer alone.
-func (row queued) live() live.Usage {
+func (row *queued) live() live.Usage {
 	usage := liveUsage(row.request)
 	usage.Fatal = row.fatal
 	usage.Cancelled = usage.Cancelled || row.unmeasured
@@ -277,7 +304,9 @@ func (w *Writer) enqueue(row queued) bool {
 	case w.queue <- &row:
 		return row.keep
 	default:
-		// Only Redis being slow holds the first stage back this far.
+		// With Postgres the first stage never waits, so only a burst faster than it can pass rows on
+		// fills the queue. Without Postgres the first stage waits on Redis, so a slow Redis fills the
+		// queue.
 		if row.keep {
 			w.held.Add(-1)
 		}
@@ -318,14 +347,27 @@ func takeBatch(first *queued, rows <-chan *queued) []*queued {
 	return batch
 }
 
-// count is the first stage: the live counters, as rows arrive, then the rows kept to the second.
+// count is the first stage: it passes each kept row to the write stage and every row to the
+// live counters.
 func (w *Writer) count() {
+	defer close(w.counting)
 	defer close(w.prepared)
-	for first := range w.queue {
-		batch := takeBatch(first, w.queue)
-		w.countLive(batch)
+	queue := w.queue
+	for first := range queue {
+		batch := takeBatch(first, queue)
+		if w.store == nil {
+			// Without Postgres the live counters are all a row has, so it waits on them.
+			w.countBatch(batch)
+		}
 		var lost []store.Request
 		for _, row := range batch {
+			if w.store != nil && w.live != nil {
+				select {
+				case w.counting <- row:
+				default:
+					row.skipped = row.keep
+				}
+			}
 			switch {
 			case !row.keep:
 				lost = append(lost, row.request)
@@ -342,16 +384,34 @@ func (w *Writer) count() {
 	}
 }
 
-// countLive adds the rows to the live counters and provider health in one round trip.
-func (w *Writer) countLive(batch []*queued) {
-	if w.live == nil {
-		return
+// countLive adds the rows to the live counters and provider health, one batch per round trip.
+// Once Postgres has written the rows, Close cancels the writer's context. The written rows still
+// waiting for the live counters then count as skipped.
+func (w *Writer) countLive() {
+	defer close(w.liveDone)
+	for first := range w.counting {
+		batch := takeBatch(first, w.counting)
+		if w.ctx.Err() != nil {
+			// Wait for the write stage to finish, so it has marked the rows it lost.
+			<-w.done
+			for _, row := range batch {
+				if row.keep && !row.lost {
+					usageLiveSkipped.Inc()
+				}
+			}
+			continue
+		}
+		w.countBatch(batch)
 	}
+}
+
+// countBatch adds a batch to the live counters and provider health in one round trip.
+func (w *Writer) countBatch(batch []*queued) {
 	usages := make([]live.Usage, len(batch))
 	for i, row := range batch {
 		usages[i] = row.live()
 	}
-	ctx, cancel := context.WithTimeout(w.ctx, w.writeTimeout)
+	ctx, cancel := w.attempt()
 	defer cancel()
 	if err := w.live.RecordRequests(ctx, usages...); err != nil && w.throttled(&w.liveErrorLogged, errorLogEvery) {
 		w.logger.Error("could not update live counters", "rows", len(batch), "error", err)
@@ -376,12 +436,13 @@ func (w *Writer) write() {
 func (w *Writer) writeBatch(batch []*queued) {
 	rows := make([]pending, len(batch))
 	for i, next := range batch {
-		rows[i] = pending{request: w.prepare(next.request), gate: next.gate}
+		rows[i] = pending{request: w.prepare(next.request), gate: next.gate, from: next}
 		if next.gate == nil {
 			rows[i].gate = w.gate
 		}
 	}
 	if w.ctx.Err() != nil {
+		markLost(rows)
 		w.lose(requestsOf(rows), lostShutdown, nil)
 		return
 	}
@@ -393,6 +454,13 @@ type pending struct {
 	request    store.Request
 	gate       Gate
 	attributed bool
+	from       *queued
+}
+
+func markLost(rows []pending) {
+	for _, row := range rows {
+		row.from.lost = true
+	}
 }
 
 func requestsOf(rows []pending) []store.Request {
@@ -403,8 +471,9 @@ func requestsOf(rows []pending) []store.Request {
 	return requests
 }
 
-// attempt bounds one try at a batch by WriteTimeout, and by Close's deadline once it has one:
-// a Postgres query stops at its context's deadline, not when the context is cancelled.
+// attempt bounds one try at a batch by WriteTimeout, and by Close's deadline once it has one.
+// A Postgres query stops at its context's deadline, not when it is cancelled. A Redis call may
+// stop at either.
 func (w *Writer) attempt() (context.Context, context.CancelFunc) {
 	deadline := time.Now().Add(w.writeTimeout)
 	if by := w.closeBy.Load(); by != 0 && by < deadline.UnixNano() {
@@ -543,6 +612,11 @@ func (w *Writer) writeRows(rows []pending) {
 					w.logger.Warn("usage rows written without their organization, which could not be looked up", "rows", unknown)
 				}
 			}
+			for _, row := range rows {
+				if row.from.skipped {
+					usageLiveSkipped.Inc()
+				}
+			}
 			usageWritten.Add(float64(len(written)))
 			usageDuplicates.Add(float64(len(rows) - len(written)))
 			if w.written != nil {
@@ -561,6 +635,7 @@ func (w *Writer) writeRows(rows []pending) {
 				}
 				return
 			}
+			markLost(rows)
 			w.lose(requests, lostInvalid, err)
 			return
 		}
@@ -577,6 +652,7 @@ func (w *Writer) writeRows(rows []pending) {
 		select {
 		case <-time.After(delay):
 		case <-w.ctx.Done():
+			markLost(rows)
 			w.lose(requests, lostShutdown, err)
 			return
 		}

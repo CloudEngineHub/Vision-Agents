@@ -59,7 +59,7 @@ func TestWorkThatMeasuresNoProviderIsSpentAndKeptOutOfHealth(t *testing.T) {
 	seconds := store.Request{Modality: "sts", CustomerID: "acme", Provider: "openai", Model: "gpt-live-1",
 		CostMicros: 10_833, Success: true, Billable: true}
 
-	usage := queued{request: seconds, unmeasured: true}.live()
+	usage := (&queued{request: seconds, unmeasured: true}).live()
 
 	if !usage.Cancelled || usage.CostMicros != 10_833 {
 		t.Fatalf("a session's seconds were measured as a request of its provider, or not spent: %+v", usage)

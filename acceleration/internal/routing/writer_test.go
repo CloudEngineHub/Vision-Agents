@@ -251,6 +251,24 @@ func (s *WriterSuite) hold(writer *Writer) (release func()) {
 	return func() { close(gate.release) }
 }
 
+// stalledLive is a live client whose Redis stops answering once it has connected, as one too
+// slow to be of use does, until the test ends.
+func (s *WriterSuite) stalledLive() (*live.Client, *testenv.RedisProxy) {
+	proxy := testenv.NewRedisProxy(s.T(), os.Getenv("ROUTER_REDIS_ADDR"))
+	// No background refresh, whose own timeout would close the stalled connection.
+	client, err := live.New(live.Options{Address: proxy.Addr(), Refresh: -1})
+	s.Require().NoError(err)
+	// One answered round trip first, so the connection the test's rows use is already open.
+	warm := s.row(nil)
+	s.Require().NoError(client.RecordRequests(s.ctx, warm.live()))
+	proxy.Held.Store(true)
+	s.T().Cleanup(func() {
+		proxy.Held.Store(false)
+		client.Close()
+	})
+	return client, proxy
+}
+
 // lostRow is the row a "usage row lost" line carries, decoded as replaying it would.
 var lostRow = regexp.MustCompile(`msg="usage row lost".* row_hex=([0-9a-f]+)`)
 
@@ -421,6 +439,301 @@ func (s *WriterSuite) TestARowLostToAFullQueueStillReachesTheLiveCounters() {
 	s.risen(usageLost.WithLabelValues(lostQueueFull), lostBefore, 2)
 	used := s.counted(3)
 	s.EqualValues(75, used.CostMicros, "quotas and spend see every row, written or not")
+}
+
+// stalledWriteTimeout ends a stalled live call well after any test's setup and well before
+// the 30 s the tests wait for it; the Redis client's own 10 s socket limit only ends it sooner.
+const stalledWriteTimeout = 15 * time.Second
+
+// stuckOnRedis enqueues a row and waits until the live stage has sent it to the stalled proxy,
+// so every row after it waits behind that round trip.
+func (s *WriterSuite) stuckOnRedis(writer *Writer, proxy *testenv.RedisProxy) {
+	arrived := proxy.Arrived.Load()
+	s.Require().True(writer.enqueue(s.row(nil)))
+	s.Require().Eventually(func() bool {
+		return len(writer.counting) == 0 && len(writer.queue) == 0 && proxy.Arrived.Load() > arrived
+	}, 5*time.Second, time.Millisecond)
+}
+
+// idle waits until the test's customer has n rows and the writer holds none, so a row
+// enqueued next is kept by a small queue.
+func (s *WriterSuite) idle(writer *Writer, n int) {
+	s.written(n)
+	s.Require().Eventually(func() bool { return writer.pending() == 0 }, 5*time.Second, time.Millisecond)
+}
+
+// skipped waits until usageLiveSkipped has risen by exactly n since before, and stays there.
+func (s *WriterSuite) skipped(before, n float64) {
+	s.Require().Eventually(func() bool { return testutil.ToFloat64(usageLiveSkipped)-before == n },
+		2*stalledWriteTimeout, 10*time.Millisecond, "want %v rows skipped", n)
+	s.Never(func() bool { return testutil.ToFloat64(usageLiveSkipped)-before != n },
+		300*time.Millisecond, 10*time.Millisecond, "want %v rows skipped", n)
+}
+
+func (s *WriterSuite) TestAStalledRedisHoldsNoRowBackFromPostgres() {
+	lostBefore := testutil.ToFloat64(usageLost.WithLabelValues(lostQueueFull))
+	skippedBefore := testutil.ToFloat64(usageLiveSkipped)
+	stalled, proxy := s.stalledLive()
+	writer := s.newWriter(func(options *WriterOptions) {
+		options.Live = stalled
+		options.QueueSize = 4
+		options.WriteTimeout = stalledWriteTimeout
+	})
+
+	started := time.Now()
+	s.stuckOnRedis(writer, proxy)
+	for i := range 9 {
+		s.Require().True(writer.enqueue(s.row(nil)), "row %d is kept", i)
+		s.written(i + 2)
+	}
+
+	s.Less(time.Since(started), 5*time.Second, "no row waits on the round trip Redis never answers")
+	s.Equal(lostBefore, testutil.ToFloat64(usageLost.WithLabelValues(lostQueueFull)), "no row is lost")
+	// The live queue holds QueueSize of the nine rows behind the stuck one, and skips the rest.
+	s.skipped(skippedBefore, 5)
+}
+
+func (s *WriterSuite) TestCloseWritesTheRowsAndSkipsTheLiveCountersOfAStalledRedis() {
+	lostBefore := testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown))
+	skippedBefore := testutil.ToFloat64(usageLiveSkipped)
+	stalled, proxy := s.stalledLive()
+	writer := NewWriter(WriterOptions{Store: s.store, Live: stalled, Logger: s.logger, WriteTimeout: stalledWriteTimeout})
+	s.stuckOnRedis(writer, proxy)
+	for range 49 {
+		s.Require().True(writer.enqueue(s.row(nil)))
+	}
+
+	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+	defer cancel()
+	started := time.Now()
+	writer.Close(ctx)
+
+	// Close waits at most for the round trip in flight, which stops at the write timeout.
+	s.Less(time.Since(started), stalledWriteTimeout+time.Second, "Close does not wait for Redis to answer")
+	s.Len(s.rows(), 50, "every row queued before Close is written")
+	s.Equal(lostBefore, testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown)))
+	// The 49 behind the stuck round trip are skipped, not sent to Redis, by the time Close returns.
+	s.Equal(49.0, testutil.ToFloat64(usageLiveSkipped)-skippedBefore)
+}
+
+func (s *WriterSuite) TestACloseThatTimesOutSkipsTheWrittenRowsAndLosesTheRest() {
+	lostBefore := testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown))
+	skippedBefore := testutil.ToFloat64(usageLiveSkipped)
+	stalled, proxy := s.stalledLive()
+	writer := NewWriter(WriterOptions{Store: s.store, Live: stalled, Logger: s.logger, WriteTimeout: stalledWriteTimeout})
+	s.stuckOnRedis(writer, proxy)
+	for range 3 {
+		s.Require().True(writer.enqueue(s.row(nil)))
+	}
+	s.written(4)
+	release := s.lock()
+	for range 2 {
+		s.Require().True(writer.enqueue(s.row(nil)))
+	}
+	s.waitsOnTheLock()
+
+	ctx, cancel := context.WithTimeout(s.ctx, 300*time.Millisecond)
+	defer cancel()
+	writer.Close(ctx)
+	release()
+
+	s.Equal(2.0, testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown))-lostBefore)
+	// The three written behind the stuck round trip are skipped; the two lost are not.
+	s.skipped(skippedBefore, 3)
+}
+
+func (s *WriterSuite) TestARowPostgresRefusesIsLostNotSkipped() {
+	skippedBefore := testutil.ToFloat64(usageLiveSkipped)
+	invalidBefore := testutil.ToFloat64(usageLost.WithLabelValues(lostInvalid))
+	stalled, proxy := s.stalledLive()
+	writer := NewWriter(WriterOptions{Store: s.store, Live: stalled, Logger: s.logger, WriteTimeout: stalledWriteTimeout})
+	s.stuckOnRedis(writer, proxy)
+	s.Require().True(writer.enqueue(s.row(func(request *store.Request) { request.AgentID = tooBigToIndex() })))
+	s.Require().True(writer.enqueue(s.row(nil)))
+	s.Require().True(writer.enqueue(s.row(nil)))
+	s.written(3)
+	s.risen(usageLost.WithLabelValues(lostInvalid), invalidBefore, 1)
+
+	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+	defer cancel()
+	writer.Close(ctx)
+
+	// Of the three behind the stuck round trip, the two written are skipped; the refused one is lost.
+	s.skipped(skippedBefore, 2)
+}
+
+// fillLiveQueue sends a stuck row and then two written rows that fill a live queue of two.
+func (s *WriterSuite) fillLiveQueue() (*Writer, *testenv.RedisProxy) {
+	stalled, proxy := s.stalledLive()
+	writer := NewWriter(WriterOptions{Store: s.store, Live: stalled, Logger: s.logger, QueueSize: 2, WriteTimeout: stalledWriteTimeout})
+	s.stuckOnRedis(writer, proxy)
+	for i := range 2 {
+		s.idle(writer, i+1)
+		s.Require().True(writer.enqueue(s.row(nil)))
+	}
+	s.written(3)
+	return writer, proxy
+}
+
+func (s *WriterSuite) TestARefusedRowTheLiveQueueHadNoRoomForIsLostNotSkipped() {
+	skippedBefore := testutil.ToFloat64(usageLiveSkipped)
+	invalidBefore := testutil.ToFloat64(usageLost.WithLabelValues(lostInvalid))
+	writer, _ := s.fillLiveQueue()
+	s.Require().True(writer.enqueue(s.row(func(request *store.Request) { request.AgentID = tooBigToIndex() })))
+	s.risen(usageLost.WithLabelValues(lostInvalid), invalidBefore, 1)
+
+	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+	defer cancel()
+	writer.Close(ctx)
+
+	// The two written rows in the live queue are skipped; the refused one is lost, not skipped.
+	s.Equal(2.0, testutil.ToFloat64(usageLiveSkipped)-skippedBefore)
+}
+
+func (s *WriterSuite) TestRowsTheLiveQueueHadNoRoomForAndACloseTimeoutLostAreNotSkipped() {
+	skippedBefore := testutil.ToFloat64(usageLiveSkipped)
+	lostBefore := testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown))
+	writer, _ := s.fillLiveQueue()
+	release := s.lock()
+	s.Require().True(writer.enqueue(s.row(nil)))
+	s.Require().True(writer.enqueue(s.row(nil)))
+	s.waitsOnTheLock()
+
+	ctx, cancel := context.WithTimeout(s.ctx, 300*time.Millisecond)
+	defer cancel()
+	writer.Close(ctx)
+	release()
+
+	s.Equal(2.0, testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown))-lostBefore)
+	// Only the two written rows in the live queue are skipped.
+	s.skipped(skippedBefore, 2)
+}
+
+func (s *WriterSuite) TestALiveOnlyWriterCountsEachRowOnce() {
+	writer := NewWriter(WriterOptions{Live: s.live, Logger: s.logger})
+	s.T().Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		writer.Close(ctx)
+	})
+	for range 3 {
+		writer.enqueue(s.row(nil))
+	}
+
+	s.counted(3)
+	s.Never(func() bool {
+		used, err := s.live.Usage(s.ctx, "llm", s.customer)
+		return err != nil || used.Requests != 3
+	}, 300*time.Millisecond, 10*time.Millisecond, "each row is counted live once")
+}
+
+func (s *WriterSuite) TestARowLostToAFullQueueIsNotSkipped() {
+	skippedBefore := testutil.ToFloat64(usageLiveSkipped)
+	stalled, proxy := s.stalledLive()
+	writer := NewWriter(WriterOptions{Store: s.store, Live: stalled, Logger: s.logger, QueueSize: 1, WriteTimeout: stalledWriteTimeout})
+	s.stuckOnRedis(writer, proxy)
+	s.idle(writer, 1)
+	s.Require().True(writer.enqueue(s.row(nil)))
+	s.idle(writer, 2)
+	release := s.lock()
+	s.Require().True(writer.enqueue(s.row(nil)))
+	s.waitsOnTheLock()
+	s.Require().False(writer.enqueue(s.row(nil)), "a queue of one is full")
+	release()
+
+	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+	defer cancel()
+	writer.Close(ctx)
+
+	s.Require().Empty(writer.counting)
+	// Two written rows are skipped: the one waiting in the live queue and the one the live queue
+	// had no room for. The row lost to the full writer queue is not.
+	s.Equal(2.0, testutil.ToFloat64(usageLiveSkipped)-skippedBefore)
+}
+
+func (s *WriterSuite) TestARowStillQueuedAtACloseTimeoutIsLostNotSkipped() {
+	skippedBefore := testutil.ToFloat64(usageLiveSkipped)
+	lostBefore := testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown))
+	stalled, proxy := s.stalledLive()
+	writer := NewWriter(WriterOptions{Store: s.store, Live: stalled, Logger: s.logger, WriteTimeout: stalledWriteTimeout})
+	s.stuckOnRedis(writer, proxy)
+	s.written(1)
+	release := s.lock()
+	s.Require().True(writer.enqueue(s.row(nil)))
+	s.waitsOnTheLock()
+	s.Require().True(writer.enqueue(s.row(nil)))
+	s.Require().Eventually(func() bool { return len(writer.prepared) == 1 }, 5*time.Second, time.Millisecond)
+
+	ctx, cancel := context.WithTimeout(s.ctx, 300*time.Millisecond)
+	defer cancel()
+	writer.Close(ctx)
+	release()
+
+	s.Equal(2.0, testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown))-lostBefore)
+	s.Require().Eventually(func() bool { return len(writer.counting) == 0 }, 2*stalledWriteTimeout, 10*time.Millisecond)
+	s.Never(func() bool { return testutil.ToFloat64(usageLiveSkipped) != skippedBefore },
+		300*time.Millisecond, 10*time.Millisecond, "a lost row is not skipped")
+}
+
+func (s *WriterSuite) TestARowNotKeptThatWaitsForTheLiveStageAtCloseIsNotSkipped() {
+	skippedBefore := testutil.ToFloat64(usageLiveSkipped)
+	stalled, proxy := s.stalledLive()
+	proxy.Held.Store(false)
+	writer := NewWriter(WriterOptions{Store: s.store, Live: stalled, Logger: s.logger, QueueSize: 1, WriteTimeout: stalledWriteTimeout})
+	release := s.lock()
+	s.Require().True(writer.enqueue(s.row(nil)))
+	s.waitsOnTheLock()
+	// The warm-up in stalledLive counted one row already.
+	s.counted(2)
+
+	proxy.Held.Store(true)
+	arrived := proxy.Arrived.Load()
+	s.Require().False(writer.enqueue(s.row(nil)))
+	s.Require().Eventually(func() bool { return proxy.Arrived.Load() > arrived && len(writer.counting) == 0 },
+		5*time.Second, time.Millisecond)
+	s.Require().False(writer.enqueue(s.row(nil)))
+	s.Require().Eventually(func() bool { return len(writer.counting) == 1 }, 5*time.Second, time.Millisecond)
+
+	ctx, cancel := context.WithTimeout(s.ctx, 300*time.Millisecond)
+	defer cancel()
+	writer.Close(ctx)
+	release()
+
+	s.Require().Eventually(func() bool { return len(writer.counting) == 0 }, 2*stalledWriteTimeout, 10*time.Millisecond)
+	s.Never(func() bool { return testutil.ToFloat64(usageLiveSkipped) != skippedBefore },
+		300*time.Millisecond, 10*time.Millisecond, "a row that was not kept is not skipped")
+}
+
+func (s *WriterSuite) TestALiveOnlyWriterSkipsNoRowOnAStalledRedis() {
+	skippedBefore := testutil.ToFloat64(usageLiveSkipped)
+	stalled, _ := s.stalledLive()
+	writer := NewWriter(WriterOptions{Live: stalled, Logger: s.logger, QueueSize: 1, WriteTimeout: time.Minute})
+	s.T().Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		writer.Close(ctx)
+	})
+
+	for range 5 {
+		writer.enqueue(s.row(nil))
+	}
+
+	// Without Postgres the live counters are all a row has: one past the queue is lost loudly
+	// as queue_full, never skipped quietly.
+	s.Never(func() bool { return testutil.ToFloat64(usageLiveSkipped) > skippedBefore }, 500*time.Millisecond, 10*time.Millisecond)
+}
+
+func (s *WriterSuite) TestALiveOnlyWriterClosesByItsDeadlineOnAStalledRedis() {
+	stalled, proxy := s.stalledLive()
+	writer := NewWriter(WriterOptions{Live: stalled, Logger: s.logger, WriteTimeout: time.Minute})
+	s.stuckOnRedis(writer, proxy)
+
+	ctx, cancel := context.WithTimeout(s.ctx, 300*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	writer.Close(ctx)
+
+	s.Less(time.Since(started), time.Second, "Close stops at its deadline, not at Redis's")
 }
 
 func (s *WriterSuite) TestWithPostgresDownAFatalStatStillTakesItsProviderOutAtOnce() {

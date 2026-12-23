@@ -19,12 +19,13 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/config"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/testenv"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage"
 )
 
 // unfundedPair starts two routers that share holds through Redis, each through its own proxy. The
 // organization has only trial credit of the given balance, and both routers have read it.
-func (s *PolicySuite) unfundedPair(balance int64, change ...func(*Settings)) (a, b *reading, proxyA *redisProxy) {
+func (s *PolicySuite) unfundedPair(balance int64, change ...func(*Settings)) (a, b *reading, proxyA *testenv.RedisProxy) {
 	s.usage().Trial(s.T(), s.org, balance)
 	proxyA, redisA := s.redis()
 	_, redisB := s.redis()
@@ -292,7 +293,7 @@ func (s *PolicySuite) TestTheHoldsOfARouterThatStoppedExpireByRedisClock() {
 	const ttl = time.Second
 	s.Require().NoError(a.Reserve(s.owner(), newID(), 600_000, ttl))
 	reserved := time.Now()
-	proxyA.stop()
+	proxyA.Stop()
 
 	s.ErrorIs(b.Reserve(s.owner(), newID(), 600_000, time.Minute), ErrNoCredits)
 	var admitted time.Time
@@ -308,7 +309,7 @@ func (s *PolicySuite) TestTheHoldsOfARouterThatStoppedExpireByRedisClock() {
 
 func (s *PolicySuite) TestAReservationRedisCannotCheckIsRefusedAsUnchecked() {
 	a, _, proxyA := s.unfundedPair(1_000_000)
-	proxyA.stop()
+	proxyA.Stop()
 
 	refused := a.Reserve(s.owner(), newID(), 100_000, time.Minute)
 
@@ -330,13 +331,13 @@ func shortLag(settings *Settings) { settings.FlushMaxLag = 200 * time.Millisecon
 
 // goUnshared shares a hold of an app in no organization, takes the router's Redis down, lets go
 // of the hold, and waits until that change has waited FlushMaxLag unshared.
-func (s *PolicySuite) goUnshared(enforcer *reading, proxy *redisProxy) {
+func (s *PolicySuite) goUnshared(enforcer *reading, proxy *testenv.RedisProxy) {
 	other := s.appInNoOrganization("-unshared")
 	s.T().Cleanup(func() { s.dropHolds(s.direct(), other.CustomerID) })
 	id := newID()
 	s.Require().NoError(enforcer.Reserve(other, id, 1_000, time.Minute))
 	s.eventually(func() bool { return s.heldIn(other.CustomerID, enforcer.Enforcer, id) != "" }, 2*time.Second, 5*time.Millisecond, "the hold is shared")
-	proxy.stop()
+	proxy.Stop()
 	enforcer.Release(id)
 	s.eventually(func() bool {
 		enforcer.money.mu.Lock()
@@ -388,7 +389,7 @@ func (s *PolicySuite) TestAnAppInNoOrganizationWhileHoldsGoUnsharedIsNotUnheld()
 
 func (s *PolicySuite) TestAReservationRedisCannotCheckIsCountedAsHoldsUnchecked() {
 	a, _, proxyA := s.unfundedPair(1_000_000)
-	proxyA.stop()
+	proxyA.Stop()
 	unchecked := holdsRefused.WithLabelValues("holds_unchecked")
 	before := testutil.ToFloat64(unchecked)
 
@@ -401,7 +402,7 @@ func (s *PolicySuite) TestARenewalRedisCannotCheckIsRefusedAndKeepsTheFirst() {
 	a, _, proxyA := s.unfundedPair(1_000_000)
 	lease := newID()
 	s.Require().NoError(a.Reserve(s.owner(), lease, 300_000, time.Minute))
-	proxyA.stop()
+	proxyA.Stop()
 
 	renewal := a.Reserve(s.owner(), lease, 300_000, time.Minute)
 
@@ -414,12 +415,12 @@ func (s *PolicySuite) TestARenewalRedisCannotCheckIsRefusedAndKeepsTheFirst() {
 func (s *PolicySuite) TestAReservationRedisAnswersLateIsRefusedAndTheFlushDeletesItsWrite() {
 	a, _, proxyA := s.unfundedPair(1_000_000, manualFlush)
 	id := newID()
-	proxyA.held.Store(true)
+	proxyA.Held.Store(true)
 
 	started := time.Now()
 	refused := a.Reserve(s.owner(), id, 600_000, time.Minute)
 	answered := time.Since(started)
-	proxyA.held.Store(false)
+	proxyA.Held.Store(false)
 
 	s.ErrorIs(refused, ErrSpendCheckUnavailable)
 	s.GreaterOrEqual(answered, reserveTimeout, "it waits its bound")
@@ -435,11 +436,11 @@ func (s *PolicySuite) TestARenewalForLessThatRedisAnswersLateLeavesTheFirstAmoun
 	a, b, proxyA := s.unfundedPair(1_000_000, manualFlush)
 	lease := newID()
 	s.Require().NoError(a.Reserve(s.owner(), lease, 800_000, time.Minute))
-	proxyA.held.Store(true)
+	proxyA.Held.Store(true)
 	s.Require().ErrorIs(a.Reserve(s.owner(), lease, 300_000, time.Minute), ErrSpendCheckUnavailable)
 	s.Require().EqualValues(800_000, pending(a.Enforcer, s.org), "the refused renewal keeps the first")
 	// The late script runs once the proxy lets it through, before anything this router sends after it.
-	proxyA.held.Store(false)
+	proxyA.Held.Store(false)
 	holds := a.money.settings.Holds
 	s.Require().NoError(holds.Do(s.ctx, holds.B().Ping().Build()).Error())
 
@@ -453,14 +454,14 @@ func (s *PolicySuite) TestTwoRefusedRenewalsOfOneIdOnOneRouterKeepTheFirstHold()
 	s.Require().NoError(b.Reserve(s.owner(), newID(), 600_000, time.Minute))
 	lease := newID()
 	s.Require().NoError(a.Reserve(s.owner(), lease, 100_000, time.Minute))
-	proxyA.held.Store(true)
+	proxyA.Held.Store(true)
 	first, second := make(chan error, 1), make(chan error, 1)
 	go func() { first <- a.Reserve(s.owner(), lease, 500_000, time.Minute) }()
 	s.eventually(func() bool { return checking(a.Enforcer, lease) }, time.Second, time.Millisecond)
 	go func() { second <- a.Reserve(s.owner(), lease, 450_000, time.Minute) }()
 	s.eventually(func() bool { return waiting(a.Enforcer, s.org) == 1 }, time.Second, time.Millisecond)
 
-	proxyA.held.Store(false)
+	proxyA.Held.Store(false)
 
 	s.ErrorIs(<-first, ErrNoCredits, "0.40 is left for the first renewal's 0.50")
 	s.ErrorIs(<-second, ErrNoCredits, "and the second is checked against the same")
@@ -526,13 +527,13 @@ func (s *PolicySuite) TestAReservationSettledWhileRedisRefusesItKeepsItsCost() {
 	a, b, proxyA := s.unfundedPair(1_000_000, manualFlush, keepSettled)
 	s.Require().NoError(b.Reserve(s.owner(), newID(), 600_000, time.Minute))
 	id := newID()
-	proxyA.held.Store(true)
+	proxyA.Held.Store(true)
 	answered := make(chan error, 1)
 	go func() { answered <- a.Reserve(s.owner(), id, 500_000, time.Minute) }()
 	s.eventually(func() bool { return checking(a.Enforcer, id) }, time.Second, time.Millisecond)
 
 	a.Settle(s.owner(), id, 300_000)
-	proxyA.held.Store(false)
+	proxyA.Held.Store(false)
 
 	s.ErrorIs(<-answered, ErrNoCredits, "0.40 is left for the 0.50 asked")
 	s.EqualValues(300_000, pending(a.Enforcer, s.org), "the settled cost stays")
@@ -544,13 +545,13 @@ func (s *PolicySuite) TestAReservationReleasedWhileRedisRefusesItStaysGone() {
 	s.Require().NoError(b.Reserve(s.owner(), newID(), 600_000, time.Minute))
 	lease := newID()
 	s.Require().NoError(a.Reserve(s.owner(), lease, 100_000, time.Minute))
-	proxyA.held.Store(true)
+	proxyA.Held.Store(true)
 	answered := make(chan error, 1)
 	go func() { answered <- a.Reserve(s.owner(), lease, 500_000, time.Minute) }()
 	s.eventually(func() bool { return checking(a.Enforcer, lease) }, time.Second, time.Millisecond)
 
 	a.Release(lease)
-	proxyA.held.Store(false)
+	proxyA.Held.Store(false)
 
 	s.ErrorIs(<-answered, ErrNoCredits, "the renewal's 0.50 does not fit in the 0.40 left")
 	s.Zero(pending(a.Enforcer, s.org), "the refusal does not bring back the first hold the release let go of")
@@ -560,7 +561,7 @@ func (s *PolicySuite) TestAReservationReleasedWhileRedisRefusesItStaysGone() {
 func (s *PolicySuite) TestNoFlushTakesAHoldWhileRedisChecksIt() {
 	a, _, proxyA := s.unfundedPair(1_000_000, manualFlush)
 	id := newID()
-	proxyA.held.Store(true)
+	proxyA.Held.Store(true)
 	reserved := make(chan error, 1)
 	go func() { reserved <- a.Reserve(s.owner(), id, 600_000, time.Minute) }()
 	s.eventually(func() bool { return checking(a.Enforcer, id) }, time.Second, time.Millisecond)
@@ -572,7 +573,7 @@ func (s *PolicySuite) TestNoFlushTakesAHoldWhileRedisChecksIt() {
 		failed[key] = true
 	}
 	a.money.landFlush(plans, taken, nil, failed)
-	proxyA.held.Store(false)
+	proxyA.Held.Store(false)
 
 	s.NotContains(taken, id, "a flush taken now could land before the script's write")
 	s.NoError(<-reserved, "the script admitted it before it heard of the release")
@@ -599,7 +600,7 @@ func (s *PolicySuite) TestACheckOnlyReservationDoesNotWaitForTheCheckOfAnother()
 	s.Require().NoError(a.Reserve(s.owner(), settled, 100_000, time.Minute))
 	a.Settle(s.owner(), settled, 100_000)
 	s.holdTurn(a, proxyA)
-	defer proxyA.held.Store(false)
+	defer proxyA.Held.Store(false)
 
 	s.NoError(a.Reserve(s.owner(), settled, 100_000, time.Minute), "a recorded id holds nothing new, so memory answers it")
 }
@@ -628,7 +629,7 @@ func (s *PolicySuite) TestAReservationOnAStoppedEnforcerIsRefusedAsUnchecked() {
 func (s *PolicySuite) TestAReservationWaitingForItsTurnIsRefusedWhenTheEnforcerStops() {
 	a, _, proxyA := s.unfundedPair(1_000_000, manualFlush)
 	s.holdTurn(a, proxyA)
-	defer proxyA.held.Store(false)
+	defer proxyA.Held.Store(false)
 	answered := make(chan error, 1)
 	started := time.Now()
 	go func() { answered <- a.Reserve(s.owner(), newID(), 100_000, time.Minute) }()
@@ -644,7 +645,7 @@ func (s *PolicySuite) TestAReservationWaitingForItsTurnIsAnsweredWithinOneBound(
 	s.lengthenBound()
 	a, _, proxyA := s.unfundedPair(1_000_000, manualFlush)
 	s.holdTurn(a, proxyA)
-	defer proxyA.held.Store(false)
+	defer proxyA.Held.Store(false)
 
 	got := <-s.reserveTimed(a, newID(), 100_000)
 
@@ -657,8 +658,8 @@ func (s *PolicySuite) TestAReservationWaitingForItsTurnIsAnsweredWithinOneBound(
 
 // holdTurn starts a reservation of a new id on router a whose check Redis does not answer while
 // proxyA is held, so it keeps the organization's turn on a.
-func (s *PolicySuite) holdTurn(a *reading, proxyA *redisProxy) {
-	proxyA.held.Store(true)
+func (s *PolicySuite) holdTurn(a *reading, proxyA *testenv.RedisProxy) {
+	proxyA.Held.Store(true)
 	go func() { _ = a.Reserve(s.owner(), newID(), 100_000, time.Minute) }()
 	s.eventually(func() bool { return checkingAny(a.Enforcer) }, time.Second, time.Millisecond)
 }
@@ -673,7 +674,7 @@ func (s *PolicySuite) TestARenewalWaitingForItsTurnWhileItsHoldIsSettledOnlyChec
 	s.eventually(func() bool { return waiting(a.Enforcer, s.org) == 1 }, time.Second, time.Millisecond)
 
 	a.Settle(s.owner(), lease, 200_000)
-	proxyA.held.Store(false)
+	proxyA.Held.Store(false)
 
 	s.NoError(<-renewed)
 	s.eventually(func() bool { return !checkingAny(a.Enforcer) }, time.Second, time.Millisecond)
@@ -690,7 +691,7 @@ func (s *PolicySuite) TestARenewalWaitingForItsTurnWhileItsHoldIsReleasedReserve
 	s.eventually(func() bool { return waiting(a.Enforcer, s.org) == 1 }, time.Second, time.Millisecond)
 
 	a.Release(lease)
-	proxyA.held.Store(false)
+	proxyA.Held.Store(false)
 
 	s.NoError(<-renewed)
 	s.eventually(func() bool { return !checkingAny(a.Enforcer) }, time.Second, time.Millisecond)
@@ -703,7 +704,7 @@ func (s *PolicySuite) TestAReservationMemoryRefusesIsNotQueuedBehindAnotherCheck
 	s.Require().NoError(b.Reserve(s.owner(), newID(), 600_000, time.Minute))
 	s.eventually(func() bool { return remoteHeld(a.Enforcer, s.org) == 600_000 }, 2*time.Second, 5*time.Millisecond)
 	s.holdTurn(a, proxyA)
-	defer proxyA.held.Store(false)
+	defer proxyA.Held.Store(false)
 
 	s.ErrorIs(a.Reserve(s.owner(), newID(), 400_000, time.Minute), ErrNoCredits, "0.60 there and 0.10 here leave 0.30, and memory says so at once")
 }
@@ -731,8 +732,8 @@ func (s *PolicySuite) TestTheWaitForAPassAndTheScriptShareOneBound() {
 	s.eventually(func() bool { return checking(a.Enforcer, lease) }, time.Second, time.Millisecond)
 	time.Sleep(longBound * 8 / 10)
 
-	proxyA.held.Store(true)
-	defer proxyA.held.Store(false)
+	proxyA.Held.Store(true)
+	defer proxyA.Held.Store(false)
 	a.money.landFlush(plans, taken, map[string]int64{}, nil)
 
 	got := <-answered
@@ -747,7 +748,7 @@ func (s *PolicySuite) TestAReservationThatGetsItsTurnLateHasTheRestOfItsBoundFor
 	s.lengthenBound()
 	a, _, proxyA := s.unfundedPair(1_000_000, manualFlush)
 	s.holdTurn(a, proxyA)
-	defer proxyA.held.Store(false)
+	defer proxyA.Held.Store(false)
 	// The holder gives up at its own bound; this one waits for it, then its script hangs too.
 	time.Sleep(longBound / 10)
 
@@ -817,9 +818,9 @@ func (s *PolicySuite) TestAFieldAFailedFlushMayHaveWrittenIsDeletedOnRelease() {
 	a := s.sharer(redis, manualFlush)
 	id := newID()
 	s.Require().NoError(a.Reserve(s.owner(), id, 100_000, time.Minute))
-	proxy.held.Store(true)
+	proxy.Held.Store(true)
 	a.money.flushPass(s.ctx)
-	proxy.held.Store(false)
+	proxy.Held.Store(false)
 	s.eventually(func() bool { return s.sharedField(a.Enforcer, id) == "100000" }, 2*time.Second, 5*time.Millisecond,
 		"the flush's write landed after its answer was given up")
 
@@ -886,7 +887,7 @@ func (s *PolicySuite) TestAReservationWhoseAppMovesWhileItWaitsForItsTurnIsRefus
 	a.DropOrganization("", mover.CustomerID)
 	a.Join(s.ctx, mover.CustomerID, otherOrg)
 	s.eventually(func() bool { return a.accountOf(mover) == otherOrg }, 2*time.Second, time.Millisecond, "the app is in the organization it joined")
-	proxyA.held.Store(false)
+	proxyA.Held.Store(false)
 
 	s.ErrorIs(<-answered, ErrSpendCheckUnavailable, "its turn is the organization it left")
 	s.Zero(pending(a.Enforcer, otherOrg), "nothing is held in the organization it joined")
@@ -1018,8 +1019,8 @@ func (s *PolicySuite) TestAnUnfundedReservationWithLimitsOffHoldsNothing() {
 	proxy, redis := s.redis()
 	enforcer := s.billed(sharing(redis), func(settings *Settings) { settings.Mode = config.LimitsOff })
 	s.joinTier(enforcer, s.app, s.org, openTier)
-	proxy.held.Store(true)
-	defer proxy.held.Store(false)
+	proxy.Held.Store(true)
+	defer proxy.Held.Store(false)
 
 	started := time.Now()
 	s.NoError(enforcer.Reserve(s.owner(), newID(), 2_000_000, time.Minute))
@@ -1035,8 +1036,8 @@ func (s *PolicySuite) TestAnUnreadUnfundedReservationIsAnsweredFromMemory() {
 	s.T().Cleanup(func() { s.dropHolds(s.direct(), s.org) })
 	enforcer.front.standingsDown.Store(true)
 	s.joinTier(enforcer, s.app, s.org, openTier)
-	proxy.held.Store(true)
-	defer proxy.held.Store(false)
+	proxy.Held.Store(true)
+	defer proxy.Held.Store(false)
 
 	started := time.Now()
 	err := enforcer.Reserve(s.owner(), newID(), 2_000_000, time.Minute)
@@ -1049,8 +1050,8 @@ func (s *PolicySuite) TestAnUnreadUnfundedReservationIsAnsweredFromMemory() {
 func (s *PolicySuite) TestTheRequestCostCapRefusesAnUnfundedReservationWithoutRedis() {
 	s.usage().SetLimits(s.T(), s.org, usage.Limits{MaxRequestCostMicros: new(int64(500_000))})
 	a, _, proxyA := s.unfundedPair(1_000_000)
-	proxyA.held.Store(true)
-	defer proxyA.held.Store(false)
+	proxyA.Held.Store(true)
+	defer proxyA.Held.Store(false)
 
 	started := time.Now()
 	err := a.Reserve(s.owner(), newID(), 500_001, time.Minute)

@@ -379,6 +379,9 @@ type Agent struct {
 	// toolHolds are the calls still running that an interruption answers with
 	// stillRunning rather than cancels, by call.
 	toolHolds map[string]*toolHold
+	// introduction is set once the person of a warm transfer has joined. It stays set while the agent
+	// leaves, so no new reply starts in that moment.
+	introduction *introduction
 	// transfers holds the conversation's transfer limits, so Continue takes them over from the
 	// previous agent before Join.
 	transfers *transferLimits
@@ -1626,7 +1629,8 @@ func (a *Agent) Interrupt() {
 	a.toolReply = false
 	a.mu.Unlock()
 	a.abandon(turnID)
-	a.interrupt(participant, interruption{cause: causeAPI})
+	// A reply can start after the unlock, and it must not be stopped too.
+	a.abandonReply(participant, func(speaking string) bool { return speaking == turnID }, interruption{cause: causeAPI}, true)
 }
 
 // ForgetTurns deletes what turns turnIDs of the session taught the memory store, off the
@@ -1707,6 +1711,11 @@ func (a *Agent) told() string {
 // the last sentence. Work still running counts as talking: the caller was told an answer
 // was coming. It returns the context's error if the wait outlasts it.
 func (a *Agent) Finish(ctx context.Context) error {
+	return a.finishUnless(ctx, func() bool { return false })
+}
+
+// finishUnless is Finish, but it also returns once cut reports true, since a voice may never say that it stopped.
+func (a *Agent) finishUnless(ctx context.Context, cut func() bool) error {
 	ticker := time.NewTicker(20 * time.Millisecond)
 	defer ticker.Stop()
 
@@ -1716,6 +1725,9 @@ func (a *Agent) Finish(ctx context.Context) error {
 	var stalledSince, sampledAt time.Time
 
 	for {
+		if cut() {
+			return nil
+		}
 		busy := a.Busy() || a.reportingReply()
 		if !busy {
 			if !a.speechPending() {
@@ -2583,6 +2595,12 @@ func (a *Agent) floor() floor {
 		LastHeardAt:     a.lastHeardAt,
 		LastParticipant: a.lastParticipant,
 		Asked:           owesAnAnswer(lastAssistantSaid(a.history)),
+		Introducing:     a.introduction != nil,
+		EarlierReply: a.introduction != nil && !a.introduction.asked && a.recoveringVoice == nil && !a.interrupting &&
+			(a.generating || a.audioOutstandingLocked(a.speakingTurn)),
+	}
+	if state.Introducing {
+		state.Talking = true
 	}
 	// A reply cut off, or followed by a murmur or a tool's reply, is no reply to drop, and
 	// nor is one that ended with nothing said: the agent is quiet again.
@@ -2703,7 +2721,10 @@ func (a *Agent) performAction(action Action, followedByAnswer bool) {
 		// taking back what was asked, and the model drops it when the caller did. Only drop
 		// optional prefetches so another speaker's sole-ruler decision is not orphaned.
 		a.dropPrefetches()
-		a.stopTools()
+		// A ruling to shorten the reply takes back nothing that the caller asked for.
+		if action.Interruption.cause != causeShortened {
+			a.stopTools()
+		}
 		a.abandonReply(action.Participant, nil, action.Interruption, !followedByAnswer)
 
 	case ActHoldUnheard:
@@ -2738,6 +2759,16 @@ func (a *Agent) performAction(action Action, followedByAnswer bool) {
 		}
 		if err := a.respondCandidate(action.Candidate, note, speculated); err != nil && !errors.Is(err, errNotJoined) {
 			a.fail(err, "llm")
+		}
+
+	case ActIgnore:
+		if action.StopsTools {
+			a.mu.Lock()
+			a.cancelToolsLocked()
+			a.mu.Unlock()
+		}
+		if action.Dropped {
+			a.lapseHeardApprovals(action.Participant.ID)
 		}
 
 	case ActFail:
@@ -4712,6 +4743,11 @@ func (a *Agent) consumeTTS(p *pipeline, voice *ttsrouter.Session) {
 				a.voicedMs += typed.AudioDurationMs
 				a.mu.Unlock()
 			}
+			// A transfer waits until the agent is quiet and then checks played, so we set it before we settle
+			// the voice.
+			a.mu.Lock()
+			a.introduction.sent(turnOf(typed.SynthesisID), spokenWhole(typed))
+			a.mu.Unlock()
 			if heardID == typed.SynthesisID {
 				heard, abandoned, heardID = nil, nil, ""
 			}
@@ -5464,6 +5500,12 @@ func (a *Agent) abandonReply(participant stt.Participant, still func(turnID stri
 	// A murmur is meant to overlap with what someone is saying, so hearing them carry on
 	// is not an interruption: there is no reply to abandon and nothing was cut short.
 	if strings.HasPrefix(turnID, backchannelPrefix) || still != nil && !still(turnID) {
+		a.mu.Unlock()
+		return false
+	}
+	// A ruling on words spoken before the introduction can arrive while the introduction plays, so we
+	// ignore speech from here on.
+	if a.introduction.started() && why.bySpeech() {
 		a.mu.Unlock()
 		return false
 	}

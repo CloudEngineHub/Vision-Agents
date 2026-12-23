@@ -149,7 +149,7 @@ func (a *Agent) speculate(current *harness.Harness, ready candidate, speaking, a
 		aside = a.converse.peekAside(ready.Participant.ID)
 	}
 	a.mu.Lock()
-	if a.closed || a.harness != current || a.replies == nil || a.generating || a.switching.Load() || callsOpen(a.history) {
+	if a.closed || a.harness != current || a.replies == nil || a.generating || a.switching.Load() || a.introduction != nil || callsOpen(a.history) {
 		a.mu.Unlock()
 		a.cancelPreSpeculation(ready.Participant.ID)
 		return false
@@ -478,7 +478,7 @@ func (a *Agent) preSpeculate(participant stt.Participant, text string) {
 		aside = a.converse.peekAside(participant.ID)
 	}
 	a.mu.Lock()
-	if a.closed || a.harness == nil || a.replies == nil || a.generating || a.switching.Load() || a.talkingLocked() || callsOpen(a.history) {
+	if a.closed || a.harness == nil || a.replies == nil || a.generating || a.switching.Load() || a.talkingLocked() || a.introduction != nil || callsOpen(a.history) {
 		a.mu.Unlock()
 		return
 	}

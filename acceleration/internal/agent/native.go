@@ -290,7 +290,8 @@ func (a *Agent) receiveSTS(p *pipeline, source <-chan sts.Event, events chan<- s
 			// of the queue. A call already asked keeps the mark it arrived with.
 			a.mu.Lock()
 			a.nativeListening = true
-			a.nativeAwaiting = false
+			// An introduction that has not begun is still owed to the person who joined.
+			a.nativeAwaiting = a.introduction.awaited()
 			// A model that answers a key turn with nothing never starts a reply. The person
 			// speaking is the next turn, so keys stop waiting for a reply.
 			a.nativeKeysAsked = false
@@ -826,6 +827,9 @@ func (a *Agent) replyStarted(started sts.ResponseStarted) {
 	a.nativeAwaiting = false
 	a.nativeKeysAsked = false
 	a.speakingTurn = started.ResponseID
+	if a.introduction.awaited() {
+		a.introduction.turn = started.ResponseID
+	}
 	a.clearTailHeardLocked()
 	a.generating = true
 	a.utterances++
@@ -924,6 +928,7 @@ func (a *Agent) replyComplete(complete sts.ResponseComplete) {
 	if a.speakingTurn == complete.ResponseID {
 		a.speakingTurn = ""
 	}
+	a.introduction.sent(complete.ResponseID, !complete.Interrupted)
 	a.generating = false
 	a.reporting = true
 	a.saying = ""

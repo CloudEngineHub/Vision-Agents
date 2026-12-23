@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -27,7 +28,9 @@ import (
 )
 
 const (
-	toSales   = `{"destination":"Sales","summary":"Alice needs a refund."}`
+	aliceNeedsARefund = "Alice needs a refund."
+
+	toSales   = `{"destination":"Sales","summary":"` + aliceNeedsARefund + `"}`
 	toSupport = `{"destination":"Support"}`
 
 	// unansweredAfter is how long the agent waits for a person to answer a warm transfer.
@@ -35,10 +38,10 @@ const (
 
 	dialled            = "dialled"
 	transferUnanswered = "nobody answered the transfer"
-	transferSpent      = "3 transfers in this conversation did not reach a person"
+	transferSpent      = "3 transfers in this conversation did not finish"
 	transferRinging    = "may still be ringing"
 	transferNotAsked   = "the caller has not spoken since"
-	transferInProgress = "another transfer is still in progress"
+	transferInProgress = "another transfer in this conversation is still in progress"
 )
 
 // ringingPhone is a phone line where every transfer rings and nobody answers.
@@ -78,8 +81,9 @@ type phoneSession struct {
 	phone  *ringingPhone
 	model  *stubLLM
 	events <-chan Event
-	// ears and edge are those of the agent that is on the call now.
+	// ears, voice and edge are those of the agent that is on the call now.
 	ears    *stubSTT
+	voice   *stubTTS
 	edge    *quietEdge
 	asked   int
 	results map[string]string
@@ -108,7 +112,11 @@ func (s *TransferLimitsSuite) opens() *phoneSession {
 		return p.ears, nil
 	})
 	reasoning.Register("stub", func(routing.Spec) (llmrouter.Provider, error) { return p.model, nil })
-	speech.Register("stub", func(routing.Spec) (tts.TTS, error) { return &stubTTS{emitter: tts.NewEmitter(64)}, nil })
+	speech.Register("stub", func(routing.Spec) (tts.TTS, error) {
+		p.voice = &stubTTS{emitter: tts.NewEmitter(64)}
+		s.T().Cleanup(p.voice.holds(aliceNeedsARefund))
+		return p.voice, nil
+	})
 	transcriber, err := sttrouter.New(sttrouter.Options{Config: stubConfig(), Registry: hearing, Logger: logger})
 	s.Require().NoError(err)
 	s.T().Cleanup(transcriber.Close)
@@ -176,6 +184,25 @@ func (p *phoneSession) speaks(arguments string) string {
 		p.ears.emitter.Send(stt.Transcript{Participant: alice, Mode: stt.ModeFinal, Language: "en", Confidence: 1,
 			Text: fmt.Sprintf("could you get me a person, attempt %d", p.asked)})
 	})
+}
+
+// personJoins has the person of a ringing transfer make a sound on the call.
+func (p *phoneSession) personJoins() {
+	p.edge.inbound <- agent.InboundAudio{Participant: stt.Participant{ID: "human"},
+		Audio: audio.PcmData{Samples: make([]int16, 320), SampleRate: 16_000, Channels: 1}}
+	time.Sleep(500 * time.Millisecond)
+}
+
+// personIsIntroduced has the person of a ringing transfer join, and returns while the agent says the introduction.
+func (p *phoneSession) personIsIntroduced() {
+	p.personJoins()
+	p.s.Require().False(p.introduces(), "the introduction has already begun")
+	p.s.Require().Eventually(p.introduces, 5*time.Second, 10*time.Millisecond, "the introduction never began")
+}
+
+// introduces reports whether the agent has begun an introduction since voice started.
+func (p *phoneSession) introduces() bool {
+	return slices.ContainsFunc(p.voice.spoken(), func(said tts.Request) bool { return said.Text == aliceNeedsARefund })
 }
 
 // isPrompted has the app's server write to the agent. The agent does not count that as the caller
@@ -277,6 +304,7 @@ func (s *TransferLimitsSuite) TestTheLimitsStayWhenVoiceStopsAndStartsSeveralTim
 		p.restartsVoice()
 		s.Equal(dialled, p.speaks(toSales))
 		s.Contains(p.nobodyAnswers(), transferSpent)
+		s.Contains(p.isPrompted(toSales), transferSpent)
 
 		p.stopsVoice()
 		s.Contains(p.types(byCaller, toSales), transferSpent)
@@ -313,6 +341,59 @@ func (s *TransferLimitsSuite) TestATransferCutByAVoiceStopNeedsNoNewWordFromTheC
 		time.Sleep(unansweredAfter + time.Second)
 
 		s.Equal(dialled, p.isPrompted(toSales))
+	})
+}
+
+func (s *TransferLimitsSuite) TestAnIntroductionCutByAVoiceStopCountsAndNeedsNoNewWordFromTheCaller() {
+	for moment, joins := range map[string]func(*phoneSession){
+		"while the person greets": (*phoneSession).personJoins,
+		"over the introduction":   (*phoneSession).personIsIntroduced,
+	} {
+		s.Run(moment, func() {
+			s.onFakeClock(func() {
+				p := s.opens()
+				s.Equal(dialled, p.speaks(toSales))
+				joins(p)
+				p.stopsVoice()
+
+				s.Equal(dialled, p.isPrompted(toSales))
+				s.Contains(p.nobodyAnswers(), transferUnanswered)
+				p.startsVoice()
+				s.Equal(dialled, p.speaks(toSales))
+				s.Contains(p.nobodyAnswers(), transferSpent, "the introduction that was cut was not counted")
+			})
+		})
+	}
+}
+
+func (s *TransferLimitsSuite) TestAnIntroductionCutBeforeAVoiceStopStillNeedsANewWordFromTheCaller() {
+	s.onFakeClock(func() {
+		p := s.opens()
+		s.Equal(dialled, p.speaks(toSales))
+		p.personIsIntroduced()
+		p.Interrupt()
+		time.Sleep(time.Second)
+		p.stopsVoice()
+
+		s.Contains(p.isPrompted(toSales), transferNotAsked)
+		p.startsVoice()
+		s.Equal(dialled, p.speaks(toSales))
+	})
+}
+
+func (s *TransferLimitsSuite) TestTheCountOfCutIntroductionsGoesOnWhenVoiceRestarts() {
+	s.onFakeClock(func() {
+		p := s.opens()
+		for range 3 {
+			s.Equal(dialled, p.speaks(toSales))
+			p.personIsIntroduced()
+			p.Interrupt()
+			time.Sleep(time.Second)
+			p.restartsVoice()
+		}
+
+		s.Contains(p.speaks(toSales), transferSpent)
+		s.Equal(3, p.phone.dialled())
 	})
 }
 

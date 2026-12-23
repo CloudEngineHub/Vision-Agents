@@ -141,6 +141,10 @@ type Action struct {
 	Err error
 	// At is when a held reply may go out: the caller holds the floor until then.
 	At time.Time
+	// Dropped says that the model never gets these words, since they were said during an introduction.
+	Dropped bool
+	// StopsTools says that ignored words still cancel the tools that an interruption cancels.
+	StopsTools bool
 }
 
 // floor is what the agent is doing at the moment a judgement has to be made.
@@ -185,6 +189,12 @@ type floor struct {
 	Asked bool
 	// Unheard is the caller turn being answered while none of its reply has gone out.
 	Unheard unheardReply
+	// Introducing is set once the person of a warm transfer has joined, while the agent introduces the caller.
+	// Speech does not stop the introduction, since that person would not know why they are on the call.
+	Introducing bool
+	// EarlierReply is set while a reply from before the introduction still plays. Speech can stop that
+	// reply until the introduction starts.
+	EarlierReply bool
 }
 
 // active is when anything last happened on the call, either end of it. It is zero on a
@@ -594,7 +604,7 @@ func (c *converse) spent(ready candidate) Action {
 // is replaced rather than waited on, so "okay" does not occupy the controller while the
 // caller has already said "wait, make it seven".
 func (c *converse) overlap(transcript stt.Transcript, saying string, state floor) []Action {
-	if state.Quiet || state.Speaking == "" || transcript.Final() {
+	if state.Quiet || state.Speaking == "" || state.Introducing && !state.EarlierReply || transcript.Final() {
 		return nil
 	}
 	// A murmur is meant to overlap, so hearing the caller carry on is not a reason to stop:
@@ -803,14 +813,17 @@ func (c *converse) Settled(ready candidate, state floor) Action {
 		return released
 	}
 	if c.stoppedOn(ready) {
-		// Talking again, the agent has moved on from them.
-		if !state.Quiet {
-			return c.spent(ready)
+		// Talking again, the agent has moved on from them. Nothing answers words over an introduction.
+		if !state.Quiet || state.Introducing {
+			spent := c.spent(ready)
+			spent.Dropped = state.Introducing
+			return spent
 		}
 		ready.Stopped = true
 	}
 	c.mu.Lock()
-	if !state.Quiet {
+	// Words over an introduction do not wait, since they would be answered after it.
+	if !state.Quiet && !state.Introducing {
 		if seen, ok := c.overlapping[ready.Participant.ID]; ok && seen.inflight != "" {
 			line := c.lines[ready.Participant.ID]
 			replacing := c.queued != nil && c.queued.candidate.Participant.ID == ready.Participant.ID && c.queued.candidate.ID != ready.ID
@@ -1041,6 +1054,17 @@ func (c *converse) Ruled(ruling harness.Decided, state floor) (actions []Action)
 		}
 	}
 
+	stopsTools := ruling.Floor == harness.Stop
+	if state.Introducing {
+		// Speech does not stop the introduction, so the ruling treats the agent as quiet. Speech can still stop
+		// an earlier reply.
+		stops := state.EarlierReply && ruling.Floor != harness.Continue
+		if stops {
+			ruling.Floor = harness.Stop
+		}
+		state.Quiet, state.PlayoutPending = !stops, false
+	}
+
 	clarify, clarified := "", ""
 	if ruling.Disposition == harness.Clarify {
 		clarify = ambiguousNote
@@ -1106,13 +1130,15 @@ func (c *converse) Ruled(ruling harness.Decided, state floor) (actions []Action)
 
 	ignore := ""
 	switch {
-	case !state.Quiet && overlapNoise(ready.Text):
+	case (!state.Quiet || state.Introducing) && overlapNoise(ready.Text):
 		ignore = "a cough or other non-speech noise overlapping the reply, so the agent keeps talking"
 	case aside:
 		// Heard, as the caller said it, and the next reply to them sees it; nothing is said
 		// to it alone.
 		shown, line := c.closeLine(ready.Participant.ID, ready.Text, true)
-		c.keepAside(ready.Participant.ID, ready.Said())
+		if !state.Introducing {
+			c.keepAside(ready.Participant.ID, ready.Said())
+		}
 		sendHeard(c.emitter, c.onHeard, Heard{
 			Participant: ready.Participant,
 			Text:        shown,
@@ -1131,6 +1157,7 @@ func (c *converse) Ruled(ruling harness.Decided, state floor) (actions []Action)
 			Text:        shown,
 			LatencyMs:   ruling.TookMs,
 			LineID:      line,
+			Dropped:     state.Introducing,
 		})}
 	case ruling.Disposition == harness.Ignore:
 		ignore = "this was background speech or meant for somebody else"
@@ -1154,7 +1181,8 @@ func (c *converse) Ruled(ruling harness.Decided, state floor) (actions []Action)
 	// than what they might have been saying.
 	shown, line := c.closeLine(ready.Participant.ID, ready.Text, true)
 	var unanswered string
-	if !queue {
+	// Words over an introduction get no answer, so they do not drop a turn that was already waiting.
+	if !queue && !state.Introducing {
 		unanswered = c.forgetQueuedAnsweredOver(ready)
 	}
 	c.mu.Lock()
@@ -1188,6 +1216,15 @@ func (c *converse) Ruled(ruling harness.Decided, state floor) (actions []Action)
 	if clarify != "" {
 		answer.Reason = clarified
 	}
+	if state.Introducing {
+		// The agent is about to leave and answers none of these words, so only the transcript gets them.
+		answer.Kind = ActIgnore
+		answer.Reason = "said during the introduction of a warm transfer, so it is heard and the model does not get it"
+		answer.Dropped, answer.StopsTools = true, stopsTools
+		if state.Quiet {
+			return []Action{c.decide(answer)}
+		}
+	}
 
 	if state.Quiet && !overPlayout {
 		answer.Aside = c.takeAside(ready.Participant.ID)
@@ -1220,8 +1257,12 @@ func (c *converse) Ruled(ruling harness.Decided, state floor) (actions []Action)
 			if state.Interrupting && state.Speaking == "" {
 				return []Action{c.decide(answering)}
 			}
-		} else {
+		} else if !state.Introducing {
 			answering.Aside = c.takeAside(ready.Participant.ID)
+		}
+		cause := causeSettled
+		if !stopsTools {
+			cause = causeShortened
 		}
 		return []Action{
 			c.decide(Action{
@@ -1230,7 +1271,7 @@ func (c *converse) Ruled(ruling harness.Decided, state floor) (actions []Action)
 				Participant: ready.Participant,
 				TurnID:      state.Speaking,
 				LatencyMs:   ruling.TookMs,
-				Interruption: interruption{cause: causeSettled, ruler: ruling.Ruler, tookMs: ruling.TookMs,
+				Interruption: interruption{cause: cause, ruler: ruling.Ruler, tookMs: ruling.TookMs,
 					words: ready.Text},
 			}),
 			c.decide(answering),
@@ -1331,7 +1372,11 @@ func (c *converse) overlapRuled(ruling harness.Decided, seen overlapState, state
 		}
 		c.mu.Unlock()
 	}
-	if state.Quiet || state.Speaking == "" || state.Speaking != seen.turnID || strings.HasPrefix(state.Speaking, backchannelPrefix) {
+	if state.Introducing && !state.EarlierReply && state.Speaking == seen.turnID &&
+		ruling.Floor == harness.Stop && ruling.Disposition != harness.Ignore {
+		return []Action{{Kind: ActIgnore, StopsTools: true}}
+	}
+	if state.Quiet || state.Speaking == "" || state.Introducing && !state.EarlierReply || state.Speaking != seen.turnID || strings.HasPrefix(state.Speaking, backchannelPrefix) {
 		c.logger.Debug("not acting on a provisional ruling, the moment has passed",
 			"candidate", ruling.CandidateID, "quiet", state.Quiet,
 			"speaking", state.Speaking, "asked", seen.turnID)
@@ -1496,8 +1541,10 @@ func (c *converse) wordsUndecided() bool {
 // A caller who has started talking again keeps the floor: the turn stays queued, so the
 // agent does not answer over the top of them. The hold is reported once rather than on
 // every retry.
+//
+// A turn from before an introduction waits until the introduction has ended.
 func (c *converse) Waiting(state floor) (Action, bool) {
-	if !state.Quiet {
+	if !state.Quiet || state.Introducing {
 		return Action{}, false
 	}
 

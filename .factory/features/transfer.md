@@ -83,16 +83,40 @@ The caller hears it too. Stream publishes one agent track, so a private consult 
 second call and hold audio; the model is told to write the summary as though the caller were
 listening, because they are.
 
+The agent does not stop the summary when somebody speaks. The agent waits up to 5 seconds for the
+person to finish their greeting, says the summary to its end, and leaves. What people say from the
+moment the person joins until then is in the transcript, but the model does not get it and nothing
+answers it. The router can take up to about three seconds to rule on words. If the summary is cut in
+that time, the agent answers them. Words that the model does not get close a question that the agent
+has asked their speaker before a tool runs, also while the voice is still saying it. The model is
+told why the question closed, so the agent can ask again. A cough or a "hmm" leaves it open. So do
+words that are not for the agent, unless chorus-asr made that ruling. Words that would have stopped
+the agent, such as "stop" or a greeting, still cancel the tools that the app wants cancelled when
+somebody interrupts.
+
+An interrupt from the API or a pressed key still stops the summary, and then the agent stays and
+speaks again. A speech-to-speech model hears the caller itself. Such a model can stop the summary on
+its own when it hears the caller, and then the agent stays too. If the person leaves before the
+summary has ended, the agent stays and tells the caller. The agent waits at most one minute for the
+summary to end, and then leaves, so a longer summary is cut.
+
+If the agent is still saying an earlier answer when the person joins, somebody can stop that answer
+by speaking, until the summary starts.
+
 Nobody announces a participant joining, so "the human answered" is inferred from a
 transcription session opening for someone new. The first thing a person does on answering a
 phone is say hello, which is close enough to an arrival to introduce a caller to.
 
 The phone of a warm transfer rings for at most 30 seconds, if the vendor can set a limit. If
 nobody is on the call after 45 seconds, the agent stays with the caller and says that nobody
-answered. The next warm transfer needs a new word from the caller, and the agent makes none once
-three warm transfers have reached nobody. If the API interrupts the agent while the phone
-rings, no new transfer starts until 45 seconds after that dial. The session keeps these
-limits when the app stops and starts voice.
+answered. If the API interrupts the agent while the phone rings, no new transfer starts until 45
+seconds after that dial.
+
+After a warm transfer that leaves the agent on the call, somebody has to speak before the model can
+start another one. This can be the caller or a person who joined. After three such transfers in one
+conversation, no other warm transfer starts. It does not matter whether nobody answered, the
+introduction was cut or the person left. The session keeps these limits when the app stops and
+starts voice.
 
 When the agent stops waiting and the person has not joined the call, the router hangs up their phone.
 The router also does this when the session ends, about 10 seconds after the caller hangs up.

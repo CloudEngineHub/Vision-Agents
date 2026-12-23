@@ -44,7 +44,7 @@ var noteSentence = regexp.MustCompile(`[.?!;:]`)
 
 // fromNote reports whether text was taken from a note the router writes into the
 // conversation itself, the harness's (harness.Notes) and the agent's own (composeNote,
-// approvalSilence): it is three or more words lying wholly inside one of them, or it holds one
+// approvalSilence, approvalSpokenOver): it is three or more words lying wholly inside one of them, or it holds one
 // of their sentences whole. A name that only shares a few words with a note, "On With The
 // Show" with "Carry on with the caller", is not taken from it.
 func fromNote(text string) bool {
@@ -54,7 +54,7 @@ func fromNote(text string) bool {
 		}), " ") + " "
 	}
 	said := words(text)
-	for _, note := range append(harness.Notes(), composeNote, approvalSilence) {
+	for _, note := range append(harness.Notes(), composeNote, approvalSilence, approvalSpokenOver) {
 		for _, part := range formatVerb.Split(note, -1) {
 			if len(strings.Fields(said)) >= 3 && strings.Contains(words(part), said) {
 				return true

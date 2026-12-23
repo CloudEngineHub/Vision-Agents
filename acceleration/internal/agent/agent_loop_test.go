@@ -176,7 +176,7 @@ func (s *AgentSuite) TestActInterruptFollowedByAnswerDoesNotFireRespondQueued() 
 
 	s.agent.act([]Action{
 		{Kind: ActInterrupt, Participant: p, TurnID: "turn-A"},
-		{Kind: ActAnswer, Participant: p, Candidate: candidate{ID: "turn-B", Participant: p, Text: "new barge-in request"}},
+		{Kind: ActAnswer, Participant: p, Candidate: candidate{ID: "turn-B", Participant: p, Text: "new barge-in request", ReadyAt: time.Now()}},
 	})
 
 	s.eventually(func() bool { return len(s.model.requests()) == 1 }, "turn-B never ran")

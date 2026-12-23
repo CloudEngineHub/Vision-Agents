@@ -219,6 +219,7 @@ func (s *AgentSuite) TestANativeCallerWhoSaysNothingDeclinesOnceTheQuestionWasSa
 	s.eventually(func() bool { return countOf[ToolApprovalDecided](s.reported()) == 1 }, "silence never declined the call")
 	decided, _ := firstOf[ToolApprovalDecided](s.reported())
 	s.Equal(ToolApprovalDecided{ID: "call1", TurnID: decided.TurnID, Summary: "Not confirmed in time"}, decided)
+	s.False(s.inHistory("did not say yes"), "a note that the model does not get was kept")
 	s.never(func() bool { return len(s.runner.asked()) > 0 }, "a call nobody allowed ran")
 }
 

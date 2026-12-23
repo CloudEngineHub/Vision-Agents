@@ -14,9 +14,10 @@ type transferLimits struct {
 	transferring *Agent
 	// ringingUntil is when the phone of an interrupted warm transfer has stopped ringing for sure.
 	ringingUntil time.Time
-	// unreached counts the warm transfers of the conversation that reached nobody.
-	unreached int
-	// awaitsCaller is set when nobody answered a warm transfer, until the caller speaks.
+	// unfinished counts the warm transfers of the conversation that did not hand the caller over: nobody
+	// answered, an interrupt stopped the ringing, or a person joined and the agent did not leave.
+	unfinished int
+	// awaitsCaller is set after such a transfer until somebody speaks.
 	awaitsCaller bool
 }
 
@@ -30,8 +31,8 @@ func (l *transferLimits) begin(agent *Agent, warm bool) error {
 		return errTransferring
 	case time.Now().Before(l.ringingUntil):
 		return errStillRinging
-	case warm && l.unreached >= maxUnreached:
-		return errTooManyUnreached
+	case warm && l.unfinished >= maxUnfinished:
+		return errTooManyUnfinished
 	case warm && l.awaitsCaller:
 		return errCallerNotAsked
 	}
@@ -52,17 +53,18 @@ func (l *transferLimits) interrupted(until time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.ringingUntil = until
-	l.unreached++
+	l.unfinished++
 }
 
-// unanswered counts a warm transfer that nobody answered, and reports whether it was the last one allowed.
-func (l *transferLimits) unanswered() bool {
+// keptAgent counts a warm transfer that ended with the agent still on the call, and reports whether it was
+// the last one allowed.
+func (l *transferLimits) keptAgent() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.unreached++
-	// The caller has to speak again before the next try, or a model could keep dialling on its own.
+	l.unfinished++
+	// Somebody has to speak before the next try, or a model could keep dialling on its own.
 	l.awaitsCaller = true
-	return l.unreached >= maxUnreached
+	return l.unfinished >= maxUnfinished
 }
 
 func (l *transferLimits) callerSpoke() {

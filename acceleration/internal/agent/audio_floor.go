@@ -706,7 +706,8 @@ func (a *Agent) canSoftPauseLocked(turnID string) bool {
 		return false
 	}
 	return !a.closed && !a.switching.Load() && !a.interrupting && !a.playoutPaused &&
-		turnID != "" && a.speakingTurn == turnID && !strings.HasPrefix(turnID, backchannelPrefix) && a.unheard.turnID != turnID
+		turnID != "" && a.speakingTurn == turnID && !strings.HasPrefix(turnID, backchannelPrefix) && a.unheard.turnID != turnID &&
+		!a.introduction.started()
 }
 
 func (a *Agent) resumePlayout() { a.resumePlayoutAt("", true, time.Time{}) }

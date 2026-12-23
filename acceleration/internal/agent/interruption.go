@@ -40,6 +40,9 @@ func (i interruption) byCaller() bool {
 	return false
 }
 
+// bySpeech reports whether something a person said stopped the reply.
+func (i interruption) bySpeech() bool { return i.byCaller() && i.cause != causeKeys }
+
 // echo buckets: how much of the words that took the floor the reply had itself said.
 const (
 	echoNoWords = "no_words"

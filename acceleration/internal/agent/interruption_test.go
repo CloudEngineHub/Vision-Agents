@@ -17,6 +17,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/guardrail"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stsrouter"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
@@ -703,4 +704,106 @@ func (s *InterruptionSuite) TestNoWordsAreNotComparedWithAReply() {
 func (s *InterruptionSuite) TestWordsAreNotComparedWithAReplyThatSaidNothing() {
 	_, compared := echoShare("stop right there", "")
 	s.False(compared)
+}
+
+func (s *AgentSuite) TestAnInterruptWithNoReplyToStopStopsNothing() {
+	s.onFakeClock(func() {
+		s.join(true)
+
+		s.agent.Interrupt()
+
+		time.Sleep(time.Second)
+		s.Zero(s.voice.interrupted())
+		s.Zero(countOf[Interrupted](s.reported()))
+	})
+}
+
+func (s *AgentSuite) TestAnInterruptStopsTheReplyTheModelIsWriting() {
+	s.onFakeClock(func() {
+		s.join(true)
+		s.model.reply = nil
+		turnID := s.typesAQuestion()
+
+		s.agent.Interrupt()
+
+		time.Sleep(time.Second)
+		s.True(s.cutOff(turnID))
+		s.Equal(1, countOf[Interrupted](s.reported()))
+		s.Equal(1, s.voice.interrupted())
+		s.False(s.agent.Busy())
+	})
+}
+
+func (s *AgentSuite) TestASecondInterruptInARowStopsNothingMore() {
+	s.onFakeClock(func() {
+		s.join(true)
+		s.model.reply = nil
+		s.typesAQuestion()
+
+		s.agent.Interrupt()
+		s.agent.Interrupt()
+
+		time.Sleep(time.Second)
+		s.Equal(1, countOf[Interrupted](s.reported()))
+		s.Equal(1, s.voice.interrupted())
+	})
+}
+
+func (s *AgentSuite) TestAnInterruptStopsANativeReply() {
+	s.onFakeClock(func() {
+		model := s.ringsNative()
+		model.emitter.Send(sts.ResponseStarted{ResponseID: "r2", Generation: 2})
+		time.Sleep(time.Second)
+
+		s.agent.Interrupt()
+
+		time.Sleep(time.Second)
+		s.True(s.cutOff("r2"))
+		s.Equal(1, countOf[Interrupted](s.reported()))
+	})
+}
+
+func (s *AgentSuite) TestAnInterruptDropsTheReplyHeldForTheNextVoice() {
+	s.onFakeClock(func() {
+		s.replacement = newStubTTS(true)
+		started, release := make(chan struct{}), make(chan struct{})
+		s.replacement.startStarted, s.replacement.startRelease = started, release
+		turnID := s.writtenToSilentVoice()
+		s.refusesVoice()
+		<-started
+
+		s.agent.Interrupt()
+		close(release)
+
+		time.Sleep(10 * time.Second)
+		s.True(s.cutOff(turnID))
+		s.Equal(1, countOf[Interrupted](s.reported()))
+		s.Empty(s.replacement.spoken())
+	})
+}
+
+// The next reply starts while Interrupt cancels the tools, after Interrupt has read which reply to stop.
+func (s *AgentSuite) TestAnInterruptDoesNotStopTheReplyThatStartsAfterTheOneItStops() {
+	s.onFakeClock(func() {
+		s.join(true)
+		s.model.reply = nil
+		s.typesAQuestion()
+		s.agent.mu.Lock()
+		s.agent.toolCancels = map[string]context.CancelFunc{"lookup": func() { s.agent.speakingTurn = "next-reply" }}
+		s.agent.mu.Unlock()
+
+		s.agent.Interrupt()
+
+		time.Sleep(time.Second)
+		s.False(s.cutOff("next-reply"))
+		s.Zero(s.voice.interrupted())
+	})
+}
+
+// typesAQuestion returns the turn of the reply once the model has been asked for it.
+func (s *AgentSuite) typesAQuestion() string {
+	_, err := s.agent.RespondTo(s.ctx, "what is the capital of France", nil, options.LLM{})
+	s.Require().NoError(err)
+	s.eventually(func() bool { return len(s.model.requests()) == 1 }, "the model was never asked")
+	return s.model.requests()[0].ID
 }

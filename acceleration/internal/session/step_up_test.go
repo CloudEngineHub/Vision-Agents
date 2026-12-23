@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -31,6 +32,8 @@ type StepUpSuite struct {
 	events []Event
 	// refuse makes the router fail to begin a consent.
 	refuse bool
+	// held makes the router begin consents whose callback keeps the grant until the session's user confirms it.
+	held bool
 }
 
 func TestStepUpSuite(t *testing.T) {
@@ -40,7 +43,7 @@ func TestStepUpSuite(t *testing.T) {
 
 func (s *StepUpSuite) SetupTest() {
 	s.connectorFixture.SetupTest()
-	s.asked, s.events, s.refuse = nil, nil, false
+	s.asked, s.events, s.refuse, s.held = nil, nil, false, false
 }
 
 // TestAScopeChallengeOnTheCallersOwnConnectionAsksOnceForAStepUp: the provider refuses every
@@ -50,7 +53,9 @@ func (s *StepUpSuite) SetupTest() {
 // connected.
 func (s *StepUpSuite) TestAScopeChallengeOnTheCallersOwnConnectionAsksOnceForAStepUp() {
 	mine := s.connection("alice", "primary")
-	d := s.attachWithStepUps(s.spec(s.config(s.chosen("crm", "guarded")), "alice", map[string]string{"crm": mine}))
+	spec := s.spec(s.config(s.chosen("crm", "guarded")), "alice", map[string]string{"crm": mine})
+	spec.ID = "session-step-up"
+	d := s.attachWithStepUps(spec)
 
 	first, err := s.guarded(d, "turn-1", `{"scope":"crm:write"}`)
 	s.Require().NoError(err)
@@ -60,7 +65,7 @@ func (s *StepUpSuite) TestAScopeChallengeOnTheCallersOwnConnectionAsksOnceForASt
 	s.Contains(first, `"status":"scope_required"`)
 	s.Equal(first, second)
 	s.Require().Len(s.asked, 1, "one step-up")
-	s.Equal(ConsentRequest{CustomerID: s.customerID, ConnectorID: s.connectorID, UserID: "alice", ConnectionID: mine,
+	s.Equal(ConsentRequest{CustomerID: s.customerID, ConnectorID: s.connectorID, UserID: "alice", UserKind: auth.KindAuthenticated, SessionID: "session-step-up", ConnectionID: mine,
 		StepUp: &core.Outcome{Kind: core.OutcomeScopeRequired, Scopes: []string{"crm:write"}}}, s.asked[0])
 	s.Require().Len(s.events, 1, "one event")
 	event, ok := s.events[0].(ConnectorScopeRequired)
@@ -90,6 +95,27 @@ func (s *StepUpSuite) TestAStepUpThatWasUsedIsAskedForAgain() {
 	s.Require().NoError(err)
 	s.Len(s.asked, 2)
 	s.Len(s.events, 2)
+}
+
+// TestAStepUpWhoseGrantWaitsForConfirmationIsNotAskedForAgain: the person finished the step-up
+// and its grant waits for the user to confirm it, so the consent is still open. A later refusal
+// in the same reply begins no second consent and sends no second event.
+func (s *StepUpSuite) TestAStepUpWhoseGrantWaitsForConfirmationIsNotAskedForAgain() {
+	s.held = true
+	mine := s.connection("alice", "primary")
+	d := s.attachWithStepUps(s.spec(s.config(s.chosen("crm", "guarded")), "alice", map[string]string{"crm": mine}))
+	first, err := s.guarded(d, "turn-1", `{"scope":"crm:write"}`)
+	s.Require().NoError(err)
+	s.Require().Len(s.events, 1)
+	_, err = s.store.ConnectorAuthorizationAttempts.Consume(s.ctx, s.events[0].(ConnectorScopeRequired).AuthorizationID)
+	s.Require().NoError(err)
+
+	second, err := s.guarded(d, "turn-1", `{"scope":"crm:write"}`)
+
+	s.Require().NoError(err)
+	s.Equal(first, second)
+	s.Len(s.asked, 1, "no second step-up")
+	s.Len(s.events, 1, "no second event")
 }
 
 // TestAChallengeForMoreThanTheOpenStepUpAsksForIsAskedForAgain: a step-up for crm:write does
@@ -268,7 +294,7 @@ func (s *StepUpSuite) consents(ctx context.Context, request ConsentRequest) (Con
 
 	s.Require().NoError(err)
 	return Consent{ConnectionID: request.ConnectionID, AuthorizationID: id, LaunchURL: "https://router.example/launch/" + id,
-		HandoffToken: "handoff-" + id, ExpiresAt: expires, Name: "CRM"}, nil
+		HandoffToken: "handoff-" + id, ExpiresAt: expires, Name: "CRM", Held: s.held}, nil
 }
 
 // toolCall is the model asking for name with arguments.

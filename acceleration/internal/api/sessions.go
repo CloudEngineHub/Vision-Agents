@@ -504,7 +504,7 @@ func (s *Server) setSessionSettings(ctx context.Context, request *setSessionSett
 		settings.Verbosity = &verbosity
 	}
 	if err := found.SetSettings(ctx, settings); err != nil {
-		return nil, settingsRefused(ctx, err)
+		return nil, settingsRefused(ctx, err, body.Stt)
 	}
 	return &setSessionSettingsResponse{Body: renderSession(ctx, found)}, nil
 }
@@ -519,10 +519,18 @@ func (s *Server) setSessionSettings(ctx context.Context, request *setSessionSett
 // When the new model fails the test request, the caller gets a fixed message, and the request log
 // keeps the error. A money refusal or a quota refusal of the test request keeps its text.
 //
-// All other errors are a refusal of the change, and they keep their text.
-func settingsRefused(ctx context.Context, err error) error {
+// All other errors are a refusal of the change, and they keep their text. sent is the stt of the
+// request: an stt the request did not send came from the session's agent config.
+func settingsRefused(ctx context.Context, err error, sent *string) error {
 	failed, cannotAnswer := errors.AsType[*agent.CannotAnswerError](err)
 	_, moneyRefused := moneyError(err)
+	from := agentconfig.STTOfSessionConfig
+	if value(sent) != "" {
+		from = agentconfig.STTOfRequest
+	}
+	if answer, refused := agentconfig.STTRefusal(err, "stt", from); refused {
+		return answer
+	}
 	switch {
 	case errors.Is(err, session.ErrCardedToNative):
 		return errCardedSessionToNative
@@ -912,6 +920,11 @@ func (s *Server) reopenedFromRow(ctx context.Context, id string) (session.Spec, 
 	// for one carried on in the process that held it (Spec.Written).
 	rowTools(ctx, &spec, *row)
 	spec.MaxToolRounds = row.MaxToolRounds
+	// Its memory too, which its conversation is kept under: without it the conversation would
+	// refuse to open. It goes through Create as one carried on in the process that held it does.
+	if kept := row.MemoryScope; kept != nil {
+		spec.KeepMemory(session.MemorySpec{UserID: kept.UserID, AppID: kept.AppID, Filter: kept.Filter})
+	}
 	// The caller's connections go on with the chat; the session checks each against the
 	// config as it is now and the caller asking, as it did when the chat opened.
 	spec.ConnectorSelections = toConnectorSelections(*row)

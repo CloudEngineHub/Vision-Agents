@@ -238,9 +238,10 @@ func (s *WhatsAppChannelSuite) TestTheCatalogsCallbackURLAndVerifyTokenAreWhatMe
 	s.Equal("1158201444", string(body))
 }
 
-// A handshake with another token, another mode or a challenge that is not digits is refused
-// with PubSubHubbub 0.3's 404 (6.2.1), and nothing of it is echoed.
-func (s *WhatsAppChannelSuite) TestAHandshakeTheURLDoesNotAgreeWithIsRefused() {
+// A handshake with another token, another mode or a challenge that is not digits gets the same
+// answer as a handshake to an unknown app id, and nothing of it is echoed.
+func (s *WhatsAppChannelSuite) TestAHandshakeTheURLDoesNotAgreeWithIsAnsweredAsAnAppNobodyPut() {
+	unknown := s.digits()
 	for name, query := range map[string]url.Values{
 		"another token":       {"hub.mode": {"subscribe"}, "hub.verify_token": {s.app + "0"}, "hub.challenge": {"1158201444"}},
 		"no token":            {"hub.mode": {"subscribe"}, "hub.challenge": {"1158201444"}},
@@ -248,12 +249,63 @@ func (s *WhatsAppChannelSuite) TestAHandshakeTheURLDoesNotAgreeWithIsRefused() {
 		"a challenge of html": {"hub.mode": {"subscribe"}, "hub.verify_token": {s.app}, "hub.challenge": {"<b>1158201444</b>"}},
 	} {
 		response, body := s.handshake(s.app, query)
+		nobodys, nobodysBody := s.handshake(unknown, query)
 
-		s.Equal(http.StatusNotFound, response.StatusCode, name)
+		s.Equal(http.StatusMethodNotAllowed, response.StatusCode, name)
 		s.Equal("application/json", response.Header.Get("Content-Type"), name)
-		s.Contains(body, `"error":{"message":"this events URL does not agree to that handshake","type":"not_found","code":"not_found"`, name)
-		s.NotContains(body, "1158201444", name)
+		s.Empty(response.Header.Get("Allow"), name)
+		s.Equal(`{"error":{"message":"the method \"GET\" is not allowed on this route","type":"method_not_allowed","code":"method_not_allowed","doc_url":"https://getstream.io/agents/docs/api/errors/#method_not_allowed"}}`,
+			withoutDuration([]byte(body)), name)
+		s.Equal(slices.Sorted(maps.Keys(nobodys.Header)), slices.Sorted(maps.Keys(response.Header)), name)
+		s.Equal(nobodys.StatusCode, response.StatusCode, name)
+		s.Equal(withoutDuration([]byte(nobodysBody)), withoutDuration([]byte(body)), name)
 	}
+}
+
+// The handshake never uses the signing secret, so it does not open it: an app whose stored
+// secret does not open still gets the challenge back.
+func (s *WhatsAppChannelSuite) TestAHandshakeIsAnsweredForAnAppWhoseSigningSecretDoesNotOpen() {
+	s.sealSigningSecretUnopenably()
+
+	response, body := s.handshake(s.app, url.Values{"hub.mode": {"subscribe"}, "hub.verify_token": {s.app}, "hub.challenge": {"1158201444"}})
+
+	s.Equal(http.StatusOK, response.StatusCode)
+	s.Equal("1158201444", body)
+}
+
+// Such an app answers a handshake that does not agree as an unknown app id does, not with a 500.
+func (s *WhatsAppChannelSuite) TestAHandshakeTheURLDoesNotAgreeWithIsAnsweredAsAnAppNobodyPutWhenTheSigningSecretDoesNotOpen() {
+	s.sealSigningSecretUnopenably()
+	unknown := s.digits()
+	for _, query := range []url.Values{
+		{"hub.mode": {"subscribe"}, "hub.verify_token": {s.app + "0"}, "hub.challenge": {"1158201444"}},
+		{"hub.mode": {"subscribe"}, "hub.challenge": {"1158201444"}},
+		{"hub.mode": {"unsubscribe"}, "hub.verify_token": {s.app}, "hub.challenge": {"1158201444"}},
+	} {
+		response, body := s.handshake(s.app, query)
+		nobodys, nobodysBody := s.handshake(unknown, query)
+
+		s.Equal(http.StatusMethodNotAllowed, response.StatusCode, query.Encode())
+		s.Equal(nobodys.StatusCode, response.StatusCode, query.Encode())
+		s.Equal(slices.Sorted(maps.Keys(nobodys.Header)), slices.Sorted(maps.Keys(response.Header)), query.Encode())
+		s.Equal(withoutDuration([]byte(nobodysBody)), withoutDuration([]byte(body)), query.Encode())
+	}
+}
+
+// An app that holds no signing secret is not one the route serves: its handshake is answered as
+// an unknown app id's is, even with the right query.
+func (s *WhatsAppChannelSuite) TestAHandshakeOfAnAppWithoutASigningSecretIsAnsweredAsAnAppNobodyPut() {
+	_, err := s.store.GlobalDB().NewRaw(`UPDATE connector_oauth_clients SET signing_secret_sealed = ?, signing_kek_version = 0, client_id = 'synthetic-client', secret_sealed = ?, kek_version = 1 WHERE customer_id = ? AND connector_id = 'whatsapp'`,
+		[]byte{}, []byte("sealed"), s.customerID()).Exec(context.Background())
+	s.Require().NoError(err)
+	query := url.Values{"hub.mode": {"subscribe"}, "hub.verify_token": {s.app}, "hub.challenge": {"1158201444"}}
+
+	response, body := s.handshake(s.app, query)
+	nobodys, nobodysBody := s.handshake(s.digits(), url.Values{"hub.mode": {"subscribe"}, "hub.verify_token": {s.app}, "hub.challenge": {"1158201444"}})
+
+	s.Equal(http.StatusMethodNotAllowed, response.StatusCode)
+	s.Equal(nobodys.StatusCode, response.StatusCode)
+	s.Equal(withoutDuration([]byte(nobodysBody)), withoutDuration([]byte(body)))
 }
 
 // Control: a GET on another connector's provider app route, or on an app nobody put, answers
@@ -1657,6 +1709,16 @@ func (s *WhatsAppChannelSuite) handshakeOn(route string, query url.Values) (*htt
 	body, err := io.ReadAll(response.Body)
 	s.Require().NoError(err)
 	return response, string(body)
+}
+
+// sealSigningSecretUnopenably replaces the signing secret of the test's app with bytes the
+// sealer cannot open, as a changed key leaves it.
+func (s *WhatsAppChannelSuite) sealSigningSecretUnopenably() {
+	_, err := s.store.GlobalDB().NewRaw(`UPDATE connector_oauth_clients SET signing_secret_sealed = ? WHERE customer_id = ? AND connector_id = 'whatsapp'`,
+		[]byte("not sealed by this router"), s.customerID()).Exec(context.Background())
+	s.Require().NoError(err)
+	_, _, err = ProviderApp(context.Background(), s.store, s.sealer, nil, "whatsapp", s.app)
+	s.Require().Error(err, "the secret no longer opens")
 }
 
 // digits is a fresh run of digits, the shape of Meta's ids.

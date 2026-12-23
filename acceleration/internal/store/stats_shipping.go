@@ -40,7 +40,7 @@ func (s *Store) StatsShipped() bool { return s.homed }
 
 // StatsShipLock makes one router of this shard the one that ships its stats.
 func (s *Store) StatsShipLock() *ShipLock {
-	return &ShipLock{db: s.shard, key: "router.stats.ship"}
+	return &ShipLock{db: s.shard, key: AdvisoryLockKey(0, "router.stats.ship")}
 }
 
 // shippedTable is a shard's rollup table as its copy in the shared database is written.
@@ -246,7 +246,7 @@ func (s *Store) StatsShipper(logger *slog.Logger, every time.Duration) *Shipper 
 // IndexShipper returns a shipper of this shard's session homes and list rows, shipping every
 // interval, or every indexShipEvery for none; Run starts it.
 func (s *Store) IndexShipper(logger *slog.Logger, every time.Duration) *Shipper {
-	return &Shipper{lock: &ShipLock{db: s.shard, key: "router.index.ship"}, logger: logger,
+	return &Shipper{lock: &ShipLock{db: s.shard, key: AdvisoryLockKey(0, "router.index.ship")}, logger: logger,
 		every: cmp.Or(every, indexShipEvery), timeout: statsShipTimeout, what: "index", run: s.ShipIndex}
 }
 

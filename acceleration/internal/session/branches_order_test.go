@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 	persistent "github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -190,4 +191,39 @@ func (s *BranchesSuite) TestARegenerateWaitsForTheTurnsMessagesToReachChat() {
 	s.Require().NoError(err)
 	s.settled(session)
 	s.NotNil(s.response(session, second).RewoundAt)
+}
+
+// A regenerate keeps no claim and no ended turns once it returned.
+func (s *BranchesSuite) TestARegenerateKeepsNoClaimAndNoEndedTurnsOnceItReturned() {
+	session := s.opens()
+	s.asks(session, "Is it raining?")
+	second := s.asks(session, "And tomorrow?")
+
+	_, err := session.Regenerate(s.ctx, uuid.NewString(), second, options.LLM{})
+	s.Require().NoError(err)
+	s.settled(session)
+
+	session.turnsMu.Lock()
+	defer session.turnsMu.Unlock()
+	s.Nil(session.claimed, "a claim outlived the regenerate that made it")
+	s.Nil(session.endedWhileAsking, "the session still keeps turns that ended after the regenerate returned")
+}
+
+func (s *BranchesSuite) TestATurnTheAgentStartsWhileARefusedRegenerateIsCancelledTakesNoClaim() {
+	cancelling := startsATurnWhenCancelled(s.manager)
+	session := s.opens()
+	s.asks(session, "Is it raining?")
+	second := s.asks(session, "And tomorrow?")
+
+	_, err := session.Regenerate(withNoRoomForItsFile(s.ctx), uuid.NewString(), second, options.LLM{})
+
+	s.Require().ErrorIs(err, agent.ErrNoRoomForDocument)
+	s.Require().True(cancelling.started.Load(), "the agent should have started its turn while the regenerate was cancelled")
+	session.turnsMu.Lock()
+	own, open := session.turns[agentsOwnTurn]
+	session.turnsMu.Unlock()
+	s.Require().True(open, "the agent's own turn should have a row")
+	s.Require().NoError(s.manager.records.Flush(s.ctx))
+	// The store records a turn that answers no one else's question as answering its own.
+	s.Equal(own.id, s.response(session, own.id).QuestionResponseID, "the agent's own turn answers no question of the regenerate's")
 }

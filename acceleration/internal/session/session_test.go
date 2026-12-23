@@ -26,6 +26,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/metered"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/node"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/phone"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -197,11 +198,16 @@ type stubLLM struct {
 	sees   bool
 	// refuses, when set, is what every request fails with, as a provider refusing its key.
 	refuses error
+	// who answers the requests that ask who picked up a placed call, when set.
+	who *whoModel
 }
 
 func (s *stubLLM) Start(context.Context) error { return nil }
 
-func (s *stubLLM) Create(_ context.Context, params llm.ResponseParams) (*llm.Stream, error) {
+func (s *stubLLM) Create(ctx context.Context, params llm.ResponseParams) (*llm.Stream, error) {
+	if s.who != nil && params.Instructions == machineReadInstructions {
+		return s.who.create(ctx, params)
+	}
 	s.mu.Lock()
 	s.asked = append(s.asked, params)
 	if s.refuses != nil {
@@ -321,9 +327,18 @@ func (s *stubTTS) spoken() []tts.Request {
 // stubMemory records the scope it was asked under, which is what a memory filter has to
 // reach for it to mean anything.
 type stubMemory struct {
-	mu      sync.Mutex
-	scope   memory.Scope
-	learned [][]llm.Message
+	mu    sync.Mutex
+	scope memory.Scope
+	// knows is what a recall finds, less what was deleted by id.
+	knows []memory.Memory
+	// holdFirstWrite, when set, makes a deletion by id wait until the first write has started,
+	// and holds that write back until the store is first asked to forget a turn, so it lands
+	// after that deletion. held is what that write said, once the deletion has released it.
+	holdFirstWrite chan struct{}
+	holding        bool
+	released       bool
+	held           []llm.Message
+	learned        [][]llm.Message
 	// turns is the turn each of learned was said in.
 	turns []string
 	// forgot is every session the store was asked to forget.
@@ -336,11 +351,22 @@ func (m *stubMemory) Recall(_ context.Context, query memory.Query) (memory.Recal
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.scope = query.Scope
-	return memory.Recalled{Billed: memory.Billed{Requests: 1}}, nil
+	return memory.Recalled{Memories: slices.Clone(m.knows), Billed: memory.Billed{Requests: 1}}, nil
 }
 
 func (m *stubMemory) Remember(_ context.Context, scope memory.Scope, messages []llm.Message) (memory.Billed, error) {
 	m.mu.Lock()
+	if hold := m.holdFirstWrite; hold != nil && !m.holding {
+		m.holding = true
+		m.mu.Unlock()
+		select {
+		case <-hold:
+			m.mu.Lock()
+			m.held = messages
+		case <-time.After(5 * time.Second):
+			m.mu.Lock()
+		}
+	}
 	defer m.mu.Unlock()
 	m.learned = append(m.learned, messages)
 	m.turns = append(m.turns, scope.TurnID)
@@ -359,6 +385,10 @@ func (m *stubMemory) ForgetTurns(_ context.Context, _, _ string, turnIDs []strin
 		}
 	}
 	m.learned, m.turns = learned, turns
+	if m.holdFirstWrite != nil && !m.released {
+		m.released = true
+		close(m.holdFirstWrite)
+	}
 	return memory.Billed{Requests: 1}, nil
 }
 
@@ -382,8 +412,29 @@ func (m *stubMemory) MoveUser(context.Context, string, string, string, func(cont
 	return memory.Moved{}, nil
 }
 
-func (m *stubMemory) DeleteMemories(context.Context, string, []string) (memory.Billed, error) {
-	return memory.Billed{}, nil
+func (m *stubMemory) DeleteMemories(_ context.Context, _ string, ids []string) (memory.Billed, error) {
+	// With holdFirstWrite set, the deletion waits until the first write is held. The tool
+	// deletes before it forgets the turn, so that write is then in flight when the turn is
+	// forgotten, and is not dropped from the queue first.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		m.mu.Lock()
+		if m.holdFirstWrite == nil || m.holding || time.Now().After(deadline) {
+			break
+		}
+		m.mu.Unlock()
+		time.Sleep(time.Millisecond)
+	}
+	defer m.mu.Unlock()
+	m.knows = slices.DeleteFunc(m.knows, func(kept memory.Memory) bool { return slices.Contains(ids, kept.ID) })
+	return memory.Billed{Requests: 1}, nil
+}
+
+// kept is what a recall would find now.
+func (m *stubMemory) kept() []memory.Memory {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.knows)
 }
 
 func (m *stubMemory) Provider() string { return "stub" }
@@ -527,6 +578,14 @@ type SessionSuite struct {
 	// opens is the edge the manager opens for the next voice session, when a test hands one
 	// in: unlike Spec.Edge, it is a call the manager opened.
 	opens agent.Edge
+	// hearsNoDefault leaves the shortcut a voice session's stt defaults to out of the stt router.
+	hearsNoDefault bool
+	// hearsRecordings adds a batch-only model, recordingSTT, to the stt router.
+	hearsRecordings bool
+	// phones is the telephony the manager places and reads calls through, when a test sets one. who
+	// is what every model answers when asked who picked up a placed call.
+	phones *phone.Service
+	who    *whoModel
 }
 
 func TestSessionSuite(t *testing.T) {
@@ -606,6 +665,25 @@ func (s *SessionSuite) SequentialTests() map[string]bool {
 		"TestTheSessionAnAgentLeftBehindEndsAsClosedAndItsSuccessorIsCounted":                true,
 		"TestWatchAndDetachBehaviourWhileRetiring":                                           true,
 		"TestWhoseFaultAFailureIs":                                                           true,
+		"TestAGreetingTheModelCallsAMachineHearsTheMessageOnceItEnds":                        true,
+		"TestTheMessageWaitsUntilTheMachineHasStoppedTalking":                                true,
+		"TestAMachineIsHungUpOnWithoutWaitingOutItsGreetingWhenThereIsNoMessage":             true,
+		"TestAShortFirstAnswerIsAPersonWithNoModelAsked":                                     true,
+		"TestAShortFirstAnswerTheCallerGoesOnFromIsReadByTheModel":                           true,
+		"TestTheEndOfAGreetingCountsFromItsLastWordsNotFromTheVerdict":                       true,
+		"TestTheEndOfAGreetingCountsFromItsWordsNotFromALateRuling":                          true,
+		"TestTheModelCallThatReadsWhoPickedUpIsNamed":                                        true,
+		"TestAHangUpVerdictCutsTheReplyStillBeingWritten":                                    true,
+		"TestTheFirstReplyWaitsForAModelThatAnswersInTime":                                   true,
+		"TestASlowVerdictLetsTheFirstReplyGoAndAMachineStillGetsTheMessage":                  true,
+		"TestAPersonTheModelHearsCarriesOn":                                                  true,
+		"TestACallerTheModelCannotTellIsAPersonWhenTheCheckRunsOut":                          true,
+		"TestASilentLineTheRouterReadsIsAMachineWhenTheCheckRunsOut":                         true,
+		"TestTheReaderStopsOnceAPersonWasFoundAnotherWay":                                    true,
+		"TestACallThatWasNotPlacedIsNotRead":                                                 true,
+		"TestACallWhoseVendorCannotBeToldIsNotRead":                                          true,
+		"TestAnotherParticipantsWordsAreNotRead":                                             true,
+		"TestTwoAnswersThatCannotTellMakeTheCallerAPerson":                                   true,
 	}
 }
 
@@ -630,6 +708,10 @@ func (s *SessionSuite) SetupTest() {
 	s.speech = nil
 	s.speechGate = nil
 	s.opens = nil
+	s.hearsNoDefault = false
+	s.hearsRecordings = false
+	s.phones = nil
+	s.who = nil
 }
 
 // thinking is what the LLM router routes. A deployment that routes no high-quality model
@@ -654,15 +736,23 @@ func (s *SessionSuite) manages() {
 	s.ears = ears
 	transcription := sttrouter.NewRegistry()
 	transcription.Register("stub", func(routing.Spec) (stt.STT, error) { return ears, nil })
+	hearing := stubConfig()
+	if s.hearsNoDefault {
+		delete(hearing.Aliases, defaultSTTTarget)
+	}
+	if s.hearsRecordings {
+		hearing.Providers = append(hearing.Providers,
+			routing.ProviderConfig{Provider: "stub", Model: recordingModel, Languages: []string{"en"}})
+	}
 	transcriber, err := sttrouter.New(sttrouter.Options{
-		Config: stubConfig(), Registry: transcription, Logger: logger,
+		Config: hearing, Registry: transcription, Logger: logger,
 	})
 	s.Require().NoError(err)
 	s.T().Cleanup(transcriber.Close)
 
 	// The agent opens a voice model and a flow controller, in that order, and each needs
 	// its own emitter: two sessions on one channel would each consume the other's events.
-	s.model = &stubLLM{reply: "Hello."}
+	s.model = &stubLLM{reply: "Hello.", who: s.who}
 	var opened atomic.Int32
 	reasoning := llmrouter.NewRegistry()
 	reasoning.Register("stub", func(routing.Spec) (llmrouter.Provider, error) {
@@ -675,7 +765,7 @@ func (s *SessionSuite) manages() {
 		if s.flowGated != nil && opened.Load() == 2 {
 			return s.flowGated, nil
 		}
-		other := &stubLLM{reply: "Sure.", sees: s.model.sees}
+		other := &stubLLM{reply: "Sure.", sees: s.model.sees, who: s.who}
 		s.othersMu.Lock()
 		s.others = append(s.others, other)
 		s.othersMu.Unlock()
@@ -731,6 +821,7 @@ func (s *SessionSuite) manages() {
 		Stream:             s.apps,
 		DetachedGrace:      s.grace,
 		Directory:          s.directory,
+		Phone:              s.phones,
 		Logger:             logger,
 		SpeculativeReplies: s.speculates,
 		Edge: func(_ context.Context, _ Spec, stream streamapp.Bound, _ *slog.Logger) (agent.Edge, error) {

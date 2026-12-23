@@ -160,7 +160,7 @@ func (r *OpenLegs) Heal(ctx context.Context, ringingSince time.Time) error {
 	slices.Sort(organizations)
 	for _, organization := range slices.Compact(organizations) {
 		err := r.store.shard.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-			if err := lockUntilCommit(ctx, tx, organization, callsAtOnceLockSeed); err != nil {
+			if err := lockUntilCommit(ctx, tx, callsAtOnceLockSeed, organization); err != nil {
 				return err
 			}
 			count, err := countOpen(ctx, tx, organization, ringingSince, "", "")

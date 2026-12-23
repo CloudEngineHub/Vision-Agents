@@ -91,9 +91,9 @@ JOIN contact_map AS cm ON cm.customer_id = up.customer_id AND cm.address LIKE '`
 WHERE COALESCE(` + historyBoundary + ` < up.updated_at, true)
 	AND cm.config_id = ?1 AND cm.kind = ?5 AND COALESCE(NULLIF(cm.stream_app_pk, ?3), 0) = up.stream_app_pk`
 
-// userLinkLockSeed is the second argument to hashtextextended for the lock a user's link is
-// changed and joined under (lockLink), as definitionLockSeed is a revision's. 2701 is this
-// lock's issue, AI-2701; the value only has to differ from the other seeds (731, 833).
+// userLinkLockSeed seeds the advisory lock a user's link is changed and joined under (lockLink),
+// as definitionLockSeed is a revision's. 2701 is this lock's issue, AI-2701; the value only has
+// to differ from the other seeds (731, 833).
 const userLinkLockSeed = 2701
 
 // Link links a user to a number, in place of any number the user had, and points the
@@ -258,16 +258,16 @@ func (r *UserPhones) Unlink(ctx context.Context, customerID string, app int64, u
 // sighting, each find the link the one before left (joinLinked reads it under the lock).
 func (r *UserPhones) lockLink(ctx context.Context, link UserPhone, fn func(context.Context, bun.Tx) error) error {
 	return r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := lockUntilCommit(ctx, tx, link.lockKey(), userLinkLockSeed); err != nil {
+		if err := lockUntilCommit(ctx, tx, userLinkLockSeed, link.lockParts()...); err != nil {
 			return stack.Wrap(fmt.Errorf("store: lock user phone: %w", err))
 		}
 		return fn(ctx, tx)
 	})
 }
 
-// lockKey names the lock of the link (lockLink), with userLinkLockSeed.
-func (p *UserPhone) lockKey() string {
-	return p.CustomerID + "/" + strconv.FormatInt(p.StreamAppPK, 10) + "/" + p.UserID
+// lockParts names the lock parts of the link (lockLink), with userLinkLockSeed.
+func (p *UserPhone) lockParts() []string {
+	return []string{p.CustomerID, strconv.FormatInt(p.StreamAppPK, 10), p.UserID}
 }
 
 // linkOf is the link a contact map address is one half of: a Stream user's in the app its

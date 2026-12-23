@@ -1528,7 +1528,7 @@ func (s *AppsSuite) TestASlowCallPlacedRowDoesNotFailTheCallOrLoseItsResourceRow
 	locked, unlock := make(chan struct{}), make(chan struct{})
 	go func() {
 		_ = s.store.GlobalDB().RunInTx(s.ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-			_, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtextextended(?, 731))", s.customer)
+			_, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock((?)::bigint)", store.AdvisoryLockKey(731, s.customer))
 			close(locked)
 			<-unlock
 			return err

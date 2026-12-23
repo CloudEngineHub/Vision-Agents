@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/usage/ledger"
 )
 
 func environment(variables ...string) func() []string {
@@ -65,8 +67,98 @@ func TestTiersCheckNamesTheFileAndTheTierOfItsFirstError(t *testing.T) {
 	require.ErrorContains(t, err, `fail_mode "sometimes" is not closed or open`)
 }
 
+// keptTiersAdvice is the second sentence of the error the dry run ends with when the next start keeps a tier.
+const keptTiersAdvice = "Set each through the management API; for one that differs, you can also change the tier file to match"
+
 func TestTiersSyncOnlyRunsDry(t *testing.T) {
 	err := tiers(context.Background(), []string{"sync"}, environment("USAGE_POSTGRES_DSN=postgres://usage"), &bytes.Buffer{})
 
-	require.ErrorContains(t, err, "takes --dry-run")
+	require.EqualError(t, err, "usage: tiers sync takes --dry-run: the service syncs the tiers itself as it starts")
+}
+
+func TestTiersSyncDryRunSucceedsWhenTheStartOnlyTakesTiersBack(t *testing.T) {
+	var out bytes.Buffer
+
+	err := printTierSync(&out, ledger.TierSync{TakenBack: []string{"tier-b", "tier-c"}})
+
+	require.NoError(t, err)
+	require.Equal(t, "the next start takes back: tier-b, tier-c\n", out.String())
+}
+
+func TestTiersSyncDryRunSucceedsWhenTheStartOnlyUpdatesTiers(t *testing.T) {
+	var out bytes.Buffer
+
+	err := printTierSync(&out, ledger.TierSync{Updated: []ledger.TierChange{
+		{Name: "tier-a", Settings: []string{"fail_mode"}, UpdatedBy: "usage v1"},
+		{Name: "tier-b", Settings: []string{"limits.channels"}, UpdatedBy: "usage v1"},
+	}})
+
+	require.NoError(t, err)
+	require.Equal(t, "the next start updates tier-a to the tier file (differs: fail_mode)\n"+
+		"the next start updates tier-b to the tier file (differs: limits.channels)\n", out.String())
+}
+
+func TestTiersSyncDryRunSucceedsWhenTheStartOnlyAddsTiers(t *testing.T) {
+	var out bytes.Buffer
+
+	err := printTierSync(&out, ledger.TierSync{Added: []string{"tier-b", "tier-c"}})
+
+	require.NoError(t, err)
+	require.Equal(t, "the next start adds: tier-b, tier-c\n", out.String())
+}
+
+func TestTiersSyncDryRunSucceedsWhenTheStartChangesNoTier(t *testing.T) {
+	var out bytes.Buffer
+
+	err := printTierSync(&out, ledger.TierSync{})
+
+	require.NoError(t, err)
+	require.Equal(t, "the next start changes no tier\n", out.String())
+}
+
+func TestTiersSyncDryRunSaysWhenASeedRecordCouldNotBeRead(t *testing.T) {
+	var out bytes.Buffer
+
+	err := printTierSync(&out, ledger.TierSync{Kept: []ledger.TierChange{
+		{Name: "tier-a", Settings: []string{"fail_mode"}, UpdatedBy: "usage v1", Unreadable: ledger.UnreadableSeedRecord},
+		{Name: "tier-b", Settings: []string{"limits.sandbox"}, UpdatedBy: "staff-2"},
+	}})
+
+	require.Equal(t, "the next start keeps tier-a, since its seed record could not be read (updated_by: usage v1; differs: fail_mode)\n"+
+		"the next start keeps tier-b, which a start did not write last (updated_by: staff-2; differs: limits.sandbox)\n", out.String())
+	require.Error(t, err)
+}
+
+func TestTiersSyncDryRunSaysWhenStoredSettingsCouldNotBeRead(t *testing.T) {
+	var out bytes.Buffer
+
+	err := printTierSync(&out, ledger.TierSync{Kept: []ledger.TierChange{
+		{Name: "tier-a", UpdatedBy: "staff-1", Unreadable: ledger.UnreadableStoredSettings},
+	}})
+
+	require.Equal(t, "the next start keeps tier-a, since its stored settings could not be read (updated_by: staff-1)\n", out.String())
+	require.EqualError(t, err, "usage: the next start keeps these tiers as they are, since each differs from the tier file or could not be read (tier-a). "+
+		keptTiersAdvice)
+}
+
+func TestTiersSyncDryRunNamesEveryUpdatedAndKeptTier(t *testing.T) {
+	var out bytes.Buffer
+
+	err := printTierSync(&out, ledger.TierSync{
+		Updated: []ledger.TierChange{
+			{Name: "tier-a", Settings: []string{"fail_mode"}, UpdatedBy: "usage v1"},
+			{Name: "tier-b", Settings: []string{"limits.channels"}, UpdatedBy: "usage v1"},
+		},
+		Kept: []ledger.TierChange{
+			{Name: "tier-c", Settings: []string{"fail_mode"}, UpdatedBy: "staff-1"},
+			{Name: "tier-d", Settings: []string{"limits.sandbox"}, UpdatedBy: "staff-2"},
+		},
+	})
+
+	require.Equal(t, "the next start updates tier-a to the tier file (differs: fail_mode)\n"+
+		"the next start updates tier-b to the tier file (differs: limits.channels)\n"+
+		"the next start keeps tier-c, which a start did not write last (updated_by: staff-1; differs: fail_mode)\n"+
+		"the next start keeps tier-d, which a start did not write last (updated_by: staff-2; differs: limits.sandbox)\n", out.String())
+	require.EqualError(t, err, "usage: the next start keeps these tiers as they are, since each differs from the tier file or could not be read (tier-c, tier-d). "+
+		keptTiersAdvice)
 }

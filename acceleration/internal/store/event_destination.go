@@ -18,10 +18,9 @@ import (
 // One provider event is one send to each, so the cap bounds the fan-out of one event.
 const MaxEventDestinations = 3
 
-// eventDestinationLockSeed is the second argument to hashtextextended for the lock creates of
-// one customer's destinations of one connector take turns under, so two creates at once cannot
-// both find room for a third. 875 is this table's issue, AI-875, as definitionLockSeed's 833 is
-// its own.
+// eventDestinationLockSeed seeds the advisory lock creates of one customer's destinations of
+// one connector take turns under, so two creates at once cannot both find room for a third.
+// 875 is this table's issue, AI-875, as definitionLockSeed's 833 is its own.
 const eventDestinationLockSeed = 875
 
 const (
@@ -127,7 +126,7 @@ func (r *EventDestinations) Insert(ctx context.Context, destination *EventDestin
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	destination.CreatedAt, destination.UpdatedAt = now, now
 	return stack.Wrap(r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := lockUntilCommit(ctx, tx, destination.CustomerID+"/"+destination.ConnectorID, eventDestinationLockSeed); err != nil {
+		if err := lockUntilCommit(ctx, tx, eventDestinationLockSeed, destination.CustomerID, destination.ConnectorID); err != nil {
 			return err
 		}
 		held, err := tx.NewSelect().Model((*EventDestination)(nil)).

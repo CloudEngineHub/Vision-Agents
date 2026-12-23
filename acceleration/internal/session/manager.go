@@ -494,6 +494,17 @@ func (m *Manager) resolveThreadChannel(ctx context.Context, spec *Spec) (_ conte
 	return persistent.RouterOpensThread(ctx, spec.ConversationID), ""
 }
 
+// CheckSTT refuses a normalized spec whose transcriber could never start, as Create does: an
+// stt that names no model or shortcut of this deployment, or one that serves only recordings.
+// A caller can check it before it rings anyone. A spec in writing or on a speech-to-speech model
+// opens no transcriber and passes.
+func (m *Manager) CheckSTT(spec Spec) error {
+	if spec.Text || spec.Native() || m.options.STT == nil {
+		return nil
+	}
+	return agent.CheckSTTStart(m.options.STT, spec.STTTarget)
+}
+
 // Create joins a call and returns the session running it.
 //
 // The agent is joined before this returns, so a caller that gets a session back has one
@@ -538,6 +549,9 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 		}
 		if m.options.TTS == nil {
 			return nil, stack.Wrap(notConfigured(errors.New("session: a tts router is required for voice sessions")))
+		}
+		if err := m.CheckSTT(spec); err != nil {
+			return nil, err
 		}
 	}
 
@@ -658,10 +672,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 	var remembering *metered.Memory
 	// The memory settings a conversation is kept under are the ones asked for, so one opened
 	// before memory was turned off below, under the same settings, still opens.
-	scope := memory.Scope{AppID: spec.Memory.AppID, UserID: spec.Memory.UserID, Extra: spec.Memory.Filter}
-	if spec.Memory.UserID == "" && spec.unremembered.UserID != "" {
-		scope = spec.unremembered
-	}
+	scope := spec.conversationScope()
 	if spec.Memory.UserID != "" {
 		if m.options.Memory == nil {
 			return nil, stack.Wrap(ErrNoMemory)
@@ -1064,7 +1075,15 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 	created.idle.timeout = spec.Limits.EffectiveMaxIdleTimeout()
 	created.endCall = m.callEnder(stream)
 	created.machine.unreported = func() {
+		if reader := created.machine.reader; reader != nil {
+			reader.bound()
+			return
+		}
 		m.Machine(OwnerOf(created.Spec()).CustomerID, created.id, phone.MachineUnknown)
+	}
+	// Only a placed call is read: a person who rings in must never be taken for a machine.
+	if spec.Voicemail != nil && spec.Phone != nil && spec.Phone.VendorCallID != "" && m.options.Phone != nil {
+		m.readsMachines(ctx, created, spec)
 	}
 	created.think = m.think
 	created.build = func(ctx context.Context, spec Spec) (*agent.Agent, error) {
@@ -2236,6 +2255,8 @@ func (m *Manager) Machine(customerID, id string, machine phone.Machine) bool {
 	}
 	if machine == phone.MachineHuman {
 		found.checked(true)
+		// A person found some other way ends the reader, so only one detector acts on a call.
+		found.machine.reader.stop()
 		return true
 	}
 	// A hang-up the agent asked for meanwhile would cut the message off. A check already over
@@ -2254,13 +2275,48 @@ func (m *Manager) Machine(customerID, id string, machine phone.Machine) bool {
 	return true
 }
 
+// readsMachines has the router read who picks up a placed call whose vendor reports nothing.
+func (m *Manager) readsMachines(ctx context.Context, created *Session, spec Spec) {
+	customerID := OwnerOf(spec).CustomerID
+	reports, err := m.options.Phone.ReportsMachines(ctx, customerID, spec.Phone.Vendor, spec.Phone.Number)
+	if err != nil {
+		// The router does not read the call then, since the vendor may still report, and two
+		// verdicts that disagree have no winner.
+		m.logger.WarnContext(ctx, "could not tell whether the vendor of a placed call reports who picks up",
+			"app_id", customerID, "session", created.id, "call", spec.CallID, "error", err)
+		return
+	}
+	if reports {
+		return
+	}
+	reading, cancel := context.WithCancel(created.ctx)
+	reader := &machineReader{
+		read: func(ctx context.Context, said string) (string, error) {
+			return m.readMachine(ctx, created.Spec(), said)
+		},
+		tell:          func(machine phone.Machine) { m.Machine(customerID, created.id, machine) },
+		logger:        m.logger.With("app_id", customerID, "session", created.id, "call", spec.CallID),
+		ctx:           reading,
+		leavesMessage: spec.Voicemail.Message != "",
+		holdsReply:    !spec.Native(),
+	}
+	created.machine.reader = reader
+	created.closers = append(created.closers, func() {
+		cancel()
+		reader.stop()
+	})
+}
+
 // leaveVoicemail says message to the answering machine, waits for it to be heard out and
 // hangs up. A session that began closing meanwhile, its call hung up, is left to close.
 func (m *Manager) leaveVoicemail(found *Session, spec Spec, message string) {
+	// Whatever the agent was saying to the greeting is not for the recording, and with no
+	// message a reply still being written would only be paid for once the call is gone.
+	if !found.closingNow() {
+		found.Interrupt()
+	}
 	if message != "" && !found.closingNow() {
 		ctx, cancel := context.WithTimeout(found.ctx, voicemailWithin)
-		// Whatever the agent was saying to the greeting is not for the recording.
-		found.Interrupt()
 		var sayErr error
 		if spec.Native() {
 			sayErr = found.current().Prompt(ctx, "An answering machine picked up. Leave this voicemail message now: "+message)

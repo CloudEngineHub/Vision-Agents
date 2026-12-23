@@ -223,8 +223,9 @@ func (s *AgentSuite) TestALookupWhoseEveryPassageWasRefusedSaysHowMany() {
 
 	ran := s.awaitToolRan()
 	s.NoError(ran.Err)
-	s.NotContains(ran.Result, "Refunds take a week.")
-	s.Contains(ran.Result, "The prompt injection screen withheld 2 passages that matched.")
+	s.Equal("The prompt injection screen withheld 2 passages that matched. Say you could not find "+
+		"this in the knowledge base rather than guessing.", ran.Result,
+		"passages that matched are not answered as words that found nothing")
 }
 
 func (s *AgentSuite) TestALookupTheScreenPassesIsAnsweredWhole() {

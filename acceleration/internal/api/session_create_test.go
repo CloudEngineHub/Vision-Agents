@@ -23,6 +23,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/chatlog"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -152,6 +153,101 @@ func (s *SessionCreateSuite) TestABackendsVoiceSessionIsKeyedUnderTheIdItChose()
 	opened := s.serverClient.createSession(CreateSessionRequest{Id: &id, StartVoice: pointerTo(true)})
 
 	s.Equal(id, opened.AgentId)
+}
+
+// sessionRows counts the session rows and the call rows with the session id.
+func (s *RouterSuite) sessionRows(id string) (sessions, calls int) {
+	ctx := context.Background()
+	sessions, err := s.store.ShardDB().NewSelect().Model((*store.AgentSession)(nil)).Where("id = ?", id).Count(ctx)
+	s.Require().NoError(err)
+	calls, err = s.store.ShardDB().NewSelect().Model((*store.Call)(nil)).Where("session_id = ?", id).Count(ctx)
+	s.Require().NoError(err)
+	return sessions, calls
+}
+
+func (s *SessionCreateSuite) TestAVoiceSessionWhoseTranscriberDoesNotExistIsRefusedBeforeAnythingIsKept() {
+	// The session is refused, not created with an agent that cannot hear the caller.
+	id := s.utils.uuid()
+
+	status, refused := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sessions",
+		CreateSessionRequest{Id: &id, StartVoice: pointerTo(true), Stt: pointerTo(madeUpSTT)})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	sessions, calls := s.sessionRows(id)
+	s.Zero(sessions, "no session row is left")
+	s.Zero(calls, "no call row is left")
+	s.False(s.manager.Running(s.customerID(), id), "no session runs")
+}
+
+func (s *SessionCreateSuite) TestAModelOverwriteOntoATranscriberThatDoesNotExistIsRefused() {
+	status, refused := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sessions",
+		CreateSessionRequest{StartVoice: pointerTo(true), Stt: pointerTo("en-low-latency"),
+			ModelOverwrites: &ModelOverwrites{Stt: pointerTo(madeUpSTT)}})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownSTT("model_overwrites.stt", sttDoesNotExist), refused)
+
+	status, refused = s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sessions",
+		CreateSessionRequest{StartVoice: pointerTo(true), Stt: pointerTo(madeUpSTT),
+			ModelOverwrites: &ModelOverwrites{Thinking: pointerTo(ModelOverwritesThinkingHigh)}})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownSTT("stt", sttDoesNotExist), refused, "an overwrite with no stt leaves the stt where it was set")
+}
+
+func (s *SessionCreateSuite) TestAVoiceSessionOfAConfigWhoseTranscriberDoesNotExistNamesTheConfig() {
+	config := s.storedVoiceConfig("support-"+s.utils.uuid(), madeUpSTT)
+
+	byID, refusedByID := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sessions",
+		CreateSessionRequest{StartVoice: pointerTo(true), ConfigId: &config.ID})
+	byName, refusedByName := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sessions",
+		CreateSessionRequest{StartVoice: pointerTo(true), Agent: &config.Name})
+
+	s.Equal(http.StatusBadRequest, byID)
+	s.Equal(unknownSTT("config_id", configSTTDoesNotExist), refusedByID)
+	s.Equal(http.StatusBadRequest, byName)
+	s.Equal(unknownSTT("agent", configSTTDoesNotExist), refusedByName)
+}
+
+// batchSTTRefusal is the answer to a voice session whose stt serves recordings only.
+func batchSTTRefusal(pinned string) ErrorDetail {
+	return ErrorDetail{
+		Type: ErrorTypeInvalidRequest, Code: errcode.InvalidRequest, DocURL: errcode.DocURL(errcode.InvalidRequest),
+		Message: `the stt model of the session cannot start: the model "` + pinned +
+			`" is a batch model for recordings: for a live call, use "en-low-latency"`,
+	}
+}
+
+func (s *SessionCreateSuite) TestAVoiceSessionOfAConfigPinnedToABatchTranscriberIsRefusedAsItWasWhenItStarted() {
+	// The refusal keeps the code and text it had when the agent refused it as it joined.
+	pinned := "batch/" + batchModel
+	config := s.storedVoiceConfig("support-"+s.utils.uuid(), pinned)
+	id := s.utils.uuid()
+
+	byID, refusedByID := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sessions",
+		CreateSessionRequest{Id: &id, StartVoice: pointerTo(true), ConfigId: &config.ID})
+	byName, refusedByName := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sessions",
+		CreateSessionRequest{StartVoice: pointerTo(true), Agent: &config.Name})
+
+	s.Equal(http.StatusBadRequest, byID)
+	s.Equal(batchSTTRefusal(pinned), refusedByID)
+	s.Equal(http.StatusBadRequest, byName)
+	s.Equal(batchSTTRefusal(pinned), refusedByName)
+	sessions, calls := s.sessionRows(id)
+	s.Zero(sessions, "no session row is left")
+	s.Zero(calls, "no call row is left")
+}
+
+func (s *SessionCreateSuite) TestAModelOverwriteOntoABatchTranscriberIsRefusedAsItWasWhenItStarted() {
+	pinned := "batch/" + batchModel
+
+	status, refused := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sessions",
+		CreateSessionRequest{StartVoice: pointerTo(true), Stt: pointerTo("en-low-latency"),
+			ModelOverwrites: &ModelOverwrites{Stt: &pinned}})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(batchSTTRefusal(pinned), refused)
 }
 
 func (s *SessionCreateSuite) TestASessionWithoutAnIdIsGivenAUUIDv7() {
@@ -1336,4 +1432,37 @@ func (s *SessionCreateSuite) TestASessionReadsBackTheModeItRunsIn() {
 	s.Nil(spoken.Text)
 	s.Equal(new("ada"), spoken.Voice)
 	s.Nil(spoken.Sts)
+}
+
+// STTTargetSuite holds the tests of an stt that does not exist that need a deployment with a
+// speech-to-speech model.
+type STTTargetSuite struct {
+	RouterSuite
+}
+
+func TestSTTTargetSuite(t *testing.T) {
+	runSuite(t, new(STTTargetSuite))
+}
+
+func (s *STTTargetSuite) SetupSuite() {
+	s.speechToSpeech = true
+	s.RouterSuite.SetupSuite()
+}
+
+func (s *STTTargetSuite) SetupTest() {
+	s.useApp(s.data.createApp())
+}
+
+func (s *STTTargetSuite) TestASessionThatOpensNoTranscriberMayNameOneThatDoesNotExist() {
+	// A session in writing and one on a speech-to-speech model open no transcriber, so they start with any stt.
+	config := s.storedVoiceConfig("support", madeUpSTT)
+
+	written := s.serverClient.createSession(CreateSessionRequest{ConfigId: &config.ID})
+	sent := s.serverClient.createSession(CreateSessionRequest{Stt: pointerTo(madeUpSTT)})
+	native := s.serverClient.createSession(CreateSessionRequest{StartVoice: pointerTo(true),
+		Sts: pointerTo("sts-fast"), Stt: pointerTo(madeUpSTT)})
+
+	s.Equal(SessionModeText, value(written.Mode))
+	s.Equal(SessionModeText, value(sent.Mode))
+	s.Equal(SessionModeNative, value(native.Mode))
 }

@@ -2,6 +2,11 @@
 
 package store
 
+import (
+	"log/slog"
+	"time"
+)
+
 func (s *StoreSuite) TestPostgresProbesTheConnectionHoldingTheShipLock() {
 	lock := s.store.ShipLock()
 	defer lock.Release()
@@ -65,4 +70,26 @@ func (s *ShardedStoreSuite) TestOneRouterOfEveryShardHoldsTheCostAnomalyLock() {
 	held, err = there.Hold(s.ctx)
 	s.Require().NoError(err)
 	s.False(held, "a router of another shard checks the same organizations")
+
+	here.Release()
+	held, err = there.Hold(s.ctx)
+	s.Require().NoError(err)
+	s.True(held, "releasing the lock frees it for another shard's router")
+}
+
+func (s *StoreSuite) TestShipStatsAndIndexLocksStayApart() {
+	usageLock := s.store.ShipLock()
+	anomalyLock := s.store.CostAnomalyLock()
+	statsLock := s.store.StatsShipLock()
+	indexLock := s.store.IndexShipper(slog.New(slog.DiscardHandler), time.Minute).lock
+	defer usageLock.Release()
+	defer anomalyLock.Release()
+	defer statsLock.Release()
+	defer indexLock.Release()
+
+	for _, lock := range []*ShipLock{usageLock, anomalyLock, statsLock, indexLock} {
+		held, err := lock.Hold(s.ctx)
+		s.Require().NoError(err)
+		s.True(held)
+	}
 }

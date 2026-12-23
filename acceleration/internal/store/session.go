@@ -145,6 +145,10 @@ type AgentSession struct {
 	// Remembers is whether the session was opened with a memory user id, so it could have
 	// taught the memory store anything. Nil, as on a row made before it was kept, is not known.
 	Remembers *bool `bun:"remembers"`
+	// MemoryScope is the memory the session's conversation is kept under, which reopening it
+	// on another router keeps so the conversation opens again. Nil, as on a row made before
+	// it was kept or on a session opened without memory, is none.
+	MemoryScope *SessionMemoryScope `bun:"memory_scope,type:jsonb,nullzero"`
 	// ResumeHistory is what the session was opened with, which reopening it keeps. Zero
 	// takes the config's.
 	ResumeHistory ResumeHistory `bun:"resume_history,type:jsonb,nullzero"`
@@ -377,9 +381,10 @@ func (r *Sessions) Upsert(ctx context.Context, session *AgentSession) error {
 				"THEN saved.tool_timeout_ms ELSE ?TableAlias.tool_timeout_ms END").
 			Set("caller_tools = CASE WHEN ?TableAlias.caller_kind = saved.caller_kind " +
 				"THEN saved.caller_tools ELSE ?TableAlias.caller_tools END").
-			// A session reopened from its row is opened without the memory it had, and what it
-			// remembered before is still in the store, so once true it stays true. Not known
-			// stays not known: NULL OR false is NULL.
+			// A session reopened from its row may run without the memory it had (a row saved
+			// before memory_scope was kept, or memory dropped since), and what it remembered
+			// before is still in the store, so once true it stays true. Not known stays not
+			// known: NULL OR false is NULL.
 			Set("remembers = ?TableAlias.remembers OR saved.remembers").
 			Set("project_tag = COALESCE(?TableAlias.project_tag, saved.project_tag)").
 			Where("?TableAlias.customer_id = saved.customer_id").

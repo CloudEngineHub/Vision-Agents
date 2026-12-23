@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/llmtest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/openaicompat"
 )
 
@@ -135,6 +136,17 @@ func (s *CustomSuite) TestTheDefaultCapLeavesRoomForThePromptInTheContext() {
 	body := s.askIn("Qwen/Qwen3-8B", 8192, params)
 
 	s.EqualValues(8192-4501*3/2, body["max_tokens"])
+}
+
+// A picture still takes 765 tokens of the context, 85 at low detail, as the rough count has always said:
+// the custom model has no figure of its own to take in its place.
+func (s *CustomSuite) TestPicturesLeaveRoomInTheContextAsBefore() {
+	params := hello()
+	params.Input = append(params.Input, llmtest.Pictures())
+
+	body := s.askIn("Qwen/Qwen3-VL-8B", 4096, params)
+
+	s.EqualValues(4096-(1+765+85+765)*3/2, body["max_tokens"])
 }
 
 func (s *CustomSuite) TestAContextWithLittleRoomLeftSendsNoDefaultCap() {

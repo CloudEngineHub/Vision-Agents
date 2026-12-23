@@ -171,13 +171,16 @@ request makes the command exit non-zero: that is an API error, not a missing num
 |---|---|---|---|
 | …3363 (A) | Agent number. Inbound and outbound tests, transfer to a SIP address, caller keys | Bought through one router for the test Stream app, and attached there: calls go to the agent `phonecheck`. Its voice URL is the router's `/v1/phone/hooks/twilio` on the public URL of the router that set it last | Never release it. To put the agent back: `getstream agents numbers connect <A> --agent phonecheck` |
 | …6581 (B) | Person number. Outbound tests call it | Bought through a router, then removed from that router's database, so no router lists it and phonecheck accepts it. Its voice URL (GET) is the echo twimlet in the phonecheck README's section 4 (`acceleration/cmd/phonecheck/README.md`), "README §4" below: `<Say>` one line, `<Pause length="20">`, `<Hangup/>` | Its `Pause` length, to match `-talk` (README §4). Write the old voice URL in the state file first, as "Voice URLs" says; cleanup sets README §4's URL back with `VoiceMethod=GET` (`POST …/IncomingPhoneNumbers/<sid>.json`) |
-| …4460 (C) | Own-trunk number. Inbound calls on the caller's own SIP trunk | Bought through the same router as A, not attached. Voice URL empty: reserved for a TwiML `<Dial><Sip>` with a password to a Stream SIP trunk | Set only by the own-trunk test. Keep the password out of the repository and out of reports. Restore: empty |
+| …4460 (C) | Own-trunk number. Inbound calls on the caller's own SIP trunk | Bought through the same router as A, not attached. Voice URL empty: reserved for a TwiML `<Dial><Sip>` with a password to a Stream SIP trunk | Set only by the own-trunk test. Keep the password out of the repository and out of reports. Restore: empty. In the "Standing SIP trunk" test, C is also added to a SIP trunk of a test app on an isolated router. There, restore by releasing C from that app only, as that section says |
 
 Rules for these numbers:
 
 - The skill does not know the test Stream app's id. Where a step needs it, ask the human, and
   write the answer in the state file for the run.
-- They are not "bought this run". Never release them, and never attach C.
+- They are not "bought this run". Never release them, and never attach C. One exception: at the
+  cleanup of "Standing SIP trunk", C is released from the test app on the isolated router, only
+  after `ListPhoneNumbers` there shows C with the vendor `sip_trunk`. That does not release C at
+  Twilio.
 - Never buy B through a router again, and never add it to a router's numbers: phonecheck refuses
   a person number that the router lists for the customer.
 - The person side of a Twilio test is B. Its voice URL is already README §4's script with
@@ -206,6 +209,79 @@ Rules for these numbers:
 - No hosted router serves A. After a test, leave A's voice URL as it is: the next tester on the
   router that holds A points it at their own tunnel.
 
+### Standing SIP trunk (dev Twilio account)
+
+The dev Twilio account also keeps one Elastic SIP trunk. Use it to test calls out through a
+customer's own SIP trunk. In that test, C is a number on a SIP trunk of the test app. The router
+sends the call from C to the Twilio trunk, and Twilio sends it on to B. In reports, write only
+the masked ids below.
+
+| What | Value |
+|---|---|
+| Trunk | `TK…4895`. No number is on it. |
+| Credential list | `CL…3305`. It is on the trunk's termination and has one credential. |
+| Termination address | The trunk's `domain_name`, `<name>.pstn.twilio.com`. Read it from the Twilio API. |
+| User name and password | Ask the human. They are not in the repository, and Twilio does not show the password again. |
+
+The router that bought C lists C as a Twilio number of the test app. An app can hold a number
+only once, so on that router `AddTrunkNumber` answers 409. A release of C on that router also
+releases C at Twilio for good. So use a router that does not list C: a second, isolated local
+stack with its own empty database and Redis (`docker compose -p <name>` with its own ports, as
+DEVELOPMENT.md says), on the same Stream app. Set up the CLI for that router as "Twilio and the
+CLI on a local router" says, with two changes: make the local key with `ROUTER_POSTGRES_DSN`
+pointed at the isolated stack's Postgres port (`POSTGRES_PUBLISH_PORT`), not the default one,
+and use the stack's router port in `agents_base`. A key in the default database gets a 401 from
+the isolated router.
+
+This places one billed call: Twilio's termination minutes, B's inbound leg and the session. It
+also adds C to an app and stores the trunk's password in that app. Show both and wait for the
+human's yes, as Approve says, before any step below. Write each change in the state file before
+you make it, as "Rules for every step" says.
+
+1. Ask the human for the trunk's user name and password. Write them to a file of mode 0600 in
+   the scratchpad. Write the file's path in the state file first. Never print them, and never put
+   the password in a URL or in an argument.
+2. Start the isolated stack. Write its `-p <name>` in the state file first.
+3. After the account guard passes, read the termination address, with the Twilio credentials
+   from `.env` on stdin as in "Full number and SID":
+   `bash -c 'set -o pipefail; set -a; . <env file>; set +a; printf "user = \"%s:%s\"\n" "$TWILIO_ACCOUNT_SID" "$TWILIO_AUTH_TOKEN" | curl -sS --fail-with-body -K - https://trunking.twilio.com/v1/Trunks | jq -r ".trunks[] | select(.sid | endswith(\"4895\")) | .domain_name"'`.
+   If it prints nothing, stop and tell the human.
+4. Create a SIP trunk in the test app. This is the app's own SIP trunk, not the Twilio one. Build
+   the request body in a second 0600 file from the user name and password in the first file, and
+   print neither: `{"name": "...", "host": "<domain_name>", "port": 5060, "transport": "tcp",
+   "username": "...", "password": "..."}`. Write "app SIP trunk" in the state file, run
+   `getstream agents api CreateSipTrunk --request @<file>`, then delete that file. Write the `id`
+   of the reply in the state file: it is the `<trunk id>` of the next steps.
+5. Write "C on the app's SIP trunk" in the state file, then add C to that trunk:
+   `getstream agents api AddTrunkNumber --id <trunk id> --request '{"e164": "<C>", "country": "US"}'`.
+   The reply must say `"vendor": "sip_trunk"`. If it is a 409, this router lists C already: stop
+   and do not release C. Then do the cleanup below.
+6. Place the call: `getstream agents call <B> --from <C> --agent <agent> --wait`. Twilio accepts
+   C as the caller ID, because C is a number of the same account. Place one call only. If it
+   fails, stop and do not call again.
+
+Rules for the trunk:
+
+- Never put C, or any other number, on the Twilio trunk. That changes where Twilio sends the
+  calls to the number.
+- Never change or delete the Twilio trunk `TK…4895` or its credential list `CL…3305`, also not at
+  cleanup.
+- At cleanup, on the isolated router, in this order:
+  1. `getstream agents api ListPhoneNumbers`. Only if it shows C with the vendor `sip_trunk`,
+     release C from the test app: `getstream agents api ReleasePhoneNumber --e164 <C>`. Releasing
+     C from the app does not release it at Twilio: C stays a number of the account. If C shows
+     any other vendor, do not release it, and tell the human.
+  2. Delete the app's SIP trunk: `getstream agents api DeleteSipTrunk --id <trunk id>`. Do this
+     after step 1: a trunk that still has numbers is refused with a 409.
+  3. Only if steps 1 and 2 worked: stop the isolated stack and remove its data:
+     `docker compose -p <name> down -v`, with the same `-p <name>`. Never run it without `-p`: the
+     default project holds the local data. If step 1 or 2 failed, stop, keep the stack running and
+     tell the human: the release also takes down C's Stream trunk and rule, and only this
+     database knows them.
+     The CLI's local key is in this database and goes with it: delete the key file, and do not
+     run `keys revoke` for it.
+  4. Delete the 0600 files.
+
 ### Recipe: end a running call with the CLI
 
 This places one billed call, and its setup adds an app-wide hook. Show both and wait for the
@@ -220,10 +296,9 @@ point the Stream app's call hook at the tunnel as "Do" step 1 does
 an outbound call carries its own TwiML. The hook is app-wide: while it is up, the local router
 also gets the app's other call events. Write it in the state file; cleanup step 2 removes it.
 
-`getstream agents call`, `getstream agents calls` and `getstream agents calls end` are not on the
-CLI's main branch yet. Build the CLI from the branch of the CLI change that adds them.
-`getstream agents numbers connect` and `getstream agents numbers disconnect` are on the CLI's
-main branch, so a build of main has them, but no CLI release does yet.
+`getstream agents call` (with `--from` and `--wait`), `getstream agents calls`,
+`getstream agents calls end`, `getstream agents numbers connect` and
+`getstream agents numbers disconnect` are in the CLI from v1.29.0.
 
 1. `getstream agents call <B> --from <A> --agent phonecheck`. It prints the session id.
 2. Wait until Twilio shows B's inbound leg `in-progress`:
@@ -457,13 +532,18 @@ it lists, in reverse:
    number blocks inbound tests on other numbers. A kept Twilio router number keeps its voice
    URL on the closed tunnel: its calls fail until the router is reachable there again, so say
    so.
-4. Stop any phonecheck run left (`pkill -INT -x phonecheck`), then the tunnel, then the router,
+4. If the state file lists the app's SIP trunk, C on it, the isolated stack or the 0600 files,
+   undo them as the cleanup of "Standing SIP trunk" says, in its order. Never release C
+   anywhere else, and never touch the Twilio trunk or its credential list.
+5. Stop any phonecheck run left (`pkill -INT -x phonecheck`), then the tunnel, then the router,
    then the usage service if the state file lists it: `kill <id>` for each process id in the
    state file, then their background tasks. Check that nothing is left:
    `pgrep -x phonecheck`, `pgrep -f 'cloudflared tunnel --url http://localhost:8080'`,
    `lsof -tiTCP:8080 -sTCP:LISTEN` and, if this run started the usage service,
    `lsof -tiTCP:8070 -sTCP:LISTEN` each print nothing. If the state file lists a local key file,
-   revoke the key, then delete the file, which holds its secret. Lines 2 and 3 of the file are
+   revoke the key, then delete the file, which holds its secret. A key made against an isolated
+   stack whose data was removed is already gone: only delete its file.
+   Lines 2 and 3 of the file are
    `app <id>` and `key <id>`:
    `bash -c 'set -a; . <env file>; set +a; set -- $(sed -n 2,3p <scratchpad>/local-key.txt); cd acceleration && go run ./cmd/router keys revoke --app "$2" --key "$4"' && rm <scratchpad>/local-key.txt`.
 

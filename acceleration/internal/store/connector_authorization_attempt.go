@@ -73,9 +73,10 @@ type ConnectorAuthorizationAttempts struct {
 }
 
 // Insert stores a sealed attempt for a live connection of the
-// customer's, after deleting the customer's expired ones. Every read already ignores an
-// expired attempt, so expiry is the earliest a row is dead and the cleanup needs no age of
-// its own; a consumed one is deleted once it expires too.
+// customer's, after deleting the customer's expired ones that no callback used. Every read
+// already ignores an expired attempt, so expiry is the earliest a row is dead and the cleanup
+// needs no age of its own. A used one may hold a grant that must be revoked before it goes, so
+// the prune deletes it (ExpiredConsumed).
 func (r *ConnectorAuthorizationAttempts) Insert(ctx context.Context, attempt *ConnectorAuthorizationAttempt) error {
 	if err := attempt.Validate(); err != nil {
 		return stack.Wrap(err)
@@ -90,7 +91,7 @@ func (r *ConnectorAuthorizationAttempts) Insert(ctx context.Context, attempt *Co
 
 	if _, err := r.store.global.NewDelete().Model((*ConnectorAuthorizationAttempt)(nil)).
 		Where("customer_id = ?", attempt.CustomerID).
-		Where("expires_at <= now()").
+		Where(attemptUnusedExpiredWhere).
 		Exec(ctx); err != nil {
 		return fmt.Errorf("store: clean expired authorization attempts: %w", err)
 	}
@@ -153,8 +154,125 @@ func (r *ConnectorAuthorizationAttempts) Consume(ctx context.Context, state stri
 // router's key.
 func (r *ConnectorAuthorizationAttempts) HandOff(ctx context.Context, id string, previous, sealed []byte, kekVersion int,
 	dataKeyVersion *int) error {
+	return r.reseal(ctx, "handoff", "hand off", id, previous, sealed, kekVersion, dataKeyVersion, attemptOpen)
+}
+
+// GetConsumed reads a consumed attempt by id that has not expired, for a consent whose grant
+// waits for its user to confirm it after the callback.
+func (r *ConnectorAuthorizationAttempts) GetConsumed(ctx context.Context, id string) (ConnectorAuthorizationAttempt, error) {
+	if id == "" {
+		return ConnectorAuthorizationAttempt{}, ErrNoAuthorizationAttempt
+	}
+	var attempt ConnectorAuthorizationAttempt
+	err := r.store.global.NewSelect().Model(&attempt).
+		Where("caa.id = ?", id).
+		ApplyQueryBuilder(attemptConsumed).
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ConnectorAuthorizationAttempt{}, ErrNoAuthorizationAttempt
+	}
+	if err != nil {
+		return ConnectorAuthorizationAttempt{}, fmt.Errorf("store: consumed authorization attempt: %w", err)
+	}
+	return attempt, nil
+}
+
+// Hold replaces a consumed attempt's sealed blob as HandOff replaces an open one's, so the
+// callback can keep the grant there until the user confirms it.
+func (r *ConnectorAuthorizationAttempts) Hold(ctx context.Context, id string, previous, sealed []byte, kekVersion int,
+	dataKeyVersion *int) error {
+	return r.reseal(ctx, "hold", "hold", id, previous, sealed, kekVersion, dataKeyVersion, attemptConsumed)
+}
+
+// ExpiredConsumed reads at most limit attempts, of every customer, that expired after a callback used them. Each may
+// hold a grant for its user to confirm, which the caller revokes before it deletes the attempt.
+func (r *ConnectorAuthorizationAttempts) ExpiredConsumed(ctx context.Context, limit int) ([]ConnectorAuthorizationAttempt, error) {
+	var attempts []ConnectorAuthorizationAttempt
+	if err := r.store.global.NewSelect().Model(&attempts).
+		Where(attemptUsedExpiredWhere).
+		Limit(limit).
+		Scan(ctx); err != nil {
+		return nil, fmt.Errorf("store: expired authorization attempts: %w", err)
+	}
+	return attempts, nil
+}
+
+// ConsumedOfConnector reads the used attempts, expired or not, of the customer's connections to connectorID, live or
+// deleted, which a ConnectorDefinitions.Delete leaves with no definition to revoke a grant with. Each may hold one.
+func (r *ConnectorAuthorizationAttempts) ConsumedOfConnector(ctx context.Context, customerID, connectorID string) ([]ConnectorAuthorizationAttempt, error) {
+	connections := r.store.global.NewSelect().Model((*ConnectorConnection)(nil)).Column("cc.id").
+		Where("cc.customer_id = ?", customerID).
+		Where("cc.connector_id = ?", connectorID)
+	var attempts []ConnectorAuthorizationAttempt
+	if err := r.store.global.NewSelect().Model(&attempts).
+		Where("caa.connection_id IN (?)", connections).
+		Where(attemptUsedWhere).
+		Scan(ctx); err != nil {
+		return nil, fmt.Errorf("store: used authorization attempts of a connector: %w", err)
+	}
+	return attempts, nil
+}
+
+// Delete deletes the customer's attempt id, whatever its state, with the grant it may hold.
+func (r *ConnectorAuthorizationAttempts) Delete(ctx context.Context, customerID, id string) error {
+	result, err := r.store.global.NewDelete().Model((*ConnectorAuthorizationAttempt)(nil)).
+		Where("caa.customer_id = ?", customerID).
+		Where("caa.id = ?", id).
+		Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("store: delete authorization attempt: %w", err)
+	}
+	deleted, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("store: delete authorization attempt: %w", err)
+	}
+	if deleted == 0 {
+		return ErrNoAuthorizationAttempt
+	}
+	return nil
+}
+
+// Prune deletes every expired attempt that no callback used. Insert deletes only the expired attempts of the customer
+// it stores for, so an app that begins no new consent would keep its own for good. A used one may hold a grant, which
+// the caller revokes before it deletes it (ExpiredConsumed).
+func (r *ConnectorAuthorizationAttempts) Prune(ctx context.Context) (int64, error) {
+	removed, err := r.store.deleteInBatches(ctx, r.store.global, "connector_authorization_attempts", attemptUnusedExpiredWhere)
+	if err != nil {
+		return removed, fmt.Errorf("store: prune authorization attempts: %w", err)
+	}
+	return removed, nil
+}
+
+// Take deletes a consumed attempt that still holds previous, the blob the caller read.
+// When callers race with the same blob, exactly one gets nil and the others get ErrNoAuthorizationAttempt, so a held grant is stored once.
+func (r *ConnectorAuthorizationAttempts) Take(ctx context.Context, id string, previous []byte) error {
+	if id == "" || len(previous) == 0 {
+		return errors.New("store: a take needs an attempt id and the blob it read")
+	}
+	result, err := r.store.global.NewDelete().Model((*ConnectorAuthorizationAttempt)(nil)).
+		Where("caa.id = ?", id).
+		Where("caa.attempt_sealed = ?", previous).
+		ApplyQueryBuilder(attemptConsumed).
+		Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("store: take authorization attempt: %w", err)
+	}
+	taken, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("store: take authorization attempt: %w", err)
+	}
+	if taken == 0 {
+		return ErrNoAuthorizationAttempt
+	}
+	return nil
+}
+
+// reseal replaces the blob of the attempt that matches where and still holds previous. name and verb are the step's,
+// as its errors say them.
+func (r *ConnectorAuthorizationAttempts) reseal(ctx context.Context, name, verb, id string, previous, sealed []byte, kekVersion int,
+	dataKeyVersion *int, where func(bun.QueryBuilder) bun.QueryBuilder) error {
 	if id == "" || len(previous) == 0 || len(sealed) == 0 || kekVersion < 1 {
-		return errors.New("store: a handoff needs an attempt id, the blob it read and a new one under a key version of 1 or more")
+		return fmt.Errorf("store: a %s needs an attempt id, the blob it read and a new one under a key version of 1 or more", name)
 	}
 	result, err := r.store.global.NewUpdate().Model((*ConnectorAuthorizationAttempt)(nil)).
 		Set("attempt_sealed = ?", sealed).
@@ -162,14 +280,14 @@ func (r *ConnectorAuthorizationAttempts) HandOff(ctx context.Context, id string,
 		Set("attempt_data_key_version = ?", dataKeyVersion).
 		Where("caa.id = ?", id).
 		Where("caa.attempt_sealed = ?", previous).
-		ApplyQueryBuilder(attemptOpen).
+		ApplyQueryBuilder(where).
 		Exec(ctx)
 	if err != nil {
-		return fmt.Errorf("store: hand off authorization attempt: %w", err)
+		return fmt.Errorf("store: %s authorization attempt: %w", verb, err)
 	}
 	replaced, err := result.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("store: hand off authorization attempt: %w", err)
+		return fmt.Errorf("store: %s authorization attempt: %w", verb, err)
 	}
 	if replaced == 0 {
 		return ErrNoAuthorizationAttempt
@@ -186,8 +304,26 @@ func AuthorizationStateHash(state string) string {
 
 // attemptOpen keeps the attempts that are unconsumed, unexpired and for a live connection.
 func attemptOpen(q bun.QueryBuilder) bun.QueryBuilder {
+	return attemptLive(q.Where("caa.consumed_at IS NULL"))
+}
+
+// attemptUsedWhere is the condition of an attempt that a callback used.
+const attemptUsedWhere = "caa.consumed_at IS NOT NULL"
+
+// attemptConsumed keeps the attempts that are consumed, unexpired and for a live connection.
+func attemptConsumed(q bun.QueryBuilder) bun.QueryBuilder {
+	return attemptLive(q.Where(attemptUsedWhere))
+}
+
+// attemptUnusedExpiredWhere and attemptUsedExpiredWhere are the conditions of an attempt whose ten minutes are over,
+// that no callback used or that one used, for a query that names no alias.
+const (
+	attemptUnusedExpiredWhere = "consumed_at IS NULL AND expires_at <= now()"
+	attemptUsedExpiredWhere   = "consumed_at IS NOT NULL AND expires_at <= now()"
+)
+
+func attemptLive(q bun.QueryBuilder) bun.QueryBuilder {
 	return q.
-		Where("caa.consumed_at IS NULL").
 		Where("caa.expires_at > now()").
 		Where("EXISTS (SELECT 1 FROM connector_connections AS cc WHERE cc.id = caa.connection_id AND cc.customer_id = caa.customer_id AND cc.deleted_at IS NULL)")
 }

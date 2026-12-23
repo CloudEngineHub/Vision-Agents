@@ -661,7 +661,7 @@ func (s *PriceListsSuite) TestAChangeThatWaitsOutTheLockIsBusy() {
 	held, err := s.store.GlobalDB().BeginTx(context.Background(), nil)
 	s.Require().NoError(err)
 	defer held.Rollback() //nolint:errcheck // rolled back below; this one is for a failed assertion
-	_, err = held.ExecContext(context.Background(), "SELECT pg_advisory_xact_lock(hashtextextended('router.prices', 0))")
+	_, err = held.ExecContext(context.Background(), "SELECT pg_advisory_xact_lock((?)::bigint)", store.AdvisoryLockKey(0, "router.prices"))
 	s.Require().NoError(err)
 	before := s.changeCount()
 

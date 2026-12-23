@@ -876,7 +876,7 @@ func (s *Store) importRow(ctx context.Context, db bun.IDB, customerID, table str
 			}
 			assignments = append(assignments, fmt.Sprintf(
 				"%[1]s = CASE WHEN %[2]s AND EXCLUDED.released_at IS NULL AND EXCLUDED.e164 = phone_numbers.e164 THEN phone_numbers.%[1]s ELSE EXCLUDED.%[1]s END", column, kept))
-		case spec.name == "agent_sessions" && (column == "project_tag" || column == "max_tool_rounds"):
+		case spec.name == "agent_sessions" && (column == "project_tag" || column == "max_tool_rounds" || column == "memory_scope"):
 			// An older copy of a carried-on session may omit an override the destination has.
 			assignments = append(assignments, fmt.Sprintf("%[1]s = COALESCE(EXCLUDED.%[1]s, agent_sessions.%[1]s)", column))
 		default:
@@ -979,8 +979,8 @@ func (s *Store) importRow(ctx context.Context, db bun.IDB, customerID, table str
 	// lock, so it is taken before the id is drawn and held until the statement's transaction ends.
 	locked, through, returning := "", "", ""
 	if table == "agent_logs" {
-		locked, through = "WITH locked AS (SELECT pg_advisory_xact_lock(hashtextextended(?, ?))) ", "locked, "
-		args = append([]any{customerID, agentLogLockSeed}, args...)
+		locked, through = "WITH locked AS (SELECT "+advisoryXactLockExpr+") ", "locked, "
+		args = append([]any{AdvisoryLockKey(agentLogLockSeed, customerID)}, args...)
 	}
 	// A row renamed, or a skill moved to another config, is cached under what it was too. What it
 	// was is read in the statement that writes it, locked, so the one forgotten is the one a
@@ -2502,7 +2502,7 @@ func (s *Store) applyChanges(ctx context.Context, db *bun.DB, customerID string,
 // would each wait for the other until Postgres aborted one. A number is read by its exact key,
 // as the insert reads it.
 func lockNumbers(ctx context.Context, tx bun.Tx, changes []DataChange) error {
-	var numbers []string
+	var keys []int64
 	for _, change := range changes {
 		if change.Table != "phone_numbers" || change.Op == ChangeDelete {
 			continue
@@ -2513,17 +2513,9 @@ func lockNumbers(ctx context.Context, tx bun.Tx, changes []DataChange) error {
 			// A row that does not read is refused by importRow, which reads it again.
 			continue
 		}
-		numbers = append(numbers, e164)
+		keys = append(keys, AdvisoryLockKey(numberHoldersLockSeed, e164))
 	}
-	if len(numbers) == 0 {
-		return nil
-	}
-	slices.Sort(numbers)
-	numbers = slices.Compact(numbers)
-	// unnest reads the array in order, so the locks are taken in it.
-	if _, err := tx.ExecContext(ctx,
-		"SELECT pg_advisory_xact_lock(hashtextextended(number, ?)) FROM unnest(?::text[]) AS number",
-		numberHoldersLockSeed, pgdialect.Array(numbers)); err != nil {
+	if err := lockAllUntilCommit(ctx, tx, keys); err != nil {
 		return stack.Wrap(fmt.Errorf("store: lock the holders of numbers: %w", err))
 	}
 	return nil

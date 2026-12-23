@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"maps"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/goroutine"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/memory"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 )
 
 // memoryQueueSize bounds how many exchanges may wait to be remembered before they are
@@ -161,6 +163,32 @@ func (w *memoryWriter) Recall(ctx context.Context, limit int) []memory.Memory {
 	return recalled
 }
 
+// Delete deletes memories of the session's app by id, within memoryTimeout, and reports whether
+// it did. A failure is logged here, the way the writer's other calls are.
+func (w *memoryWriter) Delete(ctx context.Context, ids []string) bool {
+	ctx, cancel := context.WithTimeout(ctx, memoryTimeout)
+	defer cancel()
+	if err := w.store.DeleteMemories(ctx, w.scope.AppID, ids); err != nil {
+		// The error is not logged itself, since it carries the store's answer, which can repeat
+		// the notes the person asked to have forgotten.
+		var answered interface{ StatusCode() int }
+		status := 0
+		if errors.As(err, &answered) {
+			status = answered.StatusCode()
+		}
+		code := "error"
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
+			code = routing.ErrorTimeout
+		case errors.Is(err, context.Canceled):
+			code = routing.ErrorCancelled
+		}
+		w.logger.Error("could not delete the notes the person asked to forget", "notes", len(ids), "status", status, "error_code", code)
+		return false
+	}
+	return true
+}
+
 // Close drains the queue and stops the writer, giving the writes drainTimeout between
 // them. Exchanges still unwritten then are dropped and counted with the rest. The deletions
 // under way, the drain and the last deletion each have drainTimeout, so a store that never
@@ -217,6 +245,15 @@ func (w *memoryWriter) run() {
 			}
 		}
 		cancel()
+		// Why: Forget can mark a turn while its exchange is being written, and its first
+		// deletion then runs before the write lands; without this the exchange stays until the
+		// second pass, minutes later, or until Close.
+		// Once Close has cancelled forgetCtx, its own last deletion covers the turn. This
+		// deletion is not in w.forgetting, so one already under way when Close starts is
+		// cancelled almost at once: a logged error and a failed metered call, nothing kept.
+		if w.wasForgotten(job.turnID) && w.forgetCtx.Err() == nil {
+			w.forget(w.forgetCtx, []string{job.turnID})
+		}
 	}
 }
 

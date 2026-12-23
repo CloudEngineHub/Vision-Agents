@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dlc"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/goroutine"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/outcome"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -127,10 +128,24 @@ func (s *Service) recorded(ctx context.Context, leg store.CallLeg, opened bool, 
 	case leg.EndedAt != nil:
 		// Its phone joined and left before it was recorded.
 		s.settleLegs(ctx, []store.CallLeg{leg})
+		// Only a leg the router dialled can be a transfer's. A router that stops skips the Stream
+		// request, because it has seconds left to write the other legs.
+		if leg.Direction == store.Outbound && !s.stopping() {
+			s.endIfOnlyPhones(ctx, s.appOf(leg.StreamAppPK), leg)
+		}
 	case leg.StartedAt != nil:
 		s.told(ctx, leg)
 		s.awaitAgent(ctx, leg)
 	}
+}
+
+// appOf is the scope of the Stream app a pin names, the same one a hook of that app has.
+func (s *Service) appOf(pin int64) store.AppScope {
+	var deployment int64
+	if s.apps != nil {
+		deployment = s.apps.DeploymentApp()
+	}
+	return store.AppOf(pin, deployment)
 }
 
 // Connect starts the leg of a phone that joined a call: the caller of a call that arrived, or
@@ -175,6 +190,7 @@ func (s *Service) Connect(ctx context.Context, scope store.AppScope, callType, c
 	}
 	if leg.EndedAt != nil {
 		s.settleLegs(ctx, []store.CallLeg{leg})
+		s.endIfOnlyPhones(ctx, scope, leg)
 	} else {
 		s.told(ctx, leg)
 		s.awaitAgent(ctx, leg)
@@ -188,9 +204,14 @@ func (s *Service) Connect(ctx context.Context, scope store.AppScope, callType, c
 				return err
 			}
 			s.settleLegs(ctx, ended)
+			if len(ended) > 0 {
+				s.endIfOnlyPhones(ctx, scope, ended[0])
+			}
 		}
 	}
-	return s.store.CallParticipants.Forget(ctx, scope, callType, callID, participant, left)
+	// The router has applied the stored leave, so the leave is deleted even if Stream cancelled
+	// the request during the check.
+	return s.store.CallParticipants.Forget(context.WithoutCancel(ctx), scope, callType, callID, participant, left)
 }
 
 // Left ends the leg of a phone that left a call at at (or now, when zero), and bills its
@@ -207,6 +228,7 @@ func (s *Service) Left(ctx context.Context, scope store.AppScope, callType, call
 	}
 	if len(ended) > 0 {
 		s.settleLegs(ctx, ended)
+		s.endIfOnlyPhones(ctx, scope, ended[0])
 		return nil
 	}
 	known, err := s.store.CallLegs.HasParticipant(ctx, scope, callType, callID, participant)
@@ -223,6 +245,9 @@ func (s *Service) Left(ctx context.Context, scope store.AppScope, callType, call
 		return err
 	}
 	s.settleLegs(ctx, ended)
+	if len(ended) > 0 {
+		s.endIfOnlyPhones(ctx, scope, ended[0])
+	}
 	return nil
 }
 
@@ -233,7 +258,11 @@ func (s *Service) EndLegs(ctx context.Context, scope store.AppScope, callType, c
 	if s.store == nil {
 		return nil
 	}
-	at = s.eventAt(at)
+	return s.endCallLegs(ctx, scope, callType, callID, s.eventAt(at))
+}
+
+// endCallLegs is EndLegs at a time already judged by eventAt, or kept from then.
+func (s *Service) endCallLegs(ctx context.Context, scope store.AppScope, callType, callID string, at time.Time) error {
 	s.unopened.end(scope, callType, callID, at)
 	ended, err := s.store.CallLegs.EndCall(ctx, scope, callType, callID, at, s.now())
 	if err != nil {
@@ -401,9 +430,10 @@ func (u *unopenedLegs) take(stop bool) []unopenedLeg {
 }
 
 // openUnopened writes the row of each leg OpenLeg could not, and follows it as OpenLeg would.
-// A leg whose call ended meanwhile ends then, as EndLegs would have ended its row: its phone's
-// leave may never come. A write that fails in a way a retry may pass leaves it and those after
-// it for the next sweep, or, once the sweep has stopped, logs them.
+// A leg whose call ended meanwhile ends then, and so does every other open leg of that call in
+// its app, as EndLegs would have ended them: their phones' leaves may never come. A write that
+// fails in a way a retry may pass leaves it and those after it for the next sweep, or, once the
+// sweep has stopped, logs them.
 func (s *Service) openUnopened(ctx context.Context, stop bool) {
 	kept := s.unopened.take(stop)
 	for i := range kept {
@@ -419,8 +449,7 @@ func (s *Service) openUnopened(ctx context.Context, stop bool) {
 		}
 		s.recorded(ctx, leg, opened, err)
 		if opened && leg.EndedAt == nil && !kept[i].ended.IsZero() {
-			scope := store.AppScope{App: leg.StreamAppPK, Unpinned: leg.StreamAppPK == 0}
-			if err := s.EndLegs(ctx, scope, leg.CallType, leg.CallID, kept[i].ended); err != nil {
+			if err := s.endCallLegs(ctx, s.appOf(leg.StreamAppPK), leg.CallType, leg.CallID, kept[i].ended); err != nil {
 				s.logger.Error("could not end a call leg written after its call ended; the sweep ends it at the longest a call lasts",
 					"call", leg.CallType+":"+leg.CallID, "vendor", leg.Vendor, "error", err)
 			}
@@ -429,13 +458,27 @@ func (s *Service) openUnopened(ctx context.Context, stop bool) {
 }
 
 // StopLegSweep writes the legs OpenLeg could not, a last time, and logs at ERROR each it still
-// could not, and every leg OpenLeg cannot write from then on: their minutes are not billed. A
-// router calls it once what it serves has drained, after RunLegSweep's ctx ended.
+// could not, and every leg OpenLeg cannot write from then on: their minutes are not billed. It also
+// waits for the hang-ups that StopRinging started, until they are over or ctx ends. A router calls
+// it once what it serves has drained, after RunLegSweep's ctx ended.
 func (s *Service) StopLegSweep(ctx context.Context) {
 	if s.store == nil {
 		return
 	}
 	s.openUnopened(ctx, true)
+	hungUp := make(chan struct{})
+	goroutine.Go(ctx, func() {
+		defer close(hungUp)
+		s.hangingUp.Wait()
+	})
+	select {
+	case <-hungUp:
+	case <-ctx.Done():
+		// ctx may be over before the goroutine above has run, so the count says whether one is left.
+		if left := s.hangUps.Load(); left > 0 {
+			s.logger.WarnContext(ctx, "stopped waiting for a hang-up that was still running", "hang_ups", left, "error", ctx.Err())
+		}
+	}
 }
 
 // settleLegs bills the legs that ended whose phone joined. One that never connected was not

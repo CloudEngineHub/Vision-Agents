@@ -58,7 +58,7 @@ skills at https://www.skills.sh/getstream/agent-skills/stream.
 4. **Sync and test.** `getstream agents sync <path>` then
    `echo "Where is order NW-1001?" | getstream agents test <name>` (stdin lines in a
    non-interactive terminal). Fix what the sync refuses; do not silence it by dropping
-   fields silently. A session that refuses to start with `unknown target` means a model
+   fields silently. A sync or a session refused with `does not exist` means a model
    field names something unserved: go back to `ListRoutes`, do not retry spellings.
    `agents test` runs the stored config only: Python `register_function` tools in the
    entry point do not execute there. Validate tools by running the Python agent joined
@@ -117,9 +117,14 @@ still has to make. Never write the source's header values or tokens into the out
 [Custom connectors](https://getstream.io/agents/docs/python/connectors/mcp/).
 
 Provider/model spellings: a competitor's model name is almost never a valid target.
-`openai/gpt-4.1-mini`, `deepgram/nova-3`, and `cartesia/sonic-3` all fail session start
-with `routing: unknown target`. Before writing any `stt`/`tts`/`sts`/`llm` value, list
-what the deployment serves:
+`openai/gpt-4.1-mini` and `cartesia/sonic-3` do not exist here, and `deepgram/nova-3` is for
+recordings only. The sync refuses an `stt` that does not exist with a 400 `validation_failed` when the config
+opens a transcriber after the sync (a voice config without an `sts` model) and either it did not open one before
+(a text config that the sync turns into voice is checked even when its `stt` is unchanged) or the sync sets a
+different `stt`. A text config, a config with an `sts` model, and a stored voice config whose `stt` the sync
+leaves as it is are not checked. An `llm` or `tts` that does not
+exist fails when the session starts. Before writing any
+`stt`/`tts`/`sts`/`llm` value, list what the deployment serves:
 
 ```bash
 getstream agents api ListRoutes --modality llm   # also stt, tts, sts

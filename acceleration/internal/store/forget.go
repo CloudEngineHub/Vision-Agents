@@ -242,7 +242,7 @@ func (s *Store) ForgetUserSettings(ctx context.Context, appID, userID, replaceme
 			return err
 		}
 		for _, link := range links {
-			if err := lockUntilCommit(ctx, tx, link.lockKey(), userLinkLockSeed); err != nil {
+			if err := lockUntilCommit(ctx, tx, userLinkLockSeed, link.lockParts()...); err != nil {
 				return err
 			}
 			var had []string

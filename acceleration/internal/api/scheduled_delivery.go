@@ -1167,6 +1167,16 @@ func (s *Server) placeCall(ctx context.Context, delivery scheduledDelivery, foun
 	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < s.phoneWindow+s.callLimit {
 		return session.Spec{}, &scheduling.Missed{Err: fmt.Errorf("the call would have %s left to ring and be held", lateFor(time.Until(deadline)))}
 	}
+	// Checked before the phone rings: a session refused after the call is placed leaves the user
+	// on a line with nobody on it.
+	opening := callSpec(config, delivery, caller, found.Spec().AgentID, phone.Placed{SessionID: sessionID}, from, to)
+	err = opening.Normalize()
+	if err == nil {
+		err = s.sessions.CheckSTT(opening)
+	}
+	if err != nil {
+		return session.Spec{}, undeliveredFinally(scheduling.ReasonFailed, err)
+	}
 	placed, err := s.phone.Call(ctx, callRequest(delivery, sessionID, from, to))
 	if err != nil {
 		return session.Spec{}, unpaid(overTier(err))

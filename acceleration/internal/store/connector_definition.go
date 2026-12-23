@@ -42,9 +42,9 @@ func ConnectorLabel(id string) string {
 	return id
 }
 
-// definitionLockSeed is the second argument to hashtextextended for the lock a revision is
-// written under. Any value other than the 731 AgentLogs.Insert uses would do, so a customer's
-// log writes never wait on its definitions; 833 is this table's issue, AI-833.
+// definitionLockSeed seeds the advisory lock a revision is written under. Any value other than
+// the 731 AgentLogs.Insert uses would do, so a customer's log writes never wait on its definitions;
+// 833 is this table's issue, AI-833.
 const definitionLockSeed = 833
 
 // ErrNoConnectorDefinition says there is no such definition for this customer, built-in or
@@ -325,7 +325,7 @@ func (r *ConnectorDefinitions) Select(ctx context.Context, customerID string, fi
 func (r *ConnectorDefinitions) saveRevision(ctx context.Context, customerID string, manifest core.Manifest, syncHash string, checkChanges bool, keptFrom KeptRevision) (ConnectorDefinition, error) {
 	var saved ConnectorDefinition
 	err := r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := lockUntilCommit(ctx, tx, customerID+"/"+manifest.ID, definitionLockSeed); err != nil {
+		if err := lockUntilCommit(ctx, tx, definitionLockSeed, customerID, manifest.ID); err != nil {
 			return err
 		}
 
@@ -418,7 +418,7 @@ func (r *ConnectorDefinitions) saveRevision(ctx context.Context, customerID stri
 // manifest is a new revision whose content is the old one.
 func (r *ConnectorDefinitions) seedBuiltin(ctx context.Context, manifest core.Manifest) error {
 	err := r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := lockUntilCommit(ctx, tx, BuiltinCustomer+"/"+manifest.ID, definitionLockSeed); err != nil {
+		if err := lockUntilCommit(ctx, tx, definitionLockSeed, BuiltinCustomer, manifest.ID); err != nil {
 			return err
 		}
 
@@ -640,7 +640,7 @@ func (r *ConnectorDefinitions) Delete(ctx context.Context, customerID, id string
 	}
 	var deleted DeletedConnector
 	err := r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := lockUntilCommit(ctx, tx, customerID+"/"+id, definitionLockSeed); err != nil {
+		if err := lockUntilCommit(ctx, tx, definitionLockSeed, customerID, id); err != nil {
 			return err
 		}
 		var revisions []int
@@ -660,12 +660,9 @@ func (r *ConnectorDefinitions) Delete(ctx context.Context, customerID, id string
 			OwnerType string `bun:"owner_type"`
 			HadGrant  bool   `bun:"had_grant"`
 		}
-		err = tx.NewSelect().Model((*ConnectorConnection)(nil)).
+		err = liveConnectionsOf(tx.NewSelect().Model((*ConnectorConnection)(nil)), customerID, id).
 			Column("cc.id", "cc.owner_type").
 			ColumnExpr("cc.credentials_sealed <> ''::bytea AS had_grant").
-			Where("cc.customer_id = ?", customerID).
-			Where("cc.connector_id = ?", id).
-			Where("cc.deleted_at IS NULL").
 			Order("cc.created_at", "cc.id").
 			For("NO KEY UPDATE").
 			Scan(ctx, &connections)
@@ -712,6 +709,27 @@ func (r *ConnectorDefinitions) Delete(ctx context.Context, customerID, id string
 		return deleted, stack.Wrap(err)
 	}
 	return deleted, nil
+}
+
+// InUse says whether an unforced Delete of the customer's connector id would be refused: a live connection of
+// the connector, or a live agent config binding it, exists.
+func (r *ConnectorDefinitions) InUse(ctx context.Context, customerID, id string) (bool, error) {
+	live, err := liveConnectionsOf(r.store.global.NewSelect().Model((*ConnectorConnection)(nil)), customerID, id).Exists(ctx)
+	if err != nil {
+		return false, stack.Wrap(fmt.Errorf("store: a connector's live connections: %w", err))
+	}
+	if live {
+		return true, nil
+	}
+	bindings, err := r.BindingUses(ctx, customerID, id, 1)
+	return len(bindings) > 0, err
+}
+
+// liveConnectionsOf keeps the customer's live connections of the connector id, which refuse an unforced Delete.
+func liveConnectionsOf(q *bun.SelectQuery, customerID, id string) *bun.SelectQuery {
+	return q.Where("cc.customer_id = ?", customerID).
+		Where("cc.connector_id = ?", id).
+		Where("cc.deleted_at IS NULL")
 }
 
 // BindingUses are the bindings of the customer's live agent configs that name the connector id,

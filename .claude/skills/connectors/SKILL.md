@@ -315,6 +315,15 @@ answers the device with a 400 `validation_failed` on `return_url`. A CLI's local
 browser. A spoken turn on a call has no reply to show it on, so by voice the binding answers that it
 is not available.
 
+An app's backend can turn on `require_consent_confirmation` in the app policy. A consent that a session
+starts with a native app scheme or a loopback http `return_url` then connects only after the session's
+user confirms it. The browser returns to `return_url` with `status=awaiting_confirmation`,
+`authorization_id` and `confirmation_code` in the query, and nothing is saved yet. The client sends
+`confirm_consent` (`authorization_id`, `confirmation_code`) on the events socket of the session,
+`/v1/agents/sessions/{id}/events`, and gets `consent_confirmed` back. A consent that nobody confirms in ten
+minutes ends like one that was never finished. The setting is off by default, and an https `return_url` is
+not affected.
+
 `require_approval: ["create_issue", "delete_*"]` on a binding holds each call of a tool it names
 until the session's user allows it. The call's step is `awaiting_approval`, addressed to them, and
 nothing reaches the provider before they answer with `tool_approval` (`tool_call_id`, the reply's
@@ -661,6 +670,7 @@ Check the router log first (`docker compose logs -f router` locally).
 | `no_oauth_client` (400) on consent: «the connector with ID "<id>" has no OAuth client: set your own OAuth client with PUT /v1/agents/connectors/<id>/oauth-client (client_id, client_secret), and add the redirect URI "<url>" to the client». If the provider refused a registration, the text starts with «the provider did not register an OAuth client» and then gives the provider's reason | The app has no OAuth client for this connector. For `slack` and `slack_bot` the text also names `provider_app_id` and `signing_secret`. For `slack_bot` on a deployment that serves provider apps, it also offers `PUT …/provider-app` | Set the app's own client with `PUT /v1/agents/connectors/<id>/oauth-client` and add the redirect URI to it. For `slack_bot`, `PUT …/provider-app` also works. On your own deployment, a connector that lists `operator` can use `<ENV>_MCP_CLIENT_ID` and `<ENV>_MCP_CLIENT_SECRET` instead (variables table, section 1; for `slack_bot` only an app linked there) |
 | 409 «Another customer's record already names this provider app» | That Slack app is registered to another customer on this router | Use another Slack app, or remove the old record |
 | A 401 on `/v1/connectors/events/…` with the text `api_key is required` | The gateway in front does not allow the route. The router's own refusal is a different body: it checks the provider's signature | Allowlist the events routes on the gateway |
+| A 401 «the request is not signed by the provider» on `/v1/connectors/events/<connector>/<app id>` | The router answers this for a bad signature. It gives the same answer when no app holds that provider app ID with a signing secret, when the customer has no definition of the connector, when the connector does not read the app's events, or when this router cannot check the connector's signature kind | Check that the app ID in the URL is the `provider_app_id` you put, and that `signing_secret` is the provider's current one. The router log says which case it was |
 | A message written straight into the thread channel gets no reply (a Slack message does not need delivery: step 4.5). The router you expect logs nothing, and the router the hook points at logs «an arriving message's channel names a config nobody in its app holds» | Stream Chat delivers the app's messages to another router (the shard's `AGENTS_ROUTER_URL`), or an old message hook of the app still points at one | Delivery goes to the router the shard names (step 4.5); drop an old message hook with `phone hooks -remove`. Also check that two configs do not bind the connection, and, for a Slack message, that the mention did not come from an app (steps 4.4, 4.6) |
 | A `session` binding opens with no tools | The user has no connected connection, or the caller is not a verified end user | Connect from Playground; check the user header |
 | Validate says failed | The provider refused the credential | Replace the token, or Reconnect for OAuth |

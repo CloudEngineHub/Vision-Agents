@@ -798,16 +798,9 @@ func (s *AuthorizationsSuite) onQueryRead(marker string, act func(context.Contex
 	s.T().Cleanup(func() { s.grantReads.hook.Store(nil) })
 }
 
-// giveUpLines are the log lines that say a forced delete of connector gave up reading its grants.
+// giveUpLines are the log lines that say a delete of connector gave up reading its grants.
 func (s *AuthorizationsSuite) giveUpLines(connector string) []string {
-	var lines []string
-	for line := range strings.Lines(s.logged.String()) {
-		if strings.Contains(line, "a forced connector delete gave up reading the connector's grants") &&
-			strings.Contains(line, "connector="+connector) {
-			lines = append(lines, line)
-		}
-	}
-	return lines
+	return s.logged.gaveUpReading(connector)
 }
 
 // forcedDeleteWithin is the answer to a forced delete of connector, which must come within
@@ -881,16 +874,6 @@ func (s *AuthorizationsSuite) awaitCredentialWaiter(id string) {
 		return waiting
 	}, 10*time.Second, 10*time.Millisecond)
 	s.Require().NoError(queryErr)
-}
-
-// lockDefinition takes the lock ConnectorDefinitions.Delete takes first on connector, in a
-// transaction the test ends: lockUntilCommit with definitionLockSeed, 833.
-func (s *AuthorizationsSuite) lockDefinition(connector string) bun.Tx {
-	tx, err := s.store.GlobalDB().BeginTx(context.Background(), nil)
-	s.Require().NoError(err)
-	_, err = tx.ExecContext(context.Background(), "SELECT pg_advisory_xact_lock(hashtextextended(?, 833))", s.customerID()+"/"+connector)
-	s.Require().NoError(err)
-	return tx
 }
 
 // deleteWaitingOn waits until a session waits on the lock tx holds, and is its pid.
@@ -1081,7 +1064,7 @@ func (s *AuthorizationsSuite) TestAnUnforcedDeleteOfACustomConnectorWithRevokeOn
 	s.connect(s.appConnection(connector))
 	before := s.provider.Hits(fakeprovider.PathRevoke)
 
-	s.Require().Equal(http.StatusConflict, s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+connector, nil, nil))
+	s.Require().Equal(http.StatusConflict, s.deleteConnector(connector, false))
 
 	s.Equal(before, s.provider.Hits(fakeprovider.PathRevoke))
 }

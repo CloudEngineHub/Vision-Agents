@@ -32,12 +32,8 @@ const badReturnURL = "http://app.example/connectors/done"
 
 func (s *ChatLoginsSuite) TestAChatLoginOfASessionWithAReturnURLIsLaunchedFromItsOriginAndGoesBackThere() {
 	s.listingReturnURLs()
-	connector, grant := s.connector()
-	opened := s.client.createSession(s.returningTo(s.session(s.config(connector, grant), nil), appReturnURL))
-	events := s.client.opens("/v1/agents/sessions/" + opened.Id + "/events")
+	_, events, asked := s.askedReturningTo(appReturnURL)
 
-	s.ask(opened.Id)
-	asked := s.loginOn(events, "")
 	page, location, _ := s.loggedIn(asked)
 
 	s.Equal(launchPageFrom(appOrigin), page, "the end user's device chose the page, as a backend would")

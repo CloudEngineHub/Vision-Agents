@@ -64,7 +64,11 @@ func (d *phoneDialer) Dial(ctx context.Context, dial Dial) (Dialed, error) {
 	// Checked before the phone rings: a session refused after the call is placed leaves the
 	// person on a line with nobody on it.
 	opening := campaignSpec(config, dial.Campaign, dial.Step, dial.Contact, phone.Placed{SessionID: dial.SessionID})
-	if err := opening.Normalize(); err != nil {
+	err = opening.Normalize()
+	if err == nil {
+		err = d.sessions.CheckSTT(opening)
+	}
+	if err != nil {
 		d.logger.Warn("a campaign's agent config makes a session that cannot open", "campaign", dial.Campaign.ID, "error", err)
 		return Dialed{Result: Paused, Reason: reasonSessionRefused}, nil
 	}

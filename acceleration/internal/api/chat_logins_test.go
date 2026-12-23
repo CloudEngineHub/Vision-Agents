@@ -47,6 +47,8 @@ var handoffToken = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 type ChatLoginsSuite struct {
 	RouterSuite
 	provider *fakeprovider.Server
+	// logged is what the router logged.
+	logged *lockedLog
 	// token is an access token the fake issued, for the twin connection that lists echo's
 	// schema digest. Synthetic, fresh per suite.
 	token string
@@ -75,6 +77,8 @@ func (s *ChatLoginsSuite) SetupSuite() {
 	}
 	s.connectorHTTP = s.provider.Client()
 	s.publicURL, s.dashboardURL = consentPublicURL, consentDashboard
+	s.logged = &lockedLog{}
+	s.logs = s.logged
 	s.RouterSuite.SetupSuite()
 	s.token = issuedToken(&s.RouterSuite, s.provider)
 }
@@ -825,38 +829,9 @@ func (s *ChatLoginsSuite) connectorWith(extra string) (string, map[string]any) {
 	return s.connectorOf(oauth2code.Name, extra)
 }
 
-// connectorOf is connectorWith whose manifest lists schemes, comma separated.
-func (s *ChatLoginsSuite) connectorOf(schemes, extra string) (string, map[string]any) {
-	id := "custom_crm" + strings.ReplaceAll(s.utils.uuid(), "-", "")
-	s.define(id, schemes, `
-client:
-  registration: [customer]
-  auth_method: client_secret_post
-`+extra)
-	if strings.Contains(schemes, oauth2code.Name) {
-		s.withFakeClient(id)
-	}
-	twin := id + "twin"
-	s.define(twin, bearer.Name, "")
-	var created Connection
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned(twin), &created))
-	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+created.ID+"/credentials",
-		map[string]any{"expected_revision": 1, "values": map[string]string{bearer.SuppliedToken: s.token}}, nil))
-	var validation ConnectionValidation
-	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/connections/"+created.ID+"/validate", nil, &validation))
-	var tools ConnectionTools
-	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/connections/"+created.ID+"/tools", nil, &tools))
-	for _, tool := range tools.Tools {
-		if tool.Name == "echo" {
-			return id, map[string]any{"name": tool.Name, "schema_digest": tool.SchemaDigest}
-		}
-	}
-	s.Require().FailNow("the fake lists no echo")
-	return "", nil
-}
-
-func (s *ChatLoginsSuite) define(id, scheme, extra string) {
-	manifest, err := core.ParseManifest([]byte(`
+// fakeManifest is the YAML of connector id at the fake provider, taking scheme, with more manifest YAML in extra.
+func (s *ChatLoginsSuite) fakeManifest(id, scheme, extra string) string {
+	return `
 id: ` + id + `
 revision: 1
 name: Fake
@@ -868,7 +843,47 @@ schemes: [` + scheme + `]
 tool_sources:
   - kind: mcp
     endpoint: mcp
-` + extra))
+` + extra
+}
+
+// connectorOf is connectorWith whose manifest lists schemes, comma separated.
+func (s *ChatLoginsSuite) connectorOf(schemes, extra string) (string, map[string]any) {
+	id := "custom_crm" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	s.define(id, schemes, `
+client:
+  registration: [customer]
+  auth_method: client_secret_post
+`+extra)
+	if strings.Contains(schemes, oauth2code.Name) {
+		s.withFakeClient(id)
+	}
+	return id, s.twinGrant(id)
+}
+
+// twinGrant is the grant of a config that binds connector, read through a twin connection of the app's that takes a
+// bearer token.
+func (s *ChatLoginsSuite) twinGrant(connector string) map[string]any {
+	twin := store.CustomPrefix + strings.TrimPrefix(connector, store.CustomPrefix) + "twin"
+	s.define(twin, bearer.Name, "")
+	var created Connection
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned(twin), &created))
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+created.ID+"/credentials",
+		map[string]any{"expected_revision": 1, "values": map[string]string{bearer.SuppliedToken: s.token}}, nil))
+	var validation ConnectionValidation
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/connections/"+created.ID+"/validate", nil, &validation))
+	var tools ConnectionTools
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/connections/"+created.ID+"/tools", nil, &tools))
+	for _, tool := range tools.Tools {
+		if tool.Name == "echo" {
+			return map[string]any{"name": tool.Name, "schema_digest": tool.SchemaDigest}
+		}
+	}
+	s.Require().FailNow("the fake lists no echo")
+	return nil
+}
+
+func (s *ChatLoginsSuite) define(id, scheme, extra string) {
+	manifest, err := core.ParseManifest([]byte(s.fakeManifest(id, scheme, extra)))
 	s.Require().NoError(err)
 	_, err = s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), manifest)
 	s.Require().NoError(err)

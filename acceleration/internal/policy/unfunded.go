@@ -40,9 +40,11 @@ var (
 )
 
 // unfundedBreaker caps aggregate billable spend across all unfunded organizations
-// (usage.Standing.Funded == false) per UTC hour and UTC day. Admission and reservation read
-// from memory without blocking on Redis; when shared Redis is configured, the background flush
-// loop pipelines local increments with INCRBY/EXPIRE and refreshes cluster totals with GET.
+// (usage.Standing.Funded == false) per UTC hour and UTC day. Its check reads from memory and
+// never blocks on Redis. A reservation of an organization with no paid credit still waits for its
+// own check of the organization's holds (reserve.go). When shared Redis is configured, the
+// background flush loop pipelines local increments with INCRBY/EXPIRE and refreshes cluster totals
+// with GET.
 type unfundedBreaker struct {
 	hourlyLimit  int64
 	dailyLimit   int64

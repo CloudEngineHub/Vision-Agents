@@ -139,7 +139,9 @@ before you go to the next step.
      connectors: [{name: "sms", connector_id: "telnyx", connection: {type: "fixed", connection_id: $c}, tools: []}]}')" | jq .id
    ```
 5. **Point the profile at the router**, and check that the route reaches it. An unsigned
-   request must get the router's own 401, not the proxy's «api_key is required»:
+   request must get the router's own 401, not the proxy's «api_key is required». The router
+   gives the same 401 for a profile it does not hold, so this check does not show that step 2
+   registered the profile:
    ```bash
    curl -s -X PATCH -H "Authorization: Bearer $TELNYX_API_KEY" -H 'Content-Type: application/json' \
      "https://api.telnyx.com/v2/messaging_profiles/$PROFILE" \

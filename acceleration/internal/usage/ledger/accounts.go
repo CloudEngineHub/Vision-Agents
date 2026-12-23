@@ -19,6 +19,7 @@ import (
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/driver/pgdriver"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage"
 )
 
@@ -340,10 +341,7 @@ func (l *Ledger) SetTier(ctx context.Context, tier usage.Tier, actor Actor) (usa
 		if err := tx.NewSelect().Model(&before).Where("name = ?", tier.Name).Scan(ctx); err != nil {
 			return fmt.Errorf("ledger: set tier: %w", err)
 		}
-		if err := tx.NewInsert().Model(&row).On("CONFLICT (name) DO UPDATE").
-			Set("fail_mode = EXCLUDED.fail_mode").Set("limits = EXCLUDED.limits").
-			Set("updated_by = EXCLUDED.updated_by").Set("updated_at = now()").
-			Returning("*").Scan(ctx); err != nil {
+		if err := writeTier(ctx, tx, &row); err != nil {
 			return fmt.Errorf("ledger: set tier: %w", err)
 		}
 		var previous any
@@ -356,6 +354,14 @@ func (l *Ledger) SetTier(ctx context.Context, tier usage.Tier, actor Actor) (usa
 		return usage.Tier{}, err
 	}
 	return row.Contract(), nil
+}
+
+// writeTier inserts the row, or replaces the row of its name, and reads back what it stored.
+func writeTier(ctx context.Context, tx bun.Tx, row *Tier) error {
+	return tx.NewInsert().Model(row).On("CONFLICT (name) DO UPDATE").
+		Set("fail_mode = EXCLUDED.fail_mode").Set("limits = EXCLUDED.limits").
+		Set("updated_by = EXCLUDED.updated_by").Set("updated_at = now()").
+		Returning("*").Scan(ctx)
 }
 
 // DeleteTier deletes the tier name's row, and reports whether there was one; its
@@ -382,11 +388,18 @@ func (l *Ledger) DeleteTier(ctx context.Context, name string, actor Actor) (bool
 	return deleted, err
 }
 
+// tiersLockKey serializes tier writes, including startup seeding.
+var tiersLockKey = store.AdvisoryLockKey(0, "usage tiers")
+
 // lockTiers holds every other tier write, the start's seeding included, until the
 // transaction ends: two writers creating one tier would otherwise both read no row before
 // and audit a create, the second over the first's.
 func lockTiers(ctx context.Context, tx bun.Tx) error {
-	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtext('usage tiers'))"); err != nil {
+	return lockTiersKey(ctx, tx, tiersLockKey)
+}
+
+func lockTiersKey(ctx context.Context, tx bun.Tx, key int64) error {
+	if _, err := tx.ExecContext(ctx, store.AdvisoryXactLockSQL, key); err != nil {
 		return fmt.Errorf("ledger: lock tiers: %w", err)
 	}
 	return nil

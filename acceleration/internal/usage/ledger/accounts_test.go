@@ -4,15 +4,19 @@ package ledger_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage/ledger"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage/usagetest"
@@ -71,10 +75,10 @@ func (s *LedgerSuite) TestSyncTiersAddsWhatTheFileHas() {
 	file, err := ledger.ReadTierFile(devTiers)
 	s.Require().NoError(err)
 
-	added, err := s.ledger.SyncTiers(s.ctx, file, "v1.2.3")
+	synced, err := s.ledger.SyncTiers(s.ctx, file, "v1.2.3")
 
 	s.Require().NoError(err)
-	s.Equal([]string{"default", "tier-a"}, added)
+	s.Equal(ledger.TierSync{Added: []string{"default", "tier-a"}}, synced)
 	tiers, err := s.ledger.Tiers(s.ctx)
 	s.Require().NoError(err)
 	s.Equal(file.Tiers, tiers, "every setting round-trips")
@@ -83,33 +87,585 @@ func (s *LedgerSuite) TestSyncTiersAddsWhatTheFileHas() {
 	s.Equal([]string{"NL", "IT"}, tiers[0].Limits.Channels["voice"].Countries)
 	s.Equal(ptr(usage.NetworkNone), tiers[0].Limits.Sandbox.Network)
 
-	changed := *file
-	changed.Tiers = []usage.Tier{{Name: "tier-a", FailMode: usage.FailClosed}}
-	again, err := s.ledger.SyncTiers(s.ctx, &changed, "v1.2.4")
-	s.Require().NoError(err)
-	s.Empty(again)
-	tier, found, err := s.ledger.Tier(s.ctx, "tier-a")
-	s.Require().NoError(err)
-	s.True(found)
-	s.Equal(file.Tiers[1], tier, "a tier the database has is never touched")
-
 	audits := s.audits()
 	s.Require().Len(audits, 2)
 	for i, audit := range audits {
 		s.Equal(ledger.ActionSeedTier, audit.Action)
 		s.Equal("usage v1.2.3", audit.Actor)
 		s.Empty(audit.OrganizationID)
+		s.JSONEq(`{}`, string(audit.Before), "a new tier has nothing before it")
 		var after usage.Tier
 		s.Require().NoError(json.Unmarshal(audit.After, &after))
-		s.Equal(added[i], after.Name)
+		s.Equal(synced.Added[i], after.Name)
 	}
 }
 
-func (s *LedgerSuite) TestWithNoFileTheBuiltInDefaultIsWritten() {
-	added, err := s.ledger.SyncTiers(s.ctx, nil, "")
+// tierRow reads the stored row of the tier and fails the test when there is none.
+func (s *LedgerSuite) tierRow(name string) ledger.Tier {
+	var row ledger.Tier
+	s.Require().NoError(s.ledger.DB().NewSelect().Model(&row).Where("name = ?", name).Scan(s.ctx))
+	return row
+}
+
+// seedDevTiers syncs the development tier file as release v1 and returns the file.
+func (s *LedgerSuite) seedDevTiers() *ledger.TierFile {
+	file, err := ledger.ReadTierFile(devTiers)
+	s.Require().NoError(err)
+	_, err = s.ledger.SyncTiers(s.ctx, file, "v1")
+	s.Require().NoError(err)
+	return file
+}
+
+// editInTheDatabase sets the tier's max_request_cost_micros to 1 with SQL, behind the management API, so the row keeps
+// its updated_by.
+func (s *LedgerSuite) editInTheDatabase(name string) {
+	_, err := s.ledger.DB().NewUpdate().Model((*ledger.Tier)(nil)).
+		Set("limits = limits || ?::jsonb", `{"max_request_cost_micros": 1}`).Where("name = ?", name).Exec(s.ctx)
+	s.Require().NoError(err)
+}
+
+func (s *LedgerSuite) TestSyncTiersUpdatesATierTheStartWroteToTheFile() {
+	file := s.seedDevTiers()
+	before := s.tierRow("tier-a")
+	untouched := s.tierRow(usage.DefaultTier)
+	// An empty sandbox limits nothing, so SetTier stores the tier without a sandbox.
+	changed := usage.Tier{Name: "tier-a", FailMode: usage.FailClosed, Limits: usage.Limits{LowBalanceMicros: ptr(int64(7)), Sandbox: &usage.SandboxLimits{}}}
+	stored := usage.Tier{Name: "tier-a", FailMode: usage.FailClosed, Limits: usage.Limits{LowBalanceMicros: ptr(int64(7))}}
+
+	synced, err := s.ledger.SyncTiers(s.ctx, &ledger.TierFile{Tiers: []usage.Tier{file.Tiers[0], changed}}, "v2")
 
 	s.Require().NoError(err)
-	s.Equal([]string{"default"}, added)
+	s.Equal(ledger.TierSync{Updated: []ledger.TierChange{{Name: "tier-a", UpdatedBy: "usage v1", Settings: []string{
+		"fail_mode", "limits.channels", "limits.low_balance_micros", "limits.sandbox", "limits.spend_hard_limit",
+	}}}}, synced)
+	after := s.tierRow("tier-a")
+	s.Equal(stored, after.Contract())
+	s.Equal("usage v2", after.UpdatedBy)
+	s.True(after.UpdatedAt.After(before.UpdatedAt), "the row says when it changed")
+	s.Equal(untouched, s.tierRow(usage.DefaultTier), "a tier equal to the file is not written")
+	audits := s.audits()
+	s.Require().Len(audits, 3)
+	s.Equal(ledger.ActionSeedTier, audits[2].Action)
+	s.Equal("usage v2", audits[2].Actor)
+	var audited, now ledger.Tier
+	s.Require().NoError(json.Unmarshal(audits[2].Before, &audited))
+	s.Require().NoError(json.Unmarshal(audits[2].After, &now))
+	s.Equal(before.Contract(), audited.Contract())
+	s.Equal("usage v1", audited.UpdatedBy)
+	s.True(before.UpdatedAt.Equal(audited.UpdatedAt), "the audit keeps when the old row was written")
+	s.Equal(stored, now.Contract())
+}
+
+func (s *LedgerSuite) TestSyncTiersKeepsATierChangedThroughTheManagementAPI() {
+	file := s.seedDevTiers()
+	edited := s.setTier(usage.Tier{Name: "tier-a", FailMode: usage.FailOpen, Limits: usage.Limits{LowBalanceMicros: ptr(int64(3))}})
+	row := s.tierRow("tier-a")
+
+	synced, err := s.ledger.SyncTiers(s.ctx, file, "v2")
+
+	s.Require().NoError(err)
+	s.Equal(ledger.TierSync{Kept: []ledger.TierChange{{Name: "tier-a", UpdatedBy: staff.ID, Settings: []string{
+		"limits.channels", "limits.low_balance_micros", "limits.sandbox", "limits.spend_hard_limit",
+	}}}}, synced)
+	s.Equal(row, s.tierRow("tier-a"))
+	s.Equal(edited, row.Contract())
+	s.Len(s.audits(), 3, "the start audits no write")
+}
+
+func (s *LedgerSuite) TestSyncTiersWritesNothingWhenTheRowsEqualTheFile() {
+	file := s.seedDevTiers()
+	rows := []ledger.Tier{s.tierRow(usage.DefaultTier), s.tierRow("tier-a")}
+	// The same tiers, with the keys in another order and with settings that limit nothing written out.
+	again, err := ledger.ParseTierFile([]byte(`{"tiers": [
+		{"limits": {"low_balance_micros": 1000000, "allowed_models": [], "sandbox": {"max_concurrent": 1, "max_disk_gb": 5,
+			"max_memory_gb": 2, "max_cpu": 1, "network": "none"}, "channels": {
+			"voice": {"concurrent": 1, "countries": ["IT", "NL"], "recipients_per_day": 5, "per_day": 10},
+			"imessage": {"per_day": 10, "recipients_per_day": 5, "countries": ["NL", "IT"]},
+			"rcs": {"per_day": 10, "recipients_per_day": 5, "countries": ["NL", "IT"]},
+			"whatsapp": {"per_day": 10, "recipients_per_day": 5, "countries": ["NL", "IT"]},
+			"sms": {"per_day": 10, "recipients_per_day": 5, "countries": ["NL", "IT"]},
+			"email": {}}}, "fail_mode": "closed", "name": "default"}]}`))
+	s.Require().NoError(err)
+	again.Tiers = append(again.Tiers, file.Tiers[1])
+
+	synced, err := s.ledger.SyncTiers(s.ctx, again, "v2")
+
+	s.Require().NoError(err)
+	s.Equal(ledger.TierSync{}, synced, "the order of countries is no difference either")
+	s.Equal(rows, []ledger.Tier{s.tierRow(usage.DefaultTier), s.tierRow("tier-a")})
+	s.Len(s.audits(), 2)
+}
+
+func (s *LedgerSuite) TestSyncTiersTakesBackATierSetToTheFileAndThenFollowsTheFile() {
+	file := s.seedDevTiers()
+	s.setTier(file.Tiers[1])
+	before := s.tierRow("tier-a")
+
+	synced, err := s.ledger.SyncTiers(s.ctx, file, "v2")
+
+	s.Require().NoError(err)
+	s.Equal(ledger.TierSync{TakenBack: []string{"tier-a"}}, synced)
+	after := s.tierRow("tier-a")
+	s.Equal("usage v2", after.UpdatedBy)
+	s.Equal(before.Contract(), after.Contract(), "taking a tier back changes none of its values")
+	audits := s.audits()
+	s.Require().Len(audits, 4)
+	s.Equal(ledger.ActionSeedTier, audits[3].Action)
+	s.Equal("usage v2", audits[3].Actor)
+	var was, now ledger.Tier
+	s.Require().NoError(json.Unmarshal(audits[3].Before, &was))
+	s.Require().NoError(json.Unmarshal(audits[3].After, &now))
+	s.Equal(staff.ID, was.UpdatedBy)
+	s.True(before.UpdatedAt.Equal(was.UpdatedAt), "the audit keeps when the old row was written")
+	s.Equal(before.Contract(), was.Contract())
+	s.Equal(before.Contract(), now.Contract())
+
+	again, err := s.ledger.SyncTiers(s.ctx, file, "v3")
+	s.Require().NoError(err)
+	s.Equal(ledger.TierSync{}, again, "a tier is taken back once")
+	changed := &ledger.TierFile{Tiers: []usage.Tier{file.Tiers[0], {Name: "tier-a", FailMode: usage.FailClosed}}}
+	updated, err := s.ledger.SyncTiers(s.ctx, changed, "v4")
+	s.Require().NoError(err)
+	s.Equal([]string{"tier-a"}, tierNames(updated.Updated), "a file change reaches a tier taken back")
+	s.Equal(changed.Tiers[1], s.tierRow("tier-a").Contract())
+}
+
+func (s *LedgerSuite) TestSyncTiersKeepsATierEditedInTheDatabase() {
+	file := s.seedDevTiers()
+	s.editInTheDatabase("tier-a")
+	row := s.tierRow("tier-a")
+
+	synced, err := s.ledger.SyncTiers(s.ctx, file, "v2")
+
+	s.Require().NoError(err)
+	s.Equal(ledger.TierSync{Kept: []ledger.TierChange{{Name: "tier-a", UpdatedBy: "usage v1", Settings: []string{"limits.max_request_cost_micros"}}}}, synced)
+	s.Equal(row, s.tierRow("tier-a"), "the edit stays, though the row still names the start")
+	s.Len(s.audits(), 2)
+}
+
+func (s *LedgerSuite) TestSyncTiersKeepsATierAManageCallerWroteUnderTheStartsName() {
+	file := s.seedDevTiers()
+	_, err := s.ledger.SetTier(s.ctx, usage.Tier{Name: "tier-a", FailMode: usage.FailClosed}, ledger.Actor{ID: "usage x"})
+	s.Require().NoError(err)
+
+	synced, err := s.ledger.SyncTiers(s.ctx, file, "v2")
+
+	s.Require().NoError(err)
+	s.Equal([]string{"tier-a"}, tierNames(synced.Kept), "only a seed_tier audit says a start wrote the values")
+	s.Equal(usage.Tier{Name: "tier-a", FailMode: usage.FailClosed}, s.tierRow("tier-a").Contract())
+}
+
+func (s *LedgerSuite) TestATierTheStartUpdatedFollowsTheNextFileChangeToo() {
+	file := s.seedDevTiers()
+	second := &ledger.TierFile{Tiers: []usage.Tier{file.Tiers[0], {Name: "tier-a", FailMode: usage.FailClosed}}}
+	third := &ledger.TierFile{Tiers: []usage.Tier{file.Tiers[0], {Name: "tier-a", FailMode: usage.FailOpen}}}
+
+	_, err := s.ledger.SyncTiers(s.ctx, second, "v2")
+	s.Require().NoError(err)
+	synced, err := s.ledger.SyncTiers(s.ctx, third, "v3")
+
+	s.Require().NoError(err)
+	s.Equal([]string{"tier-a"}, tierNames(synced.Updated))
+	s.Equal(third.Tiers[1], s.tierRow("tier-a").Contract())
+}
+
+// addSeedAudit writes a seed_tier audit whose after is the given JSON.
+func (s *LedgerSuite) addSeedAudit(after string) {
+	_, err := s.ledger.DB().NewInsert().Model(&ledger.ManageAudit{
+		Actor: "usage v1", Action: ledger.ActionSeedTier, Before: json.RawMessage(`{}`), After: json.RawMessage(after),
+	}).Exec(s.ctx)
+	s.Require().NoError(err)
+}
+
+// changedDevTiers is the development tier file with both tiers' fail modes flipped, so each differs from its row.
+func changedDevTiers(file *ledger.TierFile) *ledger.TierFile {
+	changed := &ledger.TierFile{Tiers: slices.Clone(file.Tiers)}
+	for i := range changed.Tiers {
+		changed.Tiers[i].FailMode = usage.FailClosed
+		if file.Tiers[i].FailMode == usage.FailClosed {
+			changed.Tiers[i].FailMode = usage.FailOpen
+		}
+	}
+	return changed
+}
+
+func (s *LedgerSuite) TestOneUnreadableSeedAuditKeepsOnlyItsOwnTier() {
+	file := s.seedDevTiers()
+	s.addSeedAudit(`{"name": "default", "fail_mode": 5}`)
+	changed := changedDevTiers(file)
+	defaultRow := s.tierRow(usage.DefaultTier)
+	want := ledger.TierSync{
+		Updated: []ledger.TierChange{{Name: "tier-a", UpdatedBy: "usage v1", Settings: []string{"fail_mode"}}},
+		Kept:    []ledger.TierChange{{Name: usage.DefaultTier, UpdatedBy: "usage v1", Settings: []string{"fail_mode"}, Unreadable: ledger.UnreadableSeedRecord}},
+	}
+
+	planned, err := s.ledger.PlanTierSync(s.ctx, changed)
+	s.Require().NoError(err)
+	synced, err := s.ledger.SyncTiers(s.ctx, changed, "v2")
+	s.Require().NoError(err)
+
+	s.Equal(want, planned, "the dry run says the same")
+	s.Equal(want, synced)
+	s.Equal(defaultRow, s.tierRow(usage.DefaultTier), "the tier with the unreadable record is kept")
+	s.Equal(changed.Tiers[1], s.tierRow("tier-a").Contract(), "the other tier follows the file")
+}
+
+func (s *LedgerSuite) TestOnlyTheTierWithTheUnreadableSeedAuditIsReportedAsUnreadable() {
+	file := s.seedDevTiers()
+	s.addSeedAudit(`{"name": "default", "fail_mode": 5}`)
+	s.editInTheDatabase("tier-a")
+
+	synced, err := s.ledger.SyncTiers(s.ctx, changedDevTiers(file), "v2")
+
+	s.Require().NoError(err)
+	s.Equal(ledger.TierSync{Kept: []ledger.TierChange{
+		{Name: usage.DefaultTier, UpdatedBy: "usage v1", Settings: []string{"fail_mode"}, Unreadable: ledger.UnreadableSeedRecord},
+		{Name: "tier-a", UpdatedBy: "usage v1", Settings: []string{"fail_mode", "limits.max_request_cost_micros"}},
+	}}, synced, "tier-a was edited in the database, and its own record reads fine")
+}
+
+func (s *LedgerSuite) TestAnAuditThatNamesNoTierStopsNoSync() {
+	file := s.seedDevTiers()
+	s.addSeedAudit(`{"name": 5}`)
+	s.addSeedAudit(`[]`)
+	changed := changedDevTiers(file)
+
+	synced, err := s.ledger.SyncTiers(s.ctx, changed, "v2")
+
+	s.Require().NoError(err)
+	s.Equal([]string{usage.DefaultTier, "tier-a"}, tierNames(synced.Updated))
+	s.Empty(synced.Kept)
+}
+
+func (s *LedgerSuite) TestATierTakenBackAfterAnUnreadableSeedAuditIsReadableAgain() {
+	file := s.seedDevTiers()
+	s.addSeedAudit(`{"name": "tier-a", "fail_mode": 5}`)
+
+	taken, err := s.ledger.SyncTiers(s.ctx, file, "v2")
+	s.Require().NoError(err)
+	s.Equal(ledger.TierSync{TakenBack: []string{"tier-a"}}, taken, "a row equal to the file needs no readable record")
+	s.editInTheDatabase("tier-a")
+	synced, err := s.ledger.SyncTiers(s.ctx, file, "v3")
+
+	s.Require().NoError(err)
+	s.Equal(ledger.TierSync{Kept: []ledger.TierChange{{Name: "tier-a", UpdatedBy: "usage v2", Settings: []string{"limits.max_request_cost_micros"}}}}, synced,
+		"the new audit is the tier's newest, so the report no longer blames an unreadable record")
+}
+
+// breakStoredLimits stores limits in the tier's row that do not decode, with SQL.
+func (s *LedgerSuite) breakStoredLimits(name string) {
+	_, err := s.ledger.DB().NewUpdate().Model((*ledger.Tier)(nil)).
+		Set("limits = ?::jsonb", `{"low_balance_micros": "x"}`).Where("name = ?", name).Exec(s.ctx)
+	s.Require().NoError(err)
+}
+
+func (s *LedgerSuite) TestOneUnreadableTierRowKeepsOnlyItsOwnTier() {
+	file := s.seedDevTiers()
+	s.breakStoredLimits(usage.DefaultTier)
+	broken := s.rawLimits(usage.DefaultTier)
+	changed := changedDevTiers(file)
+	added := usage.Tier{Name: "tier-new", FailMode: usage.FailOpen}
+	changed.Tiers = append(changed.Tiers, added)
+	want := ledger.TierSync{
+		Added:   []string{added.Name},
+		Updated: []ledger.TierChange{{Name: "tier-a", UpdatedBy: "usage v1", Settings: []string{"fail_mode"}}},
+		Kept:    []ledger.TierChange{{Name: usage.DefaultTier, UpdatedBy: "usage v1", Unreadable: ledger.UnreadableStoredSettings}},
+	}
+	audited := len(s.audits())
+
+	planned, err := s.ledger.PlanTierSync(s.ctx, changed)
+	s.Require().NoError(err)
+	synced, err := s.ledger.SyncTiers(s.ctx, changed, "v2")
+	s.Require().NoError(err)
+
+	s.Equal(want, planned, "the dry run says the same")
+	s.Equal(want, synced)
+	s.Equal(broken, s.rawLimits(usage.DefaultTier), "the unreadable row is not written")
+	s.Equal(changed.Tiers[1], s.tierRow("tier-a").Contract(), "the other tier follows the file")
+	s.Equal(added, s.tierRow(added.Name).Contract(), "a tier with no row is still added")
+	s.Len(s.audits(), audited+2, "one audit for the update and one for the add, none for the unreadable row")
+	again, err := s.ledger.SyncTiers(s.ctx, changed, "v3")
+	s.Require().NoError(err)
+	s.Equal(ledger.TierSync{Kept: want.Kept}, again, "the next start reports it again")
+}
+
+func (s *LedgerSuite) TestAStaffTierWithUnreadableLimitsIsReportedAsUnreadable() {
+	file := s.seedDevTiers()
+	_, err := s.ledger.SetTier(s.ctx, usage.Tier{Name: "tier-a", FailMode: usage.FailClosed}, staff)
+	s.Require().NoError(err)
+	s.breakStoredLimits("tier-a")
+
+	synced, err := s.ledger.SyncTiers(s.ctx, file, "v2")
+
+	s.Require().NoError(err)
+	s.Equal(ledger.TierSync{Kept: []ledger.TierChange{{Name: "tier-a", UpdatedBy: staff.ID, Unreadable: ledger.UnreadableStoredSettings}}}, synced)
+}
+
+func (s *LedgerSuite) TestWithoutATierFileAnUnreadableRowStopsNoStartAndGetsNoBuiltInDefault() {
+	s.seedDevTiers()
+	s.breakStoredLimits(usage.DefaultTier)
+	broken := s.rawLimits(usage.DefaultTier)
+
+	synced, err := s.ledger.SyncTiers(s.ctx, nil, "v2")
+
+	s.Require().NoError(err)
+	s.Equal(ledger.TierSync{}, synced)
+	s.Equal(broken, s.rawLimits(usage.DefaultTier))
+}
+
+// rawLimits is the tier's stored limits as the database holds them.
+func (s *LedgerSuite) rawLimits(name string) string {
+	var limits string
+	s.Require().NoError(s.ledger.DB().NewSelect().Table("tiers").ColumnExpr("limits::text").Where("name = ?", name).Scan(s.ctx, &limits))
+	return limits
+}
+
+// hookedLedger opens a ledger of its own on the suite's database, so the hook it adds reaches no other test, and
+// returns it.
+func (s *LedgerSuite) hookedLedger(before func(context.Context, *bun.QueryEvent) context.Context) *ledger.Ledger {
+	opened, err := ledger.Open(ledger.Options{DSN: s.dsn, Now: s.clock})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = opened.Close() })
+	opened.DB().AddQueryHook(queryHook{before: before})
+	return opened
+}
+
+type queryHook struct {
+	before func(context.Context, *bun.QueryEvent) context.Context
+}
+
+func (h queryHook) BeforeQuery(ctx context.Context, event *bun.QueryEvent) context.Context {
+	return h.before(ctx, event)
+}
+
+func (h queryHook) AfterQuery(context.Context, *bun.QueryEvent) {}
+
+// planTierSyncPrefix is what every error of the dry run starts with.
+const planTierSyncPrefix = "ledger: plan tier sync: "
+
+// failAuditSelect makes the select of the seed_tier audits fail with a cancelled context, and no other query.
+func failAuditSelect(ctx context.Context, event *bun.QueryEvent) context.Context {
+	if !strings.HasPrefix(event.Query, "SELECT") || !strings.Contains(event.Query, "manage_audit") {
+		return ctx
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	return cancelled
+}
+
+func (s *LedgerSuite) TestAFailedReadOfTheSeedAuditsStopsTheSyncAndNamesTheCause() {
+	file := s.seedDevTiers()
+	changed := changedDevTiers(file)
+	opened := s.hookedLedger(failAuditSelect)
+	row := s.tierRow("tier-a")
+
+	synced, err := opened.SyncTiers(s.ctx, changed, "v2")
+
+	s.Require().ErrorContains(err, "ledger: sync tiers: ")
+	s.Require().ErrorIs(err, context.Canceled)
+	s.Equal(ledger.TierSync{}, synced)
+	s.Equal(row, s.tierRow("tier-a"), "nothing is written")
+	planned, err := opened.PlanTierSync(s.ctx, changed)
+	s.Require().ErrorContains(err, planTierSyncPrefix)
+	s.Require().ErrorIs(err, context.Canceled)
+	s.Equal(ledger.TierSync{}, planned)
+}
+
+func (s *LedgerSuite) TestADryRunThatCannotBeginNamesTheStep() {
+	file := s.seedDevTiers()
+	opened, err := ledger.Open(ledger.Options{DSN: s.dsn, Now: s.clock})
+	s.Require().NoError(err)
+	s.Require().NoError(opened.Close())
+
+	planned, err := opened.PlanTierSync(s.ctx, changedDevTiers(file))
+
+	s.Require().ErrorContains(err, planTierSyncPrefix)
+	s.Equal(ledger.TierSync{}, planned)
+}
+
+func (s *LedgerSuite) TestADryRunThatCannotCommitNamesTheStep() {
+	file := s.seedDevTiers()
+	opened, err := ledger.Open(ledger.Options{DSN: s.dsn, Now: s.clock})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = opened.Close() })
+	ctx, cancel := context.WithCancel(s.ctx)
+	defer cancel()
+	// The last read of the dry run is the audits. Its context ends right after, so only the commit is left to fail.
+	opened.DB().AddQueryHook(afterAuditSelectHook{cancel: cancel})
+
+	planned, err := opened.PlanTierSync(ctx, changedDevTiers(file))
+
+	s.Require().ErrorContains(err, planTierSyncPrefix)
+	s.Equal(ledger.TierSync{}, planned)
+}
+
+type afterAuditSelectHook struct {
+	cancel context.CancelFunc
+}
+
+func (afterAuditSelectHook) BeforeQuery(ctx context.Context, _ *bun.QueryEvent) context.Context {
+	return ctx
+}
+
+func (h afterAuditSelectHook) AfterQuery(_ context.Context, event *bun.QueryEvent) {
+	if strings.HasPrefix(event.Query, "SELECT") && strings.Contains(event.Query, "manage_audit") {
+		h.cancel()
+	}
+}
+
+func (s *LedgerSuite) TestAFailedReadOfTheTierRowsStopsTheSyncAndNamesTheCause() {
+	file := s.seedDevTiers()
+	opened := s.hookedLedger(func(ctx context.Context, event *bun.QueryEvent) context.Context {
+		if !strings.HasPrefix(event.Query, "SELECT") || strings.Contains(event.Query, "manage_audit") || !strings.Contains(event.Query, `"tiers"`) {
+			return ctx
+		}
+		cancelled, cancel := context.WithCancel(ctx)
+		cancel()
+		return cancelled
+	})
+
+	_, err := opened.SyncTiers(s.ctx, changedDevTiers(file), "v2")
+
+	s.Require().ErrorContains(err, "ledger: sync tiers: ")
+	s.Require().ErrorIs(err, context.Canceled)
+}
+
+// TestTheDryRunReadsTheRowsAndTheAuditsInOneSnapshot has a start's write land between the dry run's two reads.
+func (s *LedgerSuite) TestTheDryRunReadsTheRowsAndTheAuditsInOneSnapshot() {
+	file := s.seedDevTiers()
+	changed := changedDevTiers(file)
+	var once sync.Once
+	opened := s.hookedLedger(func(ctx context.Context, event *bun.QueryEvent) context.Context {
+		if strings.HasPrefix(event.Query, "SELECT") && strings.Contains(event.Query, "manage_audit") {
+			once.Do(func() {
+				// A newer seed_tier audit than the row holds, as a start that wrote the tier a moment later leaves.
+				s.addSeedAudit(`{"name": "tier-a", "fail_mode": "closed", "limits": {}}`)
+			})
+		}
+		return ctx
+	})
+
+	planned, err := opened.PlanTierSync(s.ctx, changed)
+
+	s.Require().NoError(err)
+	s.Equal([]string{usage.DefaultTier, "tier-a"}, tierNames(planned.Updated), "both rows are the start's in the snapshot the rows were read in")
+	s.Empty(planned.Kept)
+}
+
+// TestAStaffEditInFlightIsNotUndoneByTheStart holds a person's tier write open, as SetTier makes it under the tier
+// lock, while a start syncs a file that changes the same tier.
+func (s *LedgerSuite) TestAStaffEditInFlightIsNotUndoneByTheStart() {
+	file := s.seedDevTiers()
+	tx, err := s.ledger.DB().BeginTx(s.ctx, nil)
+	s.Require().NoError(err)
+	defer tx.Rollback() //nolint:errcheck // a no-op once the transaction is committed
+	tiersKey := store.AdvisoryLockKey(0, "usage tiers")
+	_, err = tx.ExecContext(s.ctx, store.AdvisoryXactLockSQL, tiersKey)
+	s.Require().NoError(err)
+	_, err = tx.NewUpdate().Model((*ledger.Tier)(nil)).Set("fail_mode = ?", usage.FailClosed).
+		Set("limits = ?::jsonb", `{"max_request_cost_micros": 1}`).Set("updated_by = ?", staff.ID).Where("name = ?", "tier-a").Exec(s.ctx)
+	s.Require().NoError(err)
+	changed := &ledger.TierFile{Tiers: []usage.Tier{file.Tiers[0], {Name: "tier-a", FailMode: usage.FailOpen}}}
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.ledger.SyncTiers(s.ctx, changed, "v2")
+		done <- err
+	}()
+	s.Require().Eventually(func() bool {
+		var waiting bool
+		err := s.ledger.DB().QueryRowContext(s.ctx, `
+SELECT EXISTS (SELECT 1 FROM pg_locks
+WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1
+  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+  AND ((classid::bigint << 32) | objid::bigint) = (?)::bigint)`, tiersKey).Scan(&waiting)
+		return err == nil && waiting
+	}, 10*time.Second, 10*time.Millisecond, "the start never waited for the person's write")
+
+	s.Require().NoError(tx.Commit())
+	select {
+	case err := <-done:
+		s.Require().NoError(err)
+	case <-time.After(10 * time.Second):
+		s.FailNow("the start did not finish after the person's write")
+	}
+
+	row := s.tierRow("tier-a")
+	s.Equal(staff.ID, row.UpdatedBy, "the person's edit stays")
+	s.Equal(usage.Tier{Name: "tier-a", FailMode: usage.FailClosed, Limits: usage.Limits{MaxRequestCostMicros: ptr(int64(1))}}, row.Contract())
+}
+
+// tierNames are the names of the tiers.
+func tierNames(changes []ledger.TierChange) []string {
+	names := make([]string, 0, len(changes))
+	for _, change := range changes {
+		names = append(names, change.Name)
+	}
+	return names
+}
+
+func (s *LedgerSuite) TestSyncTiersLeavesTiersTheFileDoesNotName() {
+	earlier := &ledger.TierFile{Tiers: []usage.Tier{
+		{Name: usage.DefaultTier, FailMode: usage.FailOpen, Limits: usage.Limits{LowBalanceMicros: ptr(int64(9))}},
+		{Name: "tier-x", FailMode: usage.FailOpen},
+	}}
+	_, err := s.ledger.SyncTiers(s.ctx, earlier, "v1")
+	s.Require().NoError(err)
+	rows := []ledger.Tier{s.tierRow(usage.DefaultTier), s.tierRow("tier-x")}
+
+	synced, err := s.ledger.SyncTiers(s.ctx, &ledger.TierFile{Tiers: []usage.Tier{{Name: "tier-b", FailMode: usage.FailClosed}}}, "v2")
+	s.Require().NoError(err)
+	s.Equal(ledger.TierSync{Added: []string{"tier-b"}}, synced)
+	unconfigured, err := s.ledger.SyncTiers(s.ctx, nil, "v2")
+	s.Require().NoError(err)
+	s.Equal(ledger.TierSync{}, unconfigured)
+
+	s.Equal(rows, []ledger.Tier{s.tierRow(usage.DefaultTier), s.tierRow("tier-x")},
+		"the built-in default never replaces a default row, and a tier only the database has stays")
+}
+
+func (s *LedgerSuite) TestPlanTierSyncIsWhatSyncTiersThenDoes() {
+	file := s.seedDevTiers()
+	tierC := usage.Tier{Name: "tier-c", FailMode: usage.FailOpen}
+	tierD := usage.Tier{Name: "tier-d", FailMode: usage.FailOpen}
+	_, err := s.ledger.SyncTiers(s.ctx, &ledger.TierFile{Tiers: []usage.Tier{tierD}}, "v1")
+	s.Require().NoError(err)
+	s.editInTheDatabase("tier-d")
+	s.setTier(tierC)
+	s.setTier(usage.Tier{Name: usage.DefaultTier, FailMode: usage.FailOpen})
+	changed := &ledger.TierFile{Tiers: []usage.Tier{
+		file.Tiers[0],
+		{Name: "tier-a", FailMode: usage.FailClosed},
+		{Name: "tier-b", FailMode: usage.FailOpen},
+		tierC,
+		tierD,
+	}}
+	want := ledger.TierSync{
+		Added:     []string{"tier-b"},
+		Updated:   []ledger.TierChange{{Name: "tier-a", UpdatedBy: "usage v1", Settings: []string{"fail_mode", "limits.channels", "limits.low_balance_micros", "limits.sandbox", "limits.spend_hard_limit"}}},
+		TakenBack: []string{"tier-c"},
+		Kept: []ledger.TierChange{
+			{Name: usage.DefaultTier, UpdatedBy: staff.ID, Settings: []string{"fail_mode", "limits.channels", "limits.low_balance_micros", "limits.sandbox"}},
+			{Name: "tier-d", UpdatedBy: "usage v1", Settings: []string{"limits.max_request_cost_micros"}},
+		},
+	}
+
+	planned, err := s.ledger.PlanTierSync(s.ctx, changed)
+	s.Require().NoError(err)
+	synced, err := s.ledger.SyncTiers(s.ctx, changed, "v2")
+	s.Require().NoError(err)
+	after, err := s.ledger.PlanTierSync(s.ctx, changed)
+	s.Require().NoError(err)
+
+	s.Equal(want, planned)
+	s.Equal(planned, synced)
+	s.Equal(ledger.TierSync{Kept: want.Kept}, after, "the start keeps reporting what it keeps")
+}
+
+func (s *LedgerSuite) TestWithNoFileTheBuiltInDefaultIsWritten() {
+	synced, err := s.ledger.SyncTiers(s.ctx, nil, "")
+
+	s.Require().NoError(err)
+	s.Equal(ledger.TierSync{Added: []string{"default"}}, synced)
 	tier, found, err := s.ledger.Tier(s.ctx, usage.DefaultTier)
 	s.Require().NoError(err)
 	s.True(found)
@@ -117,9 +673,9 @@ func (s *LedgerSuite) TestWithNoFileTheBuiltInDefaultIsWritten() {
 	s.Equal("usage", s.audits()[0].Actor)
 
 	usagetest.Empty(s.T(), s.ledger)
-	added, err = s.ledger.SyncTiers(s.ctx, &ledger.TierFile{Tiers: []usage.Tier{{Name: "tier-a", FailMode: usage.FailOpen}}}, "")
+	synced, err = s.ledger.SyncTiers(s.ctx, &ledger.TierFile{Tiers: []usage.Tier{{Name: "tier-a", FailMode: usage.FailOpen}}}, "")
 	s.Require().NoError(err)
-	s.Equal([]string{"tier-a", "default"}, added, "a file without default gets the built-in one too")
+	s.Equal(ledger.TierSync{Added: []string{"tier-a", "default"}}, synced, "a file without default gets the built-in one too")
 }
 
 func (s *LedgerSuite) TestPlanTierSyncWritesNothing() {
@@ -130,7 +686,9 @@ func (s *LedgerSuite) TestPlanTierSyncWritesNothing() {
 	planned, err := s.ledger.PlanTierSync(s.ctx, file)
 
 	s.Require().NoError(err)
-	s.Equal([]string{"default"}, planned)
+	s.Equal(ledger.TierSync{Added: []string{"default"}, Kept: []ledger.TierChange{{Name: "tier-a", UpdatedBy: staff.ID, Settings: []string{
+		"fail_mode", "limits.channels", "limits.low_balance_micros", "limits.sandbox", "limits.spend_hard_limit",
+	}}}}, planned)
 	tiers, err := s.ledger.Tiers(s.ctx)
 	s.Require().NoError(err)
 	s.Len(tiers, 1)

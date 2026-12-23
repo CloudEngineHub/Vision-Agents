@@ -452,7 +452,7 @@ const numberHoldersLockSeed = 3752
 // a number on a customer's own trunk takes first and keeps until it commits: of two customers
 // adding one number at once, the second waits for the first and finds it.
 func holders(ctx context.Context, tx bun.IDB, e164 string) ([]string, error) {
-	if err := lockUntilCommit(ctx, tx, e164, numberHoldersLockSeed); err != nil {
+	if err := lockUntilCommit(ctx, tx, numberHoldersLockSeed, e164); err != nil {
 		return nil, stack.Wrap(fmt.Errorf("store: lock the holders of a number: %w", err))
 	}
 	return heldBy(ctx, tx, e164)

@@ -4,6 +4,7 @@ package egress_test
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
@@ -31,9 +32,11 @@ const keptBody = 1 << 20
 // the graceful close after which RFC 9113 section 6.8 lets a client send the request again. Every later connection
 // is Go's HTTP/2 server, which answers 200 and keeps the SHA-256 of each body it read whole.
 type goAwayOrigin struct {
-	conns  atomic.Int32
-	mu     sync.Mutex
-	bodies []string
+	conns atomic.Int32
+	// carried counts the connections that carried a request.
+	carried atomic.Int32
+	mu      sync.Mutex
+	bodies  []string
 }
 
 func (s *ProxySuite) goAwayOrigin() *goAwayOrigin {
@@ -71,7 +74,12 @@ func (s *ProxySuite) goAwayOrigin() *goAwayOrigin {
 					origin.goAway(conn)
 					return
 				}
-				server.ServeConn(conn, &http2.ServeConnOpts{Handler: handler})
+				var carried sync.Once
+				counted := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					carried.Do(func() { origin.carried.Add(1) })
+					handler(w, r)
+				})
+				server.ServeConn(conn, &http2.ServeConnOpts{Handler: counted})
 			}()
 		}
 	}()
@@ -90,13 +98,18 @@ func (o *goAwayOrigin) goAway(conn net.Conn) {
 	if framer.WriteSettings() != nil {
 		return
 	}
-	sent := false
+	sent, carried := false, false
 	for {
 		frame, err := framer.ReadFrame()
 		if err != nil {
 			return
 		}
 		switch frame := frame.(type) {
+		case *http2.HeadersFrame:
+			if !carried {
+				carried = true
+				o.carried.Add(1)
+			}
 		case *http2.SettingsFrame:
 			if !frame.IsAck() && framer.WriteSettingsAck() != nil {
 				return
@@ -148,7 +161,14 @@ func (s *ProxySuite) TestARequestAnHTTP2HostLeftUnprocessedIsSentAgain() {
 		for _, chunked := range []bool{false, true} {
 			for _, authorization := range []string{"Bearer " + s.placeholder, ""} {
 				what := fmt.Sprint(size, " ", boolName("chunked", chunked), " ", authorization)
-				s.overHTTP2()
+				var dialed atomic.Int32
+				s.overHTTP2(func(options *egress.Options) {
+					dial := options.Dial
+					options.Dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+						dialed.Add(1)
+						return dial(ctx, network, address)
+					}
+				})
 				origin := s.goAwayOrigin()
 				body := strings.Repeat("0032want ", size/9) + strings.Repeat("x", size%9)
 				var reader io.Reader = strings.NewReader(body)
@@ -167,7 +187,10 @@ func (s *ProxySuite) TestARequestAnHTTP2HostLeftUnprocessedIsSentAgain() {
 				s.Equal(http.StatusOK, response.StatusCode, what)
 				s.Equal("processed", answer, what)
 				s.Equal([]string{digest([]byte(body))}, origin.processed(), what)
-				s.Equal(int32(2), origin.conns.Load(), what)
+				// Go's transport can open a connection that it closes unused, so this counts the connections a
+				// request came on.
+				s.Equal(int32(2), origin.carried.Load(), what)
+				s.Zero(dialed.Load(), "%s: the proxy dialed the host outside its transport", what)
 			}
 		}
 	}

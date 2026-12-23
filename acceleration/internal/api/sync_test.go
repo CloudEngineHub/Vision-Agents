@@ -370,6 +370,34 @@ func (s *SyncSuite) TestASyncLeavingAStoredBatchTranscriberAsItWasIsStored() {
 	s.Equal("Be brief.", value(result.Config.Instructions))
 }
 
+func (s *SyncSuite) TestASyncNamingATranscriberThatDoesNotExistIsRefused() {
+	// Sync refuses such a config, because its voice sessions could not hear the caller.
+	status, refused := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sync",
+		map[string]any{"name": "support", "hash": "v1", "stt": madeUpSTT})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+}
+
+func (s *SyncSuite) TestASyncLeavingAStoredTranscriberThatDoesNotExistAsItWasIsStored() {
+	config := s.storedVoiceConfig("support", madeUpSTT)
+
+	result := s.sync(map[string]any{"name": "support", "hash": "v1", "stt": madeUpSTT, "instructions": "Be brief."})
+
+	s.Equal(config.ID, result.Config.Id)
+	s.Equal("Be brief.", value(result.Config.Instructions))
+}
+
+func (s *SyncSuite) TestASyncTurningATextConfigIntoVoiceChecksTheSTTItKept() {
+	s.sync(map[string]any{"name": "analyst", "hash": "v1", "mode": "text", "stt": madeUpSTT})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sync",
+		map[string]any{"name": "analyst", "hash": "v2", "mode": "voice", "stt": madeUpSTT})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+}
+
 func (s *SyncSuite) TestASyncAskingForTooMuchMemoryIsRefused() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/sync",
 		map[string]any{"name": "artist", "hash": "v1", "sandbox": "daytona",

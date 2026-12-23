@@ -265,9 +265,12 @@ func (e *Enforcer) accountOf(owner routing.Owner) string {
 
 // Reserve sets micros aside for one unit of work before it starts, under the usage id its row
 // will carry, for at most ttl unless the work is recorded first (Settle) or never reaches a
-// vendor (Release). It answers from memory: the hold counts at once in this process and
-// reaches the other routers with the next flush, and nothing waits on Redis. A nil answer is
-// the admission.
+// vendor (Release). It answers from memory: the hold counts at once in this process and reaches
+// the other routers with the next flush. An organization with no paid credit is the exception
+// when limits are enforced and holds are shared. A reservation of it that memory admits waits
+// one round trip, in which Redis checks the hold against every router's holds and writes it in
+// the same step (reserve.go). A Redis that does not answer within reserveTimeout refuses the
+// reservation as unchecked (ErrSpendCheckUnavailable). A nil answer is the admission.
 //
 // It checks what Admit checks for billable work, in the same order, counting every hold, the
 // other routers' included: suspension, then whether holds could be shared, then credit, the
@@ -290,7 +293,16 @@ func (e *Enforcer) Reserve(owner routing.Owner, usageID uuid.UUID, micros int64,
 	if ttl <= 0 {
 		ttl = ReserveTTL
 	}
+	return e.reserve(owner, usageID, micros, ttl, nil, "")
+}
+
+// reserve is Reserve. A reservation that the shared Redis must check comes back here once it
+// has the turn of organization turnOf (reserve.go), and so is checked again with what is held then.
+func (e *Enforcer) reserve(owner routing.Owner, usageID uuid.UUID, micros int64, ttl time.Duration, turn context.Context, turnOf string) error {
 	organization := e.accountOf(owner)
+	if turn != nil && organization != turnOf {
+		return errTurnMoved
+	}
 	decided, _ := e.decided(owner.CustomerID)
 	m := &e.money
 	now, at := time.Now(), m.settings.Now()
@@ -329,6 +341,13 @@ func (e *Enforcer) Reserve(owner routing.Owner, usageID uuid.UUID, micros int64,
 	}
 	var grants []int64
 	refusal, spend, reason, named := m.refusal(acct, organization, owner, decided, now, false, &grants)
+	if spend == errUnshared && billed(organization) && !acct.read.IsZero() && !acct.standing.Funded {
+		// The shared Redis cannot hold this organization's reservation either.
+		spend = errUnheld
+	}
+	// shared says the hold is also checked against the other routers' holds in the shared Redis.
+	// room is the balance less this router's holds.
+	shared, room := false, int64(0)
 	if refusal == nil && spend == nil && !acct.read.IsZero() && m.billing(organization) && micros > 0 {
 		if maxCost, ok := acct.standing.Limits.MaxRequestCost(); ok && micros > maxCost {
 			spend = refusedWith(ErrSystemLimit, "the request's estimated cost of %s exceeds the tier's per-request limit of %s",
@@ -340,19 +359,24 @@ func (e *Enforcer) Reserve(owner routing.Owner, usageID uuid.UUID, micros int64,
 				spend = errNoBalance
 				reason = reasonNoCredit
 			}
+			// What memory refuses never reaches Redis. What it admits may still be over the balance,
+			// since the other routers' holds are read a second late.
+			shared, room = holding && m.checksShared(), acct.standing.BalanceMicros-acct.held
 		}
 	}
 	seen := seenOf(acct)
 	refused := refusal != nil || spend != nil
 	shadow := m.settings.Mode == config.LimitsShadow
-	if refused && !shadow || !holding {
+	if refused && !shadow || !holding || shared && turn == nil {
 		if previous != nil {
-			previousIn.holds[usageID] = previous
-			previousIn.count(previous, 1)
+			m.putBack(usageID, previous, previousIn, previousKey)
 		}
 		m.mu.Unlock()
 		if !known {
 			m.wake()
+		}
+		if shared && turn == nil && !refused {
+			return e.reserveInTurn(owner, usageID, micros, ttl, organization, seen, now)
 		}
 		if refused {
 			holdsRefused.WithLabelValues(reason).Inc()
@@ -376,12 +400,22 @@ func (e *Enforcer) Reserve(owner routing.Owner, usageID uuid.UUID, micros int64,
 	acct.count(held, 1)
 	m.holdOf[usageID] = organization
 	m.touch(organization, usageID, now)
+	var check *sharedCheck
+	if shared {
+		check = m.startCheck(sharedCheck{key: organization, id: usageID, held: held, room: room,
+			previous: previous, previousIn: previousIn, previousKey: previousKey})
+	}
 	m.mu.Unlock()
 	if !known {
 		m.wake()
 	}
 	if refused {
 		e.answer(organization, owner.CustomerID, refusal, spend, reason, named, seen, now)
+	}
+	if check != nil {
+		if reason, spend := m.checkShared(turn, check); spend != nil {
+			return e.refuseChecked(organization, owner, reason, spend, seen, now)
+		}
 	}
 	return nil
 }

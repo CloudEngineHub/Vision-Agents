@@ -29,12 +29,15 @@ func roles(body map[string]any) []string {
 }
 
 func (s *AnthropicSuite) TestALaterSystemTurnIsASystemMessageOnAModelThatTakesOne() {
-	_, err := s.collect(s.provider(Options{Model: "claude-opus-5"}), noteTurn())
-	s.Require().NoError(err)
+	for _, model := range []string{"claude-opus-5", "claude-opus-5-6", "claude-sonnet-5-6"} {
+		s.SetupTest()
+		_, err := s.collect(s.provider(Options{Model: model}), noteTurn())
+		s.Require().NoError(err)
 
-	body := s.sent()[0].body
-	s.Equal([]string{"user", "assistant", "user", "system"}, roles(body))
-	s.Len(body["system"].([]any), 1, "the note stays out of the system prompt")
+		body := s.sent()[0].body
+		s.Equal([]string{"user", "assistant", "user", "system"}, roles(body), model)
+		s.Len(body["system"].([]any), 1, "the note stays out of the system prompt")
+	}
 }
 
 // relayedNoteTurn is noteTurn with the note sent by the caller as a system turn of its own.

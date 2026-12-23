@@ -94,7 +94,7 @@ services:
       USAGE_REDIS_URL: redis://redis:6379
       USAGE_INGEST_TOKEN: ${USAGE_INGEST_TOKEN:-local-usage-token}
       USAGE_MANAGE_KEY: ${USAGE_MANAGE_KEY:-local-usage-manage-key}
-      # Made-up tiers for the local stack; the start adds the ones the database lacks.
+      # Made-up tiers for the local stack; the start adds the ones the database lacks and updates the ones it wrote itself.
       USAGE_TIERS_FILE: /etc/usage/tiers.json
     volumes:
       - ./acceleration/tiers/dev.json:/etc/usage/tiers.json:ro

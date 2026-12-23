@@ -121,7 +121,7 @@ func (s *Server) updateSession(ctx context.Context, request *updateSessionReques
 	live := found.Live
 	if moving {
 		if err := live.SetSettings(ctx, settings); err != nil {
-			return nil, settingsRefused(ctx, err)
+			return nil, settingsRefused(ctx, err, body.Stt)
 		}
 	}
 	if body.MaxDurationSeconds != nil {

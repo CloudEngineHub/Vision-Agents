@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -653,7 +654,7 @@ func (s *ConnectorEndpointSuite) TestAnUpdateWithoutTheEndpointAfterADeleteIsACo
 	id := s.connector(countedEndpoint)
 	deleted := new(int)
 	s.between(id, func() {
-		*deleted = s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+id+"?force=true", nil, nil)
+		*deleted = s.deleteConnector(id, true)
 	})
 
 	status, answered := s.refused(s.describedWithoutEndpoint(id))
@@ -670,7 +671,7 @@ func (s *ConnectorEndpointSuite) TestAnUpdateWithoutTheEndpointAfterADeleteAndAN
 	id := s.connector(countedEndpoint)
 	deleted, created := new(int), new(int)
 	s.between(id, func() {
-		*deleted = s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+id+"?force=true", nil, nil)
+		*deleted = s.deleteConnector(id, true)
 		*created = s.serverClient.do(http.MethodPost, "/v1/agents/connectors", s.body(id, movedEndpoint), nil)
 	})
 
@@ -690,7 +691,7 @@ func (s *ConnectorEndpointSuite) TestAnUpdateWithoutTheEndpointAfterADeleteAndAN
 	id := s.connector(countedEndpoint)
 	deleted, created := new(int), new(int)
 	s.between(id, func() {
-		*deleted = s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+id+"?force=true", nil, nil)
+		*deleted = s.deleteConnector(id, true)
 		*created = s.serverClient.do(http.MethodPost, "/v1/agents/connectors", s.body(id, countedEndpoint), nil)
 	})
 
@@ -714,7 +715,7 @@ func (s *ConnectorEndpointSuite) TestAnUpdateWithoutTheEndpointAfterADeleteAndTw
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/connectors", again, nil))
 	deleted, created, updated := new(int), new(int), new(int)
 	s.between(id, func() {
-		*deleted = s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+id+"?force=true", nil, nil)
+		*deleted = s.deleteConnector(id, true)
 		*created = s.serverClient.do(http.MethodPost, "/v1/agents/connectors", s.body(id, countedEndpoint), nil)
 		*updated = s.serverClient.do(http.MethodPost, "/v1/agents/connectors", again, nil)
 	})
@@ -796,10 +797,10 @@ func (s *ConnectorEndpointSuite) storedAt(endpoint string) string {
 }
 
 // between runs write, which stands for another request, while an update of id waits between its
-// read of the stored endpoint and its write. The hook runs it just before the second query that names id.
+// read of the stored endpoint and its write. It hooks the advisory lock query right before saveRevision acquires it.
 func (s *ConnectorEndpointSuite) between(id string, write func()) {
-	s.hangUpOnQuery(id, write)
-	s.failQueriesAfter(id, 1, 1)
+	lockQuery := "pg_advisory_xact_lock((" + strconv.FormatInt(store.AdvisoryLockKey(833, s.customerID(), id), 10) + ")::bigint)"
+	s.hangUpOnQuery(lockQuery, write)
 }
 
 // writesBetween runs another create or update of id with body, at the same point as between.

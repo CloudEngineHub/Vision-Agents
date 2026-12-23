@@ -154,7 +154,6 @@ func (s *LLMRouterSuite) TestDefaultConfigServesEUShortcutsAndModels() {
 		"vlm",
 		"llm-moderator",
 		"openai/gpt-6.2-sol",
-		"anthropic/claude-sonnet-5-5",
 		"gemini/gemini-3.8-flash",
 		"xai/grok-4.7",
 		"mistral/mistral-large-latest",

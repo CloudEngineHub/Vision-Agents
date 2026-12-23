@@ -152,6 +152,28 @@ func (s *SessionVerbsSuite) TestACallPinnedToABatchTranscriberIsRefusedWhenItSta
 		`\" is a batch model for recordings: for a live call, use \"en-low-latency\""`)
 }
 
+func (s *SessionVerbsSuite) TestMovingACallOntoATranscriberThatDoesNotExistIsRefusedAsAFieldOfTheRequest() {
+	// The route answers a 400 `validation_failed` that names the field.
+	opened := s.onACall()
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/sessions/"+opened.Id,
+		UpdateSessionRequest{Stt: pointerTo(madeUpSTT)})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+}
+
+func (s *SessionVerbsSuite) TestMovingACallOntoATranscriberThatDoesNotExistThroughItsSettingsIsRefusedAsAFieldOfTheRequest() {
+	// The route answers a 400 `validation_failed` that names the field.
+	opened := s.onACall()
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/sessions/"+opened.Id+"/settings",
+		SessionSettingsRequest{Stt: pointerTo(madeUpSTT)})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+}
+
 func (s *SessionVerbsSuite) TestAConversationInWritingHasNoVoiceToChange() {
 	opened := s.serverClient.createSession(textSession(nil))
 

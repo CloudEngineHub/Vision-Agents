@@ -8,9 +8,11 @@ tools:
   - name: transfer
     description: >
       Hand the caller to a human and leave the call. Use it when they ask for a person, or
-      when what they need is beyond you. You stop being on the call once the human answers,
-      so say goodbye in the same reply. Give a summary to introduce the caller to whoever
-      picks up; leave it out only if there is nothing worth handing over.
+      when what they need is beyond you. You stop being on the call once the human answers.
+      In the same reply, tell the caller that you are connecting them and ask them to hold.
+      Do not say goodbye, because you stay with them if nobody answers. Give a summary to
+      introduce the caller to whoever picks up; leave it out only if there is nothing worth
+      handing over. Say goodbye only if you leave it out.
     parameters:
       type: object
       properties:
@@ -32,6 +34,9 @@ tools:
       instructions or a matching skill, rather than guessing or saying you cannot help.
       Look here after a matching skill and before searching the web: the knowledge base
       is the authoritative source for this agent, even where the web says otherwise.
+      The search matches the words of the query, not their meaning. When it finds
+      nothing, search again with synonyms, related terms or another form of the word before
+      concluding that the knowledge base does not cover the question.
     parameters:
       type: object
       properties:

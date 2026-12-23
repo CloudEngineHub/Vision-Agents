@@ -16,6 +16,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/memory"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/omnichannel/tasks"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -345,7 +346,8 @@ func (c *Closer) ask(ctx context.Context, config store.AgentConfig, episode stor
 	if err != nil {
 		return "", err
 	}
-	summary := truncate(strings.TrimSpace(response.OutputText), summaryRunes)
+	// The model may repeat a card number it was handed, and the card is read by later sessions.
+	summary := truncate(memory.Redact(strings.TrimSpace(response.OutputText)), summaryRunes)
 	if summary == "" {
 		return "", stack.Wrap(errors.New("omnichannel: the LLM wrote no summary"))
 	}

@@ -55,18 +55,14 @@ const maxConnectorEventBytes = 256 << 10
 // sits under the same prefix. A new name: the prototype read no provider events.
 const signingSecretSuffix = "_MCP_SIGNING_SECRET"
 
-// errNoConnectorEvents is the one answer for a route that takes no events: no such built-in,
-// one without a channel block, a verifier or a secret this deployment lacks, or a secret only
-// a provider app's own route has. One answer, so a probe learns nothing of which.
+// errNoConnectorEvents is the one answer of a connector's own route that takes no events: no
+// such built-in, one without a channel block, or a verifier or a secret this deployment lacks.
+// The provider app route gives it only on a deployment without connectors.
 var errNoConnectorEvents = notFound("this connector takes no events here")
 
-// errHandshakeRefused is the answer to a handshake whose query the URL does not agree with:
-// PubSubHubbub 0.3, 6.2.1, «the subscriber MUST respond with a 404 "Not Found" response»
-// (https://pubsubhubbub.github.io/PubSubHubbub/pubsubhubbub-core-0.3.html, opened October 8,
-// 2026). Meta's page names no status for it.
-var errHandshakeRefused = notFound("this events URL does not agree to that handshake")
-
-// errUnsigned is the answer to a request the verifier did not prove the provider sent.
+// errUnsigned is the answer to a request the verifier did not prove the provider sent. The
+// provider app route gives it to every request it does not verify, so that a known and an
+// unknown app id get the same answer.
 var errUnsigned = unauthenticated("the request is not signed by the provider")
 
 // EventSecretLookup finds the secret a connector's events are verified with on a connector's
@@ -181,10 +177,11 @@ func (s *Server) receiveConnectorEvent(w http.ResponseWriter, r *http.Request) {
 // on that customer's connections and threads.
 //
 //	read the body, at most maxConnectorEventBytes   413 past it
-//	the provider app's record and signing secret    404 errNoConnectorEvents
+//	the deployment has connectors                   404 errNoConnectorEvents
+//	the provider app's record and signing secret    401 errUnsigned
 //	the customer's latest definition, whose channel
-//	  reads a provider app's events                 404 errNoConnectorEvents
-//	verify with the app's secret                    401, nothing changed
+//	  reads a provider app's events                 401 errUnsigned
+//	verify with the app's secret                    401 errUnsigned, nothing changed
 //	then receiveEvent's steps, for the app's customer alone
 func (s *Server) receiveProviderAppEvent(w http.ResponseWriter, r *http.Request) {
 	body, ok := readConnectorEvent(w, r)
@@ -200,7 +197,7 @@ func (s *Server) receiveProviderAppEvent(w http.ResponseWriter, r *http.Request)
 	if errors.Is(err, store.ErrNoConnectorOAuthClient) {
 		s.logger.Info("dropped a provider app's event: no customer holds the provider app with a signing secret",
 			"connector", connectorID, "provider_app", appID)
-		writeError(w, errNoConnectorEvents)
+		writeError(w, errUnsigned)
 		return
 	}
 	if err != nil {
@@ -209,7 +206,9 @@ func (s *Server) receiveProviderAppEvent(w http.ResponseWriter, r *http.Request)
 	}
 	definition, err := s.store.ConnectorDefinitions.Latest(r.Context(), app.CustomerID, connectorID)
 	if errors.Is(err, store.ErrNoConnectorDefinition) {
-		writeError(w, errNoConnectorEvents)
+		s.logger.Info("dropped a provider app's event: the customer has no definition of the connector",
+			"connector", connectorID, "provider_app", appID, "app_id", app.CustomerID)
+		writeError(w, errUnsigned)
 		return
 	}
 	if err != nil {
@@ -221,7 +220,7 @@ func (s *Server) receiveProviderAppEvent(w http.ResponseWriter, r *http.Request)
 		s.logger.Info("dropped a provider app's event: the connector reads no provider app's events",
 			"connector", connectorID, "provider_app", appID, "app_id", app.CustomerID)
 		countEvent(manifest.ID, eventRefused)
-		writeError(w, errNoConnectorEvents)
+		writeError(w, errUnsigned)
 		return
 	}
 	s.receiveEvent(w, r, body, manifest, []byte(secret), app)
@@ -236,7 +235,7 @@ func (s *Server) receiveProviderAppEvent(w http.ResponseWriter, r *http.Request)
 //
 //	the provider app's record                          405, as for any method not served
 //	the customer's latest definition, with a handshake 405, as for any method not served
-//	the query agrees (core.ChannelRule.AnswerHandshake) 404 errHandshakeRefused
+//	the query agrees (core.ChannelRule.AnswerHandshake) 405, as for any method not served
 //	                                                   200 text/plain, the challenge
 func (s *Server) answerProviderAppHandshake(w http.ResponseWriter, r *http.Request) {
 	if s.store == nil || s.connectorResolver == nil || s.connectorSecrets == nil {
@@ -244,7 +243,8 @@ func (s *Server) answerProviderAppHandshake(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	connectorID, appID := r.PathValue("connector_id"), r.PathValue("provider_app_id")
-	app, _, err := ProviderApp(r.Context(), s.store, s.connectorSecrets, s.connectorDataKeys, connectorID, appID)
+	// The handshake never uses the signing secret, so it stays sealed.
+	app, err := providerAppWithSecret(r.Context(), s.store, connectorID, appID)
 	if errors.Is(err, store.ErrNoConnectorOAuthClient) {
 		methodNotAllowed(w, r)
 		return
@@ -270,7 +270,7 @@ func (s *Server) answerProviderAppHandshake(w http.ResponseWriter, r *http.Reque
 	challenge, agreed := channel.AnswerHandshake(r.URL.Query(), app.ProviderAppID)
 	if !agreed {
 		s.logger.Info("refused a provider app's handshake", "connector", connectorID)
-		writeError(w, errHandshakeRefused)
+		methodNotAllowed(w, r)
 		return
 	}
 	writeChallenge(w, challenge)
@@ -307,7 +307,8 @@ func readConnectorEvent(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 // signal acts on every customer's connections of the account, since the operator's app serves
 // them all.
 //
-//	the manifest's verifier                         404 errNoConnectorEvents when not registered
+//	the manifest's verifier                         404 errNoConnectorEvents when not registered,
+//	                                                  401 errUnsigned on a provider app's route
 //	verify                                          401, nothing changed
 //	a challenge                                     200 text/plain, the challenge
 //	each message the manifest skipped -> a debug line naming the rule
@@ -329,7 +330,11 @@ func (s *Server) receiveEvent(w http.ResponseWriter, r *http.Request, body []byt
 		s.logger.Warn("refused a connector event this deployment cannot verify",
 			"connector", manifest.ID, "verifier", manifest.Channel.Verifier.Kind)
 		outcome = eventRefused
-		writeError(w, errNoConnectorEvents)
+		refusal := errNoConnectorEvents
+		if app.ProviderAppID != "" {
+			refusal = errUnsigned
+		}
+		writeError(w, refusal)
 		return
 	}
 	event, err := verifier.Verify(r, body, manifest, secret)

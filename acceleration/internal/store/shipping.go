@@ -21,21 +21,21 @@ const shipLockTimeout = 5 * time.Second
 // another key, for other work one router at a time does.
 type ShipLock struct {
 	db   *bun.DB
-	key  string
+	key  int64
 	conn *sql.Conn
 	held bool
 }
 
 // ShipLock is this shard's ship lock, not taken yet.
 func (s *Store) ShipLock() *ShipLock {
-	return &ShipLock{db: s.shard, key: "router.usage.ship"}
+	return &ShipLock{db: s.shard, key: AdvisoryLockKey(0, "router.usage.ship")}
 }
 
 // CostAnomalyLock makes one router of the whole deployment the one that checks every
 // organization's spend for a jump. It is in the shared database, since the check reads every
 // shard: a lock per shard would have a router of each shard post the same notice.
 func (s *Store) CostAnomalyLock() *ShipLock {
-	return &ShipLock{db: s.global, key: "router.cost_anomaly"}
+	return &ShipLock{db: s.global, key: AdvisoryLockKey(0, "router.cost_anomaly")}
 }
 
 // shipLockKeepalives has Postgres probe the holder's connection, so a holder whose network
@@ -63,7 +63,7 @@ func (l *ShipLock) Hold(ctx context.Context) (bool, error) {
 		}
 		return true, nil
 	}
-	if err := l.conn.QueryRowContext(ctx, "SELECT pg_try_advisory_lock(hashtextextended($1, 0))", l.key).Scan(&l.held); err != nil {
+	if err := l.conn.QueryRowContext(ctx, AdvisoryTryLockSQL, l.key).Scan(&l.held); err != nil {
 		// The lock may have been granted with the answer lost; ending the session releases it.
 		l.drop()
 		return false, stack.Wrap(fmt.Errorf("store: ship lock: %w", err))
@@ -88,7 +88,7 @@ func (l *ShipLock) Release() {
 	if l.held {
 		ctx, cancel := context.WithTimeout(context.Background(), shipLockTimeout)
 		defer cancel()
-		if _, err := l.conn.ExecContext(ctx, "SELECT pg_advisory_unlock(hashtextextended($1, 0))", l.key); err != nil {
+		if _, err := l.conn.ExecContext(ctx, AdvisoryUnlockSQL, l.key); err != nil {
 			l.drop()
 			return
 		}

@@ -140,8 +140,12 @@ func sameLine(group []run, r run) bool {
 func joinRuns(runs []run) string {
 	var b strings.Builder
 	for i, r := range runs {
-		if i > 0 && (r.left-runs[i-1].right > 0.15*max(r.size, 1) || strings.HasSuffix(runs[i-1].text, " ")) {
-			b.WriteByte(' ')
+		if i > 0 {
+			last, _ := utf8.DecodeLastRuneInString(runs[i-1].text)
+			first, _ := utf8.DecodeRuneInString(r.text)
+			if r.left-runs[i-1].right > 0.15*max(r.size, 1) || unicode.IsSpace(last) || unicode.IsSpace(first) {
+				b.WriteByte(' ')
+			}
 		}
 		b.WriteString(strings.TrimSpace(r.text))
 	}

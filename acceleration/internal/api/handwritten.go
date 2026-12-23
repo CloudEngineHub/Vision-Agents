@@ -38,6 +38,7 @@ func documentHandWritten(api huma.API) {
 				registry.Schema(reflect.TypeFor[SessionRespondCommand](), true, ""),
 				registry.Schema(reflect.TypeFor[ToolResultCommand](), true, ""),
 				registry.Schema(reflect.TypeFor[ToolApprovalCommand](), true, ""),
+				registry.Schema(reflect.TypeFor[ConfirmConsentCommand](), true, ""),
 			},
 			// The frames the server sends that a client keeps state from.
 			"x-server-frames": []*huma.Schema{
@@ -57,7 +58,7 @@ func documentHandWritten(api huma.API) {
 			"`tool_started`, `tool_ran`, `tool_call.started`, `tool_call.progress`, `tool_call.finished`, " +
 			"`tool_approval_ignored`, `tool_result_ignored`, `transferred`, `pressed`, `looked_up`, `backchannel`, " +
 			"`interrupted`, `overlap_decided`, `conversation_compacted`, `models_changed`, `connector_unavailable`, " +
-			"`connector_scope_required`, `conversation_updated`, `command_accepted`, `command_stopped`, `error` and " +
+			"`connector_scope_required`, `consent_confirmed`, `conversation_updated`, `command_accepted`, `command_stopped`, `error` and " +
 			"`left`. A resumable socket also gets `resumed`. A socket with `healthcheck=true` also gets `healthcheck`.\n" +
 			"`joined` has `on_call`: true if the agent is on the call of the session, false if the conversation is in " +
 			"text. The router sends it again each time voice starts or stops. `speech_started` and `speech_stopped` " +
@@ -145,11 +146,20 @@ func documentHandWritten(api huma.API) {
 			"for example with another account, is failed. A consent that does not end before `expires_at` is " +
 			"expired. In each of these cases, the step is cancelled, `authorization.status` has the reason, and " +
 			"the call does nothing.\n" +
+			"If the app policy sets `require_consent_confirmation`, a login or a step-up with a `return_url` of a native " +
+			"app scheme or a loopback http URL does not connect when the person signs in. The browser goes back to the " +
+			"`return_url` with the status `awaiting_confirmation`, and with `authorization_id` and `confirmation_code` in " +
+			"the query. The client of the session sends these two values in a `confirm_consent` frame. Only the user of " +
+			"the session can confirm, on a socket of that session. The router then stores the grant, and the session continues as after any login. " +
+			"Every watcher gets `consent_confirmed` with `authorization_id`, `connection_id` and `status`: \"connected\", " +
+			"\"account_mismatch\" or \"failed\". If the code is wrong or used, or the consent expired, only the socket that " +
+			"sent the frame gets an `error` frame with the `context` `consent`. A consent that nobody confirms before " +
+			"`expires_at` is expired.\n" +
 			"`tool_call.started`, `tool_call.progress` and `tool_call.finished` (`ToolCallState`) give the state of " +
 			"a call for a client to show, for each call, also for a call that another watcher runs. Each frame has " +
 			"the full state of the call: store only the last frame for each `tool_call_id`.\n" +
-			"The client sends `tool_result`, `tool_hold`, `tool_update` and `tool_approval` about tool calls, and " +
-			"`say`, `respond`, `interrupt` and `close` to act on the session. Only a server-side caller can send " +
+			"The client sends `tool_result`, `tool_hold`, `tool_update` and `tool_approval` about tool calls, " +
+			"`confirm_consent` about a consent, and `say`, `respond`, `interrupt` and `close` to act on the session. Only a server-side caller can send " +
 			"`say`. If a client device sends it, the router sends an `error` frame with the `context` `command`, " +
 			"does not say the text, and does not close the socket. A client device needs the permissions of " +
 			"`createResponse` to send `respond` or `interrupt`, the permissions of `stopSession` to send `close`, " +
@@ -541,7 +551,10 @@ func documentHandWritten(api huma.API) {
 			"identify an open consent, and the browser must have the cookie from the handoff. The router uses each " +
 			"consent one time. Then the router exchanges the code and sends the browser to the return_url of the " +
 			"consent, or to the dashboard if the consent has no return_url. The router adds connection_id and " +
-			"status to the query. Available statuses: \"connected\", \"denied\", \"failed\", \"account_mismatch\". " +
+			"status to the query. Available statuses: \"connected\", \"denied\", \"failed\", \"account_mismatch\", " +
+			"\"awaiting_confirmation\". With awaiting_confirmation, the router has not stored the grant yet: the query " +
+			"also has authorization_id and confirmation_code, which the client of the session sends in a confirm_consent " +
+			"frame (require_consent_confirmation in the app policy). " +
 			"With account_mismatch, the provider account is not the account of the connection, and the router " +
 			"stores no new credential. For a connector that checks the email of the owner, the first consent of a " +
 			"user-owned connection also ends with account_mismatch if the email of the provider account is not the " +
@@ -607,7 +620,8 @@ func documentHandWritten(api huma.API) {
 		Description: "Receives the events that a provider sends for the provider app of one customer, for example " +
 			"to the Request URL of the Slack app of a customer. The router checks each request with the verifier " +
 			"of the connector manifest (channel.verifier) and the signing secret of that app. An event that is " +
-			"signed for another app gets a 401 and changes nothing. The router answers a URL verification with " +
+			"signed for another app gets a 401 and changes nothing. If the provider app does not exist, the " +
+			"response is the same 401. The router answers a URL verification with " +
 			"its challenge as text/plain. If an event ends a grant, the connections of the customer to that " +
 			"provider account go to needs_reauthorization, except connections that connected after the event. " +
 			"The router writes each message that an agent answers into the thread channel of its external thread " +
@@ -621,8 +635,8 @@ func documentHandWritten(api huma.API) {
 		},
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The router accepted the event, or the body is the challenge of a URL verification", Content: map[string]*huma.MediaType{"text/plain": {Schema: &huma.Schema{Type: huma.TypeString}}}},
-			"401": {Description: "The request is not signed with the signing secret of the app, or its signed timestamp is more than the max_age of the manifest from the time of the router"},
-			"404": {Description: "The provider app does not exist, or its connector does not accept events at this URL"},
+			"401": {Description: "The request is not signed with the signing secret of the app, or its signed timestamp is more than the max_age of the manifest from the time of the router. The response is the same if the provider app does not exist or its connector does not accept events at this URL."},
+			"404": {Description: "This deployment has no connectors, so it does not accept events at this URL"},
 			"413": {Description: "The event is larger than 256 KiB"},
 		},
 	})
@@ -694,9 +708,8 @@ func documentHandWritten(api huma.API) {
 			"connector whose manifest declares channel.handshake answers it. The verify token is the ID of the " +
 			"provider app in the URL. The router still checks each event with the secret of the app. If hub.mode " +
 			"is subscribe, hub.verify_token is the ID of the provider app, and hub.challenge has only digits, the " +
-			"response is the challenge as text/plain. For another connector, a provider app that does not exist, " +
-			"or a deployment without connectors, the response is a 405. It has no authentication. Only the " +
-			"provider calls it.",
+			"response is the challenge as text/plain. In every other case, for example a query that does not " +
+			"match or a provider app that does not exist, the response is a 405. It has no authentication. Only the provider calls it.",
 		Security: []map[string][]string{},
 		Parameters: []*huma.Param{
 			{Name: "connector_id", In: "path", Description: "The ID of the connector of the provider app, for example whatsapp.", Required: true, Schema: &huma.Schema{Type: huma.TypeString}},
@@ -707,8 +720,7 @@ func documentHandWritten(api huma.API) {
 		},
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The challenge", Content: map[string]*huma.MediaType{"text/plain": {Schema: &huma.Schema{Type: huma.TypeString}}}},
-			"404": {Description: "The query does not match the handshake of this URL: another mode or token, or a challenge that does not have only digits"},
-			"405": {Description: "This connector or this deployment does not answer a handshake at this URL"},
+			"405": {Description: "This URL does not answer the query: the query does not match the handshake, the provider app does not exist, its connector has no handshake, or the deployment has no connectors."},
 		},
 	})
 	document.AddOperation(&huma.Operation{

@@ -316,7 +316,7 @@ func (s *ShardedStoreSuite) TestOneRouterOfAShardReconcilesAtATime() {
 	other, err := s.store.GlobalDB().Conn(s.ctx)
 	s.Require().NoError(err)
 	defer other.Close()
-	_, err = other.ExecContext(s.ctx, "SELECT pg_advisory_lock(hashtextextended('limit_grant_reconciles:here', 0))")
+	_, err = other.ExecContext(s.ctx, "SELECT pg_advisory_lock((?)::bigint)", AdvisoryLockKey(0, "limit_grant_reconciles", "here"))
 	s.Require().NoError(err)
 
 	added, err := s.store.LimitGrantUses.Reconcile(s.ctx)
@@ -325,7 +325,7 @@ func (s *ShardedStoreSuite) TestOneRouterOfAShardReconcilesAtATime() {
 	s.Equal(1, s.reconcile(s.other), "another shard's reconcile is not held up")
 	s.EqualValues(5, s.used(grant.ID))
 
-	_, err = other.ExecContext(s.ctx, "SELECT pg_advisory_unlock(hashtextextended('limit_grant_reconciles:here', 0))")
+	_, err = other.ExecContext(s.ctx, "SELECT pg_advisory_unlock((?)::bigint)", AdvisoryLockKey(0, "limit_grant_reconciles", "here"))
 	s.Require().NoError(err)
 	s.Equal(1, s.reconcile(s.store))
 	s.EqualValues(75, s.used(grant.ID))

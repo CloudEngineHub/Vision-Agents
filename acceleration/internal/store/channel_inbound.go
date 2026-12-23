@@ -366,8 +366,7 @@ func (r *ChannelInbounds) Fail(ctx context.Context, claimed ChannelInbound, at t
 // lockChannelInboundDelivery locks claimed's delivery until tx ends, so of two messages of it
 // given up at once on two routers, the second sees what the first did.
 func lockChannelInboundDelivery(ctx context.Context, tx bun.Tx, claimed ChannelInbound) error {
-	key := "channel_thread_inbound/" + claimed.CustomerID + "/" + claimed.ConnectorID + "/" + claimed.Forward.ID
-	if err := lockUntilCommit(ctx, tx, key, 0); err != nil {
+	if err := lockUntilCommit(ctx, tx, 0, "channel_thread_inbound", claimed.CustomerID, claimed.ConnectorID, claimed.Forward.ID); err != nil {
 		return fmt.Errorf("store: fail channel inbound: %w", err)
 	}
 	return nil

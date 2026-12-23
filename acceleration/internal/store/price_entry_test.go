@@ -230,7 +230,7 @@ func (s *StoreSuite) TestAWriteThatWaitsOutThePriceListsLockIsBusy() {
 	held, err := s.store.GlobalDB().BeginTx(s.ctx, nil)
 	s.Require().NoError(err)
 	defer held.Rollback() //nolint:errcheck // the lock goes with the transaction
-	_, err = held.ExecContext(s.ctx, "SELECT pg_advisory_xact_lock(hashtextextended('router.prices', 0))")
+	_, err = held.ExecContext(s.ctx, pricesLock, pricesLockKey)
 	s.Require().NoError(err)
 
 	_, _, _, err = s.store.PriceChanges.Insert(s.ctx, apiChange("busy", "key-busy", priced("a", 0.5)), accept)
@@ -254,7 +254,7 @@ func (s *StoreSuite) TestACancelThatWaitedPastTheChangesTimeIsRefused() {
 	held, err := s.store.GlobalDB().BeginTx(s.ctx, nil)
 	s.Require().NoError(err)
 	defer held.Rollback() //nolint:errcheck // the lock goes with the transaction
-	_, err = held.ExecContext(s.ctx, "SELECT pg_advisory_xact_lock(hashtextextended('router.prices', 0))")
+	_, err = held.ExecContext(s.ctx, pricesLock, pricesLockKey)
 	s.Require().NoError(err)
 
 	cancelled := make(chan error, 1)
@@ -277,7 +277,7 @@ func (s *StoreSuite) whileWaitingForPrices(write func()) time.Time {
 	held, err := s.store.GlobalDB().BeginTx(s.ctx, nil)
 	s.Require().NoError(err)
 	defer held.Rollback() //nolint:errcheck // the lock goes with the transaction
-	_, err = held.ExecContext(s.ctx, "SELECT pg_advisory_xact_lock(hashtextextended('router.prices', 0))")
+	_, err = held.ExecContext(s.ctx, pricesLock, pricesLockKey)
 	s.Require().NoError(err)
 
 	done := make(chan struct{})

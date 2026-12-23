@@ -306,12 +306,14 @@ type recordingLine struct {
 	transferred []string
 }
 
-func (l *recordingLine) Transfer(_ context.Context, to string) error {
+func (l *recordingLine) Transfer(_ context.Context, to string, _ time.Duration) (string, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.transferred = append(l.transferred, to)
-	return nil
+	return "", nil
 }
+
+func (l *recordingLine) StopRinging(context.Context, string) {}
 
 func (l *recordingLine) Placed() bool { return true }
 

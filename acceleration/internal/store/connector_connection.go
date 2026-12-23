@@ -225,15 +225,28 @@ func (r *ConnectorConnections) Insert(ctx context.Context, registry core.Registr
 
 // Get returns one live connection of the customer's.
 func (r *ConnectorConnections) Get(ctx context.Context, customerID, id string) (ConnectorConnection, error) {
+	return r.get(ctx, customerID, id, true)
+}
+
+// GetAny returns one connection of the customer's, live or soft deleted, for a revoke of a grant that a consent held
+// for its user, which reads the connection's scheme and inputs after the connection was deleted too.
+func (r *ConnectorConnections) GetAny(ctx context.Context, customerID, id string) (ConnectorConnection, error) {
+	return r.get(ctx, customerID, id, false)
+}
+
+// get returns one connection of the customer's, only a live one when live is set.
+func (r *ConnectorConnections) get(ctx context.Context, customerID, id string, live bool) (ConnectorConnection, error) {
 	if customerID == "" || id == "" {
 		return ConnectorConnection{}, stack.Wrap(errors.New("store: a customer and a connection id are required"))
 	}
 	var connection ConnectorConnection
-	err := r.store.global.NewSelect().Model(&connection).
+	query := r.store.global.NewSelect().Model(&connection).
 		Where("customer_id = ?", customerID).
-		Where("id = ?", id).
-		Where("deleted_at IS NULL").
-		Scan(ctx)
+		Where("id = ?", id)
+	if live {
+		query = query.Where("deleted_at IS NULL")
+	}
+	err := query.Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ConnectorConnection{}, stack.Wrap(fmt.Errorf("%w: %s", ErrNoConnectorConnection, id))
 	}
@@ -456,6 +469,17 @@ type DeletedConnection struct {
 	OwnerType   string
 	// HadGrant says it still held stored credentials, which the delete revoked.
 	HadGrant bool
+	// AuthScheme, Inputs and Consents are set by DeleteUser alone: the connection's scheme and inputs, and the used
+	// attempts the delete removed with it, so a grant one of them held for its user to confirm can still be revoked.
+	AuthScheme string
+	Inputs     map[string]string
+	Consents   []ConnectorAuthorizationAttempt
+}
+
+// Connection is the removed connection with the fields that revoking a grant at its provider reads, as DeleteUser
+// found them, for the customer that owned it.
+func (c DeletedConnection) Connection(customerID string) ConnectorConnection {
+	return ConnectorConnection{ID: c.ID, CustomerID: customerID, ConnectorID: c.ConnectorID, AuthScheme: c.AuthScheme, Inputs: c.Inputs}
 }
 
 // connectionsArgs are a ShardJobDeleteInvocations job's: the connections deleted.
@@ -516,13 +540,15 @@ func (r *ConnectorConnections) DeleteUser(ctx context.Context, customerID, userI
 	var deleted []DeletedConnection
 	err := r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var rows []struct {
-			ID          string `bun:"id"`
-			ConnectorID string `bun:"connector_id"`
-			OwnerType   string `bun:"owner_type"`
-			HadGrant    bool   `bun:"had_grant"`
+			ID          string            `bun:"id"`
+			ConnectorID string            `bun:"connector_id"`
+			OwnerType   string            `bun:"owner_type"`
+			HadGrant    bool              `bun:"had_grant"`
+			AuthScheme  string            `bun:"auth_scheme"`
+			Inputs      map[string]string `bun:"inputs,type:jsonb"`
 		}
 		err := tx.NewSelect().Model((*ConnectorConnection)(nil)).
-			Column("cc.id", "cc.connector_id", "cc.owner_type").
+			Column("cc.id", "cc.connector_id", "cc.owner_type", "cc.auth_scheme", "cc.inputs").
 			ColumnExpr("cc.credentials_sealed <> ''::bytea AS had_grant").
 			Where("cc.customer_id = ?", customerID).
 			Where("cc.owner_type = ?", OwnerUser).
@@ -538,7 +564,8 @@ func (r *ConnectorConnections) DeleteUser(ctx context.Context, customerID, userI
 		ids := make([]string, 0, len(rows))
 		for _, row := range rows {
 			ids = append(ids, row.ID)
-			deleted = append(deleted, DeletedConnection{ID: row.ID, ConnectorID: row.ConnectorID, OwnerType: row.OwnerType, HadGrant: row.HadGrant})
+			deleted = append(deleted, DeletedConnection{ID: row.ID, ConnectorID: row.ConnectorID, OwnerType: row.OwnerType,
+				HadGrant: row.HadGrant, AuthScheme: row.AuthScheme, Inputs: row.Inputs})
 		}
 		// Invocations in the shards' databases name their connection with no foreign key, so
 		// each shard deletes its own in a job queued with the delete (ShardJobDeleteInvocations).
@@ -548,10 +575,20 @@ func (r *ConnectorConnections) DeleteUser(ctx context.Context, customerID, userI
 				return fmt.Errorf("store: delete a user's connector invocations: %w", err)
 			}
 		}
-		// Attempts reference their connection with no cascade, so they go first.
-		if _, err := tx.NewDelete().Model((*ConnectorAuthorizationAttempt)(nil)).
-			Where("caa.connection_id IN (?)", bun.In(ids)).Exec(ctx); err != nil {
+		// Attempts reference their connection with no cascade, so they go first. The used ones come back as the
+		// delete removed them, so a grant that a callback held in one just before is in what comes back.
+		var attempts []ConnectorAuthorizationAttempt
+		if err := tx.NewDelete().Model((*ConnectorAuthorizationAttempt)(nil)).
+			Where("caa.connection_id IN (?)", bun.In(ids)).
+			Returning("caa.*").Scan(ctx, &attempts); err != nil {
 			return fmt.Errorf("store: delete a user's authorization attempts: %w", err)
+		}
+		for _, attempt := range attempts {
+			if attempt.ConsumedAt == nil {
+				continue
+			}
+			at := slices.IndexFunc(deleted, func(connection DeletedConnection) bool { return connection.ID == attempt.ConnectionID })
+			deleted[at].Consents = append(deleted[at].Consents, attempt)
 		}
 		if err := deleteEventSubscriptions(ctx, tx, customerID, ids); err != nil {
 			return err

@@ -77,6 +77,14 @@ type ChildAgent struct {
 	MaxToolRounds int `json:"max_tool_rounds,omitempty"`
 }
 
+// SessionMemoryScope is the memory a session's conversation is kept under, as it is stored in
+// agent_sessions.memory_scope: the memory user id, app id and filter it was opened with.
+type SessionMemoryScope struct {
+	UserID string            `json:"user_id,omitempty"`
+	AppID  string            `json:"app_id,omitempty"`
+	Filter map[string]string `json:"filter,omitempty"`
+}
+
 // ConnectorBinding is one connector an agent config may call tools of, as it is stored in
 // agent_configs.connectors.
 //

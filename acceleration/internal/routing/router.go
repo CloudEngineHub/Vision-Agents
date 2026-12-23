@@ -752,14 +752,11 @@ func (r *Router[P]) Resolve(ctx context.Context, target string, languageHints []
 	if instances := r.config.Instances(target); len(instances) > 0 {
 		return r.candidates(ctx, instances), nil
 	}
-
-	alias, ok := r.config.Aliases[target]
-	if !ok {
-		if instead, retired := r.config.Retired[target]; retired {
-			return nil, Refused(stack.Wrap(fmt.Errorf("the target %q is retired: use %q", target, instead)))
-		}
-		return nil, Refused(stack.Wrap(fmt.Errorf("the target %q does not exist", quotes.Value(target))))
+	if err := r.config.checkShortcut(target); err != nil {
+		return nil, err
 	}
+
+	alias := r.config.Aliases[target]
 
 	var matching []ProviderConfig
 	for _, provider := range r.config.Providers {

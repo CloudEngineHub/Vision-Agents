@@ -211,8 +211,9 @@ const (
 	// runs first, and the HTTP drain gets the rest of shutdownGrace, so both fit inside the
 	// orchestrator's termination grace period.
 	phoneHangupGrace = 5 * time.Second
-	// legFlushTimeout bounds the last write of the call legs the leg sweep still holds, once
-	// the HTTP and session drains are over: one insert a leg, of at most a few, normally.
+	// legFlushTimeout bounds what StopLegSweep does once the HTTP and session drains are over: the
+	// last write of the call legs the leg sweep still holds (one insert a leg, of at most a few,
+	// normally), then the wait for transfer hang-ups that are still running.
 	legFlushTimeout = 5 * time.Second
 	// usageDrainTimeout is how long the usage writer has to write what is queued once
 	// everything that records has stopped: it starts after the HTTP drain, any session drain

@@ -117,16 +117,18 @@ func (s *StoreSuite) TestCreatingAnAttemptDeletesOnlyTheCustomersExpiredOnes() {
 	expired := s.attempt(mine, "expired")
 	open := s.attempt(mine, "open")
 	theirsExpired := s.attempt(theirs, "theirs")
+	used := s.consumed(mine, "used")
 	s.expire(expired.ID)
 	s.expire(theirsExpired.ID)
+	s.expire(used.ID)
 
 	fresh := s.attempt(mine, "new")
 
 	var left []string
 	s.Require().NoError(s.store.GlobalDB().NewSelect().Table("connector_authorization_attempts").
 		Column("id").Scan(s.ctx, &left))
-	s.ElementsMatch([]string{open.ID, theirsExpired.ID, fresh.ID}, left,
-		"another customer's expired attempt waits for that customer's next one")
+	s.ElementsMatch([]string{open.ID, theirsExpired.ID, used.ID, fresh.ID}, left,
+		"another customer's expired attempt waits for that customer's next one, and a used one for the prune")
 }
 
 func (s *StoreSuite) TestAnAttemptForAnotherCustomersConnectionIsRefused() {
@@ -317,4 +319,193 @@ func (s *StoreSuite) TestConnectorAuthorizationAttemptQueryBudgets() {
 		_, err := s.store.ConnectorAuthorizationAttempts.Consume(s.ctx, "consume")
 		s.Require().NoError(err)
 	}), "Consume")
+	s.Equal(1, s.countQueries(func() {
+		_, err := s.store.ConnectorAuthorizationAttempts.ExpiredConsumed(s.ctx, 10)
+		s.Require().NoError(err)
+	}), "ExpiredConsumed")
+	s.Equal(1, s.countQueries(func() {
+		_, err := s.store.ConnectorAuthorizationAttempts.ConsumedOfConnector(s.ctx, "acme-app", connection.ConnectorID)
+		s.Require().NoError(err)
+	}), "ConsumedOfConnector")
+	s.Equal(1, s.countQueries(func() {
+		s.Require().NoError(s.store.ConnectorAuthorizationAttempts.Delete(s.ctx, "acme-app", handed.ID))
+	}), "Delete")
+}
+
+// TestAHeldGrantIsReadAndTakenOnlyWhileItsAttemptIsConsumedAndLive: an open attempt has no held
+// grant yet, a consumed one holds it until it is taken, expires or loses its connection.
+func (s *StoreSuite) TestAHeldGrantIsReadAndTakenOnlyWhileItsAttemptIsConsumedAndLive() {
+	attempts := s.store.ConnectorAuthorizationAttempts
+	connection := s.connection("acme-app", nil)
+	open := s.attempt(connection, "open-state")
+	held, expired, deleted := s.consumed(connection, "held-state"), s.consumed(connection, "expired-state"),
+		s.consumed(s.connection("acme-app", nil), "deleted-state")
+	s.expire(expired.ID)
+	s.Require().NoError(s.store.ConnectorConnections.Delete(s.ctx, "acme-app", deleted.ConnectionID))
+
+	for _, refused := range []ConnectorAuthorizationAttempt{open, expired, deleted} {
+		_, err := attempts.GetConsumed(s.ctx, refused.ID)
+		s.ErrorIs(err, ErrNoAuthorizationAttempt, refused.StateHash)
+		s.ErrorIs(attempts.Hold(s.ctx, refused.ID, refused.AttemptSealed, []byte("held"), 1, nil), ErrNoAuthorizationAttempt)
+		s.ErrorIs(attempts.Take(s.ctx, refused.ID, refused.AttemptSealed), ErrNoAuthorizationAttempt)
+	}
+	s.ErrorIs(attempts.Hold(s.ctx, held.ID, []byte("another blob"), []byte("held"), 1, nil), ErrNoAuthorizationAttempt)
+	s.Require().NoError(attempts.Hold(s.ctx, held.ID, held.AttemptSealed, []byte("held"), 1, nil))
+	read, err := attempts.GetConsumed(s.ctx, held.ID)
+	s.Require().NoError(err)
+	s.Equal([]byte("held"), read.AttemptSealed)
+	s.ErrorIs(attempts.Take(s.ctx, held.ID, held.AttemptSealed), ErrNoAuthorizationAttempt, "the blob it read was replaced")
+	s.Require().NoError(attempts.Take(s.ctx, held.ID, read.AttemptSealed))
+	_, err = attempts.GetConsumed(s.ctx, held.ID)
+	s.ErrorIs(err, ErrNoAuthorizationAttempt, "a taken grant is gone")
+}
+
+func (s *StoreSuite) TestConfirmationsRacingFromOneReadTakeTheGrantExactlyOnce() {
+	held := s.consumed(s.connection("acme-app", nil), "raced-state")
+
+	const confirmations = 16
+	errs := make([]error, confirmations)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range errs {
+		wg.Go(func() {
+			<-start
+			errs[i] = s.store.ConnectorAuthorizationAttempts.Take(s.ctx, held.ID, held.AttemptSealed)
+		})
+	}
+	close(start)
+	wg.Wait()
+
+	won := 0
+	for _, err := range errs {
+		if err == nil {
+			won++
+			continue
+		}
+		s.ErrorIs(err, ErrNoAuthorizationAttempt)
+	}
+	s.Equal(1, won)
+}
+
+// The prune deletes every expired attempt that no callback used, of every app. It keeps each attempt that has not
+// expired, and an expired one a callback used, whose grant the caller revokes before it deletes it.
+func (s *StoreSuite) TestAPruneDeletesTheExpiredUnusedAttemptsAndKeepsTheRest() {
+	attempts := s.store.ConnectorAuthorizationAttempts
+	held := s.consumed(s.connection("acme-app", nil), "expired-held-state")
+	s.Require().NoError(attempts.Hold(s.ctx, held.ID, held.AttemptSealed, []byte("held"), 1, nil))
+	open := s.attempt(s.connection("beta-app", nil), "expired-open-state")
+	live := s.attempt(s.connection("acme-app", nil), "live-open-state")
+	s.expire(held.ID)
+	s.expire(open.ID)
+
+	removed, err := attempts.Prune(s.ctx)
+
+	s.Require().NoError(err)
+	s.Equal(int64(1), removed)
+	s.False(s.attemptStored(open.ID), "another app's expired attempt is gone")
+	s.True(s.attemptStored(held.ID), "an expired grant waits for its revoke")
+	s.True(s.attemptStored(live.ID), "a live attempt stays")
+}
+
+// A backlog of expired attempts larger than one statement's batch is deleted whole, and the count says so.
+func (s *StoreSuite) TestAPruneDeletesABacklogOfMoreThanOneBatch() {
+	attempts := s.store.ConnectorAuthorizationAttempts
+	s.inSmallBatches()
+	var expired []string
+	for _, state := range []string{"backlog-1", "backlog-2", "backlog-3"} {
+		expired = append(expired, s.attempt(s.connection("acme-app", nil), state).ID)
+	}
+	live := s.attempt(s.connection("acme-app", nil), "backlog-live")
+	for _, id := range expired {
+		s.expire(id)
+	}
+
+	removed, err := attempts.Prune(s.ctx)
+
+	s.Require().NoError(err)
+	s.Equal(int64(3), removed)
+	for _, id := range expired {
+		s.False(s.attemptStored(id), "every expired attempt is gone, not only the first batch")
+	}
+	s.True(s.attemptStored(live.ID))
+}
+
+// ExpiredConsumed reads the expired attempts a callback used, of every app and of a deleted connection too, at most
+// the limit, and none that is unused or live.
+func (s *StoreSuite) TestExpiredConsumedReadsOnlyTheUsedExpiredAttempts() {
+	attempts := s.store.ConnectorAuthorizationAttempts
+	acme, beta := s.consumed(s.connection("acme-app", nil), "acme-used"), s.consumed(s.connection("beta-app", nil), "beta-used")
+	deleted := s.consumed(s.connection("acme-app", nil), "deleted-used")
+	unused := s.attempt(s.connection("acme-app", nil), "unused")
+	live := s.consumed(s.connection("acme-app", nil), "live-used")
+	for _, id := range []string{acme.ID, beta.ID, deleted.ID, unused.ID} {
+		s.expire(id)
+	}
+	s.Require().NoError(s.store.ConnectorConnections.Delete(s.ctx, "acme-app", deleted.ConnectionID))
+
+	read, err := attempts.ExpiredConsumed(s.ctx, 10)
+	s.Require().NoError(err)
+	first, err := attempts.ExpiredConsumed(s.ctx, 2)
+	s.Require().NoError(err)
+
+	s.ElementsMatch([]string{acme.ID, beta.ID, deleted.ID}, attemptIDs(read))
+	s.Len(first, 2, "no more than the limit")
+	s.NotContains(attemptIDs(read), live.ID)
+}
+
+// ConsumedOfConnector reads the used attempts, expired or not, of each connection of the app to one connector, whoever
+// owns it and deleted or not, and no unused one, another connector's or another app's.
+func (s *StoreSuite) TestConsumedOfConnectorReadsTheUsedAttemptsOfTheConnectorsConnections() {
+	app, user := s.connection("acme-app", nil), s.connection("acme-app", userOwned("alice"))
+	used, expired := s.consumed(app, "app-state"), s.consumed(user, "user-state")
+	s.expire(expired.ID)
+	s.attempt(app, "unused-state")
+	s.consumed(s.lineConnection("acme-app", lineManifest), "line-state")
+	s.consumed(s.connection("beta-app", nil), "beta-state")
+	deleted := s.connection("acme-app", nil)
+	ofDeleted := s.consumed(deleted, "deleted-state")
+	s.Require().NoError(s.store.ConnectorConnections.Delete(s.ctx, "acme-app", deleted.ID))
+
+	read, err := s.store.ConnectorAuthorizationAttempts.ConsumedOfConnector(s.ctx, "acme-app", app.ConnectorID)
+
+	s.Require().NoError(err)
+	s.ElementsMatch([]string{used.ID, expired.ID, ofDeleted.ID}, attemptIDs(read))
+}
+
+// Delete deletes one attempt of its own app, in any state.
+func (s *StoreSuite) TestDeleteDeletesOnlyTheAppsOwnAttempt() {
+	attempts := s.store.ConnectorAuthorizationAttempts
+	named, sibling := s.consumed(s.connection("acme-app", nil), "named-state"), s.attempt(s.connection("acme-app", nil), "sibling-state")
+
+	s.ErrorIs(attempts.Delete(s.ctx, "beta-app", named.ID), ErrNoAuthorizationAttempt)
+	s.True(s.attemptStored(named.ID), "another app does not delete it")
+	s.Require().NoError(attempts.Delete(s.ctx, "acme-app", named.ID))
+	s.False(s.attemptStored(named.ID))
+	s.True(s.attemptStored(sibling.ID), "only the attempt named is deleted")
+	s.ErrorIs(attempts.Delete(s.ctx, "acme-app", named.ID), ErrNoAuthorizationAttempt, "it is gone")
+}
+
+// attemptIDs is the id of each attempt.
+func attemptIDs(attempts []ConnectorAuthorizationAttempt) []string {
+	ids := make([]string, 0, len(attempts))
+	for _, attempt := range attempts {
+		ids = append(ids, attempt.ID)
+	}
+	return ids
+}
+
+// attemptStored reports whether the row of attempt id is in the table, whatever its state.
+func (s *StoreSuite) attemptStored(id string) bool {
+	var stored int
+	s.Require().NoError(s.store.GlobalDB().QueryRowContext(s.ctx,
+		"SELECT count(*) FROM connector_authorization_attempts WHERE id = ?", id).Scan(&stored))
+	return stored == 1
+}
+
+// consumed stores an attempt under state and consumes it, as a callback does.
+func (s *StoreSuite) consumed(connection ConnectorConnection, state string) ConnectorAuthorizationAttempt {
+	created := s.attempt(connection, state)
+	_, err := s.store.ConnectorAuthorizationAttempts.Consume(s.ctx, state)
+	s.Require().NoError(err)
+	return created
 }

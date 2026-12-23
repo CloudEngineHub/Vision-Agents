@@ -257,10 +257,11 @@ func run(options options, logger *slog.Logger) error {
 
 	// Telephony is only wired when the agent has a number to act from: a call in a
 	// browser has nowhere to transfer anyone to and no keypad to press.
-	line, tools, err := buildTelephony(ctx, options, routers.store, logger)
+	line, tools, stopTelephony, err := buildTelephony(ctx, options, routers.store, logger)
 	if err != nil {
 		return err
 	}
+	defer stopTelephony()
 
 	voiceAgent, err := agent.New(agent.Options{
 		Edge:           edge,
@@ -362,36 +363,37 @@ func run(options options, logger *slog.Logger) error {
 //
 // The tools are returned alongside because they are only worth offering to a model that can
 // run them: a model told it may transfer, on a call with nowhere to transfer to, promises
-// the caller a person who never arrives.
+// the caller a person who never arrives. The returned function waits for the phones that are still
+// being hung up.
 func buildTelephony(
 	ctx context.Context,
 	options options,
 	numbers *store.Store,
 	logger *slog.Logger,
-) (agent.Telephony, harness.Tools, error) {
+) (agent.Telephony, harness.Tools, func(), error) {
 	if strings.TrimSpace(options.number) == "" {
-		return nil, harness.Tools{}, nil
+		return nil, harness.Tools{}, func() {}, nil
 	}
 	if numbers == nil {
-		return nil, harness.Tools{}, fmt.Errorf(
+		return nil, harness.Tools{}, nil, fmt.Errorf(
 			"transferring needs %s, because it is the record of who holds %s",
 			postgresEnvVar, options.number)
 	}
 
 	tools, err := harness.LoadTools(options.toolsFile)
 	if err != nil {
-		return nil, harness.Tools{}, err
+		return nil, harness.Tools{}, nil, err
 	}
 
 	config, err := phone.LoadConfig(os.Getenv(phoneConfigEnvVar))
 	if err != nil {
-		return nil, harness.Tools{}, err
+		return nil, harness.Tools{}, nil, err
 	}
 	stream, err := phone.NewStream(phone.StreamOptions{
 		APIKey: os.Getenv("STREAM_API_KEY"), APISecret: os.Getenv("STREAM_API_SECRET"),
 	})
 	if err != nil {
-		return nil, harness.Tools{}, err
+		return nil, harness.Tools{}, nil, err
 	}
 	service, err := phone.NewService(phone.ServiceOptions{
 		Registry: vendors.Registry(config),
@@ -400,7 +402,7 @@ func buildTelephony(
 		Logger:   logger,
 	})
 	if err != nil {
-		return nil, harness.Tools{}, err
+		return nil, harness.Tools{}, nil, err
 	}
 
 	return service.Line(ctx, phone.LineOptions{
@@ -410,7 +412,7 @@ func buildTelephony(
 		CallType:     options.callType,
 		Vendor:       options.vendor,
 		VendorCallID: options.vendorCallID,
-	}), tools, nil
+	}), tools, func() { service.StopLegSweep(context.WithoutCancel(ctx)) }, nil
 }
 
 // invite opens a browser on a link that joins the call, because an agent alone in a call

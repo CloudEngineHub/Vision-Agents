@@ -602,10 +602,42 @@ func (c ModalityConfig) recordedAdvice() string {
 	return "for a recording, use " + strings.Join(recorded, " or ") + " or a batch model"
 }
 
+// UnknownTargetError is a target that names no model or shortcut of this deployment. Instead is
+// the target that replaced it when it was retired, and empty otherwise.
+type UnknownTargetError struct {
+	Target, Instead string
+}
+
+func (e *UnknownTargetError) Error() string {
+	if e.Instead != "" {
+		return fmt.Sprintf("the target %q is retired: use %q", e.Target, e.Instead)
+	}
+	return fmt.Sprintf("the target %q does not exist", quotes.Value(e.Target))
+}
+
+// CheckTarget refuses a target that is neither a provider/model nor a shortcut of this
+// deployment, with an UnknownTargetError. An empty target passes, because the router picks one.
+// A vendor's name alone is refused: only a priority list may hold one.
+func (c ModalityConfig) CheckTarget(target string) error {
+	if target == "" || len(c.Instances(target)) > 0 {
+		return nil
+	}
+	return c.checkShortcut(target)
+}
+
+// checkShortcut refuses a target that is no shortcut, for a caller that found no instances of it.
+func (c ModalityConfig) checkShortcut(target string) error {
+	if _, ok := c.Aliases[target]; ok {
+		return nil
+	}
+	return Refused(stack.Wrap(&UnknownTargetError{Target: target, Instead: c.Retired[target]}))
+}
+
 // Live refuses a live session pinned to a batch-only model, or to a shortcut every
 // candidate of which is one, which the vendor's streaming endpoint would turn away only
-// once dialled. It names the live models and shortcuts to use instead. A vendor, and a
-// shortcut with a live candidate, pass: routing keeps them to their live models.
+// once dialled. It names the live models and shortcuts to use instead. A shortcut with a live
+// candidate passes. A vendor in a priority list passes too, because routing keeps it to its live
+// models. A target that does not exist passes here: CheckTarget refuses it.
 func (c ModalityConfig) Live(target string) error {
 	if alias, ok := c.Aliases[target]; ok {
 		if !c.batchOnly(alias) {

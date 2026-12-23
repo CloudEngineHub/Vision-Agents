@@ -33,7 +33,6 @@ func (s *APIErrorDelegatesSuite) TestEveryConstructorBuildsTheFailureOfItsApierr
 	s.Equal(apierr.Unavailable("x"), unavailable("x"))
 	s.Equal(apierr.NotConfigured("f", "x"), notConfigured("f", "x"))
 	s.Equal(apierr.ToolNotConfigured(errors.New("x")), toolNotConfigured(errors.New("x")))
-	s.Equal(apierr.InvalidTimezone("x"), invalidTimezone("x"))
 	s.Equal(apierr.Internal(), internalError())
 	s.Equal(apierr.StatusError(http.StatusConflict, "x"), statusError(http.StatusConflict, "x"))
 }

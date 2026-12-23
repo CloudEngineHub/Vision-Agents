@@ -15,11 +15,14 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/suite"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/reqctx"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/appkeys"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/appkeys/appkeystest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
@@ -176,6 +179,338 @@ func (s *ConsentDataKeysSuite) TestAKeyFaultAtTheCallbackEndsInTheFailedRedirect
 	s.Equal(http.StatusFound, answer.Code)
 	_, err = s.db.ConnectorAuthorizationAttempts.GetByState(s.T().Context(), state)
 	s.ErrorIs(err, store.ErrNoAuthorizationAttempt, "the router that holds the key consumed it")
+}
+
+// A router that cannot open a consent's held grant while KMS is down answers a confirmation with
+// the retryable 503 and keeps the grant, so the same confirmation succeeds on the router that holds the key.
+func (s *ConsentDataKeysSuite) TestAKeyFaultAtAConfirmationIsA503AndKeepsTheGrant() {
+	warm := s.server(s.keys(true))
+	held := s.held(warm)
+	s.kms.Fail(errors.New("kms: the test's outage " + rand.Text()))
+
+	_, _, err := s.server(s.keys(true)).confirmConsent(s.T().Context(), held.session, held.user, held.ID, held.code)
+
+	s.Equal(errAttemptKeyUnavailable, err)
+	connection, status, err := warm.confirmConsent(s.T().Context(), held.session, held.user, held.ID, held.code)
+	s.Require().NoError(err)
+	s.Equal(s.connection.ID, connection)
+	s.Equal(consentConnected, status)
+}
+
+// The connection's stored grant is under the app's data key, which a router cannot open while KMS is down, so the
+// credential store fails a confirmation before its write runs. The held grant is stored nowhere, and the router
+// revokes it.
+func (s *ConsentDataKeysSuite) TestAHeldGrantWhoseWriteNeverRanIsRevoked() {
+	s.connectedAtARevokingRevision()
+	held := s.held(s.server(nil))
+	before := len(s.provider.Revoked())
+	s.kms.Fail(errors.New("kms: the test's outage " + rand.Text()))
+
+	_, status, err := s.server(s.keys(true)).confirmConsent(s.T().Context(), held.session, held.user, held.ID, held.code)
+
+	s.Require().NoError(err)
+	s.Equal(consentFailed, status)
+	s.Equal(heldGrantRevoked, s.provider.Revoked()[before:])
+}
+
+// writeLost runs the credential store's write and then says its reply was lost, as a connection that drops after a
+// commit does.
+type writeLost struct{ core.CredentialStore }
+
+func (w writeLost) Update(ctx context.Context, ref core.ConnectionRef,
+	fn func(state *core.CredentialState, checkpoint func() error) (bool, error)) error {
+	if err := w.CredentialStore.Update(ctx, ref, fn); err != nil {
+		return err
+	}
+	return errors.New("the reply of the write was lost")
+}
+
+// A write that failed after it ran may have landed, so the router does not revoke the grant it may have stored.
+func (s *ConsentDataKeysSuite) TestAHeldGrantWhoseWriteFailedAfterItRanIsNotRevoked() {
+	s.connectedAtARevokingRevision()
+	held := s.held(s.server(nil))
+	before := len(s.provider.Revoked())
+	router := s.server(s.keys(true))
+	router.credentials = writeLost{router.credentials}
+
+	_, status, err := router.confirmConsent(s.T().Context(), held.session, held.user, held.ID, held.code)
+
+	s.Require().NoError(err)
+	s.Equal(consentFailed, status)
+	s.Empty(s.provider.Revoked()[before:], "the write ran, so it may have landed")
+}
+
+// The caller of a user delete hangs up once the delete committed, while another open of the same data key is still
+// unwrapping it. The delete waits for that unwrap and still revokes the grant that a consent of the user held.
+func (s *ConsentDataKeysSuite) TestAUserDeleteWhoseCallerHangsUpAfterItCommittedRevokesTheGrantAConsentHeld() {
+	s.reviseToRevokeOnDelete()
+	owner := "owner-" + rand.Text()
+	s.connection = store.ConnectorConnection{CustomerID: s.app, ConnectorID: s.connection.ConnectorID, DefinitionRevision: 2,
+		OwnerType: store.OwnerUser, OwnerID: owner, AuthScheme: oauth2code.Name}
+	s.Require().NoError(s.db.ConnectorConnections.Insert(s.T().Context(), s.registry, &s.connection))
+	held := s.held(s.server(s.keys(true)))
+	used, err := s.db.ConnectorAuthorizationAttempts.ConsumedOfConnector(s.T().Context(), s.app, s.connection.ConnectorID)
+	s.Require().NoError(err)
+	s.Require().Len(used, 1)
+	s.Require().Equal(held.ID, used[0].ID)
+	row := used[0]
+	before := len(s.provider.Revoked())
+	router := s.server(s.keys(true))
+	s.kms.Hold()
+	s.T().Cleanup(s.kms.Release)
+	opened := s.kms.Unwraps()
+	unwrapping := make(chan struct{})
+	go func() {
+		defer close(unwrapping)
+		router.unconfirmedGrant(s.T().Context(), row)
+	}()
+	s.Require().Eventually(func() bool { return s.kms.Unwraps() > opened }, 5*time.Second, time.Millisecond,
+		"another open began to unwrap the app's data key")
+	gone, hangUp := context.WithCancel(reqctx.WithCustomer(s.T().Context(), s.app))
+	defer hangUp()
+	answered := make(chan error, 1)
+	go func() {
+		_, err := router.deleteUserConnections(gone, &deleteUserConnectionsRequest{UserID: owner})
+		answered <- err
+	}()
+	s.Require().Eventually(func() bool {
+		var left int
+		err := s.db.GlobalDB().QueryRowContext(s.T().Context(),
+			"SELECT count(*) FROM connector_connections WHERE customer_id = ? AND owner_id = ?", s.app, owner).Scan(&left)
+		return err == nil && left == 0
+	}, 5*time.Second, time.Millisecond, "the delete committed")
+
+	hangUp()
+
+	select {
+	case <-answered:
+		s.Fail("the delete answered before the unwrap it waits for ended")
+	case <-time.After(250 * time.Millisecond):
+	}
+	s.kms.Release()
+	select {
+	case err := <-answered:
+		s.NoError(err)
+	case <-time.After(5 * time.Second):
+		s.FailNow("the delete did not answer")
+	}
+	<-unwrapping
+	s.Equal(heldGrantRevoked, s.provider.Revoked()[before:])
+}
+
+// reviseToRevokeOnDelete makes the test's connector revoke the grants it leaves unstored, as revision 2.
+func (s *ConsentDataKeysSuite) reviseToRevokeOnDelete() {
+	latest, err := s.db.ConnectorDefinitions.Latest(s.T().Context(), s.app, s.connection.ConnectorID)
+	s.Require().NoError(err)
+	revoking := latest.Manifest
+	revoking.Revision++
+	revoking.RevokeOnDelete = true
+	revoking.Endpoints["revoke"] = s.provider.URL + fakeprovider.PathRevoke
+	_, err = s.db.ConnectorDefinitions.Revise(s.T().Context(), s.app, revoking)
+	s.Require().NoError(err)
+}
+
+// connectedAtARevokingRevision revises the connector as reviseToRevokeOnDelete does, and connects the test's connection
+// with a consent that stores its grant under the app's data key.
+func (s *ConsentDataKeysSuite) connectedAtARevokingRevision() {
+	s.reviseToRevokeOnDelete()
+	warm := s.server(s.keys(true))
+	s.Require().Contains(s.finished(warm, s.start(warm)).Header().Get("Location"), "status="+consentConnected)
+}
+
+func (s *ConsentDataKeysSuite) TestABackendActingForNobodyCannotConfirmAConsent() {
+	s.assertRefusedThenConfirmed(func(held heldConsent) (string, session.Owner, string) {
+		return held.session, session.Owner{CustomerID: s.app, Kind: auth.KindServer}, held.code
+	})
+}
+
+func (s *ConsentDataKeysSuite) TestAnotherUserCannotConfirmAConsent() {
+	s.assertRefusedThenConfirmed(func(held heldConsent) (string, session.Owner, string) {
+		return held.session, session.Owner{CustomerID: s.app, UserID: "user-" + rand.Text(), Kind: auth.KindAuthenticated}, held.code
+	})
+}
+
+func (s *ConsentDataKeysSuite) TestTheUserInAnotherAppCannotConfirmAConsent() {
+	s.assertRefusedThenConfirmed(func(held heldConsent) (string, session.Owner, string) {
+		return held.session, session.Owner{CustomerID: "app-" + rand.Text(), UserID: held.user.UserID, Kind: auth.KindAuthenticated},
+			held.code
+	})
+}
+
+func (s *ConsentDataKeysSuite) TestAnAnonymousCallerWithTheUsersIDCannotConfirmAConsent() {
+	s.assertRefusedThenConfirmed(func(held heldConsent) (string, session.Owner, string) {
+		return held.session, session.Owner{CustomerID: s.app, UserID: held.user.UserID, Kind: auth.KindAnonymous}, held.code
+	})
+}
+
+// A guest named as the session's user is another person than that user.
+func (s *ConsentDataKeysSuite) TestAGuestWithTheUsersIDCannotConfirmAConsent() {
+	s.assertRefusedThenConfirmed(func(held heldConsent) (string, session.Owner, string) {
+		return held.session, session.Owner{CustomerID: s.app, UserID: held.user.UserID, Kind: auth.KindGuest}, held.code
+	})
+}
+
+// The user's other session watches another conversation, so the consent of this one is not its to confirm.
+func (s *ConsentDataKeysSuite) TestAnotherSessionOfTheUserCannotConfirmAConsent() {
+	s.assertRefusedThenConfirmed(func(held heldConsent) (string, session.Owner, string) {
+		return "session-" + rand.Text(), held.user, held.code
+	})
+}
+
+func (s *ConsentDataKeysSuite) TestAnEmptyCodeDoesNotConfirmAConsent() {
+	s.assertRefusedThenConfirmed(func(held heldConsent) (string, session.Owner, string) {
+		return held.session, held.user, ""
+	})
+}
+
+// A caller whose user id nobody checked never confirms a consent, even one sealed for an anonymous session's user.
+func (s *ConsentDataKeysSuite) TestAnAnonymousCallerNeverConfirmsAConsent() {
+	router := s.server(s.keys(true))
+	held := s.heldFor(router, auth.KindAnonymous)
+
+	_, _, err := router.confirmConsent(s.T().Context(), held.session, held.user, held.ID, held.code)
+
+	s.Equal(errNoConsentToConfirm, err)
+}
+
+// A backend that watches the session acting for its user confirms as that user does.
+func (s *ConsentDataKeysSuite) TestABackendOnTheSessionActingForItsUserConfirmsAConsent() {
+	router := s.server(s.keys(true))
+	held := s.held(router)
+
+	connection, status, err := router.confirmConsent(s.T().Context(), held.session,
+		session.Owner{CustomerID: s.app, UserID: held.user.UserID, Kind: auth.KindServer}, held.ID, held.code)
+
+	s.Require().NoError(err)
+	s.Equal(s.connection.ID, connection)
+	s.Equal(consentConnected, status)
+}
+
+// A consent that a session begins with a native app return_url, with the setting on, is held for the session's
+// user, so the session waits for the confirmation; with an https return_url it is not.
+func (s *ConsentDataKeysSuite) TestOnlyAConsentThatWaitsForItsUserIsHeldForTheSession() {
+	s.Require().NoError(s.db.Policies.Upsert(s.T().Context(), &store.Policy{Scope: store.ScopeApp, ScopeID: s.app,
+		Document: store.PolicyDocument{RequireConsentConfirmation: new(true)}}))
+	consents := ConnectorConsents(s.db, s.registry, s.sealer, s.keys(true), consentPublicURL)
+	request := session.ConsentRequest{CustomerID: s.app, ConnectorID: s.connection.ConnectorID, UserID: "user-" + rand.Text(),
+		ReturnURL: "io.example.app:/done", SessionID: "session-" + rand.Text(), UserKind: auth.KindAuthenticated}
+
+	native, err := consents(s.T().Context(), request)
+	s.Require().NoError(err)
+	request.ReturnURL = "https://app.example/done"
+	https, err := consents(s.T().Context(), request)
+	s.Require().NoError(err)
+
+	s.True(native.Held)
+	s.False(https.Held)
+}
+
+// A session cannot begin a consent while the app policy, which says whether the consent waits for a confirmation,
+// cannot be read. The refusal is the retryable 503, since the same consent can begin once the policy reads again.
+func (s *ConsentDataKeysSuite) TestAnAppPolicyThatCannotBeReadIsARetryableRefusal() {
+	unread, cancel := context.WithCancel(s.T().Context())
+	cancel()
+
+	_, err := s.server(s.keys(true)).consents().confirmer(unread,
+		session.ConsentRequest{CustomerID: s.app, UserID: "user-" + rand.Text(), ReturnURL: "io.example.app:/done"})
+
+	refusal, refused := apierr.Of(err)
+	s.Require().True(refused, "%v", err)
+	s.Equal(http.StatusServiceUnavailable, refusal.Status())
+	s.Equal("unavailable", refusal.Code)
+	s.Equal("the router cannot read the app policy now: try again in a few minutes", refusal.Message)
+}
+
+// Confirmations that read the held grant at the same time store it once: one connects, and each
+// other gets the answer of a used code. Three rounds of eight make reads that overlap likely.
+func (s *ConsentDataKeysSuite) TestConfirmationsAtOnceStoreTheGrantOnce() {
+	router := s.server(s.keys(true))
+	for range 3 {
+		held := s.held(router)
+		statuses, errs := make([]string, 8), make([]error, 8)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i := range statuses {
+			wg.Go(func() {
+				<-start
+				_, statuses[i], errs[i] = router.confirmConsent(s.T().Context(), held.session, held.user, held.ID, held.code)
+			})
+		}
+		close(start)
+		wg.Wait()
+
+		s.ElementsMatch([]string{consentConnected, "", "", "", "", "", "", ""}, statuses)
+		s.ElementsMatch([]error{nil, errNoConsentToConfirm, errNoConsentToConfirm, errNoConsentToConfirm,
+			errNoConsentToConfirm, errNoConsentToConfirm, errNoConsentToConfirm, errNoConsentToConfirm}, errs)
+	}
+}
+
+// A consent that the backend began holds no grant, so its callback leaves nothing to confirm, even
+// for a backend acting for nobody with an empty code.
+func (s *ConsentDataKeysSuite) TestAConsentWithoutConfirmationHasNothingToConfirm() {
+	router := s.server(s.keys(true))
+	started := s.start(router)
+	s.Require().Contains(s.finished(router, started).Header().Get("Location"), "status="+consentConnected)
+
+	_, _, err := router.confirmConsent(s.T().Context(), "", session.Owner{CustomerID: s.app, Kind: auth.KindServer}, started.ID, "")
+
+	s.Equal(errNoConsentToConfirm, err)
+}
+
+// heldConsent is a consent whose grant waits, with the confirmation code its callback sent back, the session that
+// began it and that session's user.
+type heldConsent struct {
+	Authorization
+	code    string
+	session string
+	user    session.Owner
+}
+
+// held begins a consent that returns to a native app for a new session user, and finishes it at the provider.
+// It returns the authorization, the confirmation code that the callback sent back, that session and that user.
+func (s *ConsentDataKeysSuite) held(router *Server) heldConsent {
+	return s.heldFor(router, auth.KindAuthenticated)
+}
+
+// heldFor is held for a session user of kind.
+func (s *ConsentDataKeysSuite) heldFor(router *Server, kind auth.Kind) heldConsent {
+	user := session.Owner{CustomerID: s.app, UserID: "user-" + rand.Text(), Kind: kind}
+	waiting := confirmation{session: "session-" + rand.Text(), kind: user.Kind, user: user.UserID}
+	started, err := router.consents().begin(s.T().Context(), s.connection, nil, "io.example.app:/done", "", waiting)
+	s.Require().NoError(err)
+	finished := s.finished(router, started)
+	back, err := url.Parse(finished.Header().Get("Location"))
+	s.Require().NoError(err)
+	s.Require().Equal(consentAwaitingConfirmation, back.Query().Get("status"), finished.Body.String())
+	return heldConsent{Authorization: started, code: back.Query().Get("confirmation_code"), session: waiting.session, user: user}
+}
+
+// finished is the answer to the callback of a consent that router began, once the browser that handed it off
+// finished it at the provider.
+func (s *ConsentDataKeysSuite) finished(router *Server, started Authorization) *httptest.ResponseRecorder {
+	answer := s.handOffAnswer(router, started)
+	var handed struct {
+		AuthorizationURL string `json:"authorization_url"`
+	}
+	s.Require().NoError(json.Unmarshal(answer.Body.Bytes(), &handed))
+	callback, err := s.provider.Consent(handed.AuthorizationURL)
+	s.Require().NoError(err)
+	return s.callback(router, callback.Query().Get("state"), answer.Result().Cookies(), callback.Query().Get("code"))
+}
+
+// assertRefusedThenConfirmed checks that the confirmation that refused makes of a held consent gets the answer of a
+// wrong code, and that the consent's user on its session still confirms it after that.
+func (s *ConsentDataKeysSuite) assertRefusedThenConfirmed(refused func(heldConsent) (string, session.Owner, string)) {
+	router := s.server(s.keys(true))
+	held := s.held(router)
+	sessionID, by, code := refused(held)
+
+	_, _, err := router.confirmConsent(s.T().Context(), sessionID, by, held.ID, code)
+
+	s.Equal(errNoConsentToConfirm, err)
+	_, status, err := router.confirmConsent(s.T().Context(), held.session, held.user, held.ID, held.code)
+	s.Require().NoError(err)
+	s.Equal(consentConnected, status)
 }
 
 // The launch page and the handoff answer a key fault with fixed text, so neither the KMS error
@@ -531,7 +866,7 @@ func (s *ConsentDataKeysSuite) keys(seal bool) *appkeys.Keys {
 
 // start is the app's backend starting a consent for the test's connection.
 func (s *ConsentDataKeysSuite) start(router *Server) Authorization {
-	started, err := router.consents().begin(s.T().Context(), s.connection, nil, "", "")
+	started, err := router.consents().begin(s.T().Context(), s.connection, nil, "", "", confirmation{})
 	s.Require().NoError(err)
 	return started
 }
@@ -560,11 +895,15 @@ func (s *ConsentDataKeysSuite) handOffAnswer(router *Server, started Authorizati
 	return answer
 }
 
-// callback is the provider's redirect with state and a code it never issued, in the browser
-// that holds cookies.
-func (s *ConsentDataKeysSuite) callback(router *Server, state string, cookies []*http.Cookie) *httptest.ResponseRecorder {
+// callback sends the provider's redirect with state and cookies, as the browser does.
+// The code is one the provider never issued, unless the caller passes one.
+func (s *ConsentDataKeysSuite) callback(router *Server, state string, cookies []*http.Cookie, code ...string) *httptest.ResponseRecorder {
+	issued := "made-up-" + rand.Text()
+	if len(code) > 0 {
+		issued = code[0]
+	}
 	request := httptest.NewRequest(http.MethodGet, consentPublicURL+ConnectorCallbackPath+"?"+
-		url.Values{"state": {state}, "code": {"made-up-" + rand.Text()}}.Encode(), nil)
+		url.Values{"state": {state}, "code": {issued}}.Encode(), nil)
 	for _, cookie := range cookies {
 		request.AddCookie(cookie)
 	}

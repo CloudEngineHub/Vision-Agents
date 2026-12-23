@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/agentconfig"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
@@ -225,8 +226,8 @@ func (s *Server) createAgentConfig(ctx context.Context, request *createAgentConf
 	} else if !ok {
 		return nil, invalidRequest(message)
 	}
-	if message, ok := s.liveSTTComplaint(config, ""); !ok {
-		return nil, invalidRequest(message)
+	if failure := s.liveSTTComplaint(config, store.AgentConfig{}); failure != nil {
+		return nil, failure
 	}
 	if message, ok := s.llmFallbacksComplaint(config, nil); !ok {
 		return nil, invalidRequest(message)
@@ -431,8 +432,8 @@ func (s *Server) tryUpdateAgentConfig(ctx context.Context, request *updateAgentC
 	} else if !ok {
 		return nil, invalidRequest(message)
 	}
-	if message, ok := s.liveSTTComplaint(config, existing.Models.STT); !ok {
-		return nil, invalidRequest(message)
+	if failure := s.liveSTTComplaint(config, existing); failure != nil {
+		return nil, failure
 	}
 	if message, ok := s.llmFallbacksComplaint(config, existing.Models.LLMFallbacks); !ok {
 		return nil, invalidRequest(message)
@@ -789,21 +790,28 @@ func storeFailure(err error, taken APIError) error {
 	return err
 }
 
-// liveSTTComplaint refuses a voice config whose transcriber only a recording can use,
-// which a session would otherwise refuse only as it starts (sttrouter.Router.Live). A
-// config that speaks through an STS model, or is written to, opens no transcriber. was is
-// the stt the config held before this save: one the save leaves as it was is not refused,
-// so a config stored before the check stays editable, and its sessions are still refused
-// as they start.
-func (s *Server) liveSTTComplaint(config store.AgentConfig, was string) (string, bool) {
-	if s.streams == nil || s.streams.STT == nil || config.Models.STT == was ||
-		config.Models.STS != "" || config.Mode == store.AgentModeText {
-		return "", true
+// liveSTTComplaint refuses a voice config whose stt does not exist with a 400 `validation_failed`,
+// and one whose stt can only be used for recordings with a 400 `invalid_request`. A config with an
+// STS model, or a text config, opens no transcriber and passes. `was` is the config before this
+// save: an stt it already opened a transcriber with is not checked, so a config stored earlier
+// stays editable.
+func (s *Server) liveSTTComplaint(config, was store.AgentConfig) error {
+	if s.streams == nil || s.streams.STT == nil || !opensTranscriber(config) ||
+		opensTranscriber(was) && config.Models.STT == was.Models.STT {
+		return nil
+	}
+	if answer, refused := agentconfig.STTRefusal(agent.CheckSTT(s.streams.STT, config.Models.STT), "stt", agentconfig.STTOfRequest); refused {
+		return answer
 	}
 	if err := s.streams.STT.Live(sttrouter.Request{Target: config.Models.STT}); err != nil {
-		return err.Error(), false
+		return invalidRequest(err.Error())
 	}
-	return "", true
+	return nil
+}
+
+// opensTranscriber reports whether the sessions of config hear through a transcriber.
+func opensTranscriber(config store.AgentConfig) bool {
+	return config.Models.STS == "" && config.Mode != store.AgentModeText
 }
 
 // llmFallbacksComplaint refuses a fallback this deployment could never route. llm alone is

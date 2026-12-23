@@ -108,6 +108,9 @@ type machineCheck struct {
 	// unreported is what the session does at machineWait with no report: what it does when
 	// the vendor could not tell (Manager.Machine).
 	unreported func()
+	// reader decides from the caller's words on a call whose vendor reports nothing. Nil
+	// leaves it to the vendor. Set before the agent is built and never changed.
+	reader *machineReader
 }
 
 // holdHangUp keeps hangUp for when the check is over, reporting whether it did: only on a
@@ -162,8 +165,16 @@ func (s *Session) checked(carryOut bool) bool {
 // heardCaller ends the check once the phone caller said something the agent took as meant
 // for it, which no recording does. The agent calls it (agent.Options.OnHeard) before it
 // answers them: consume takes the words later, after a report or a hang-up may have come.
+//
+// A call with a machineReader hands the words to it and does not end the check, since a machine's
+// greeting also reaches the agent as words meant for it.
 func (s *Session) heardCaller(heard agent.Heard) {
-	if _, onPhone := phone.CallerNumber(heard.Participant.UserID); onPhone {
-		s.checked(false)
+	if _, onPhone := phone.CallerNumber(heard.Participant.UserID); !onPhone {
+		return
 	}
+	if s.machine.reader != nil {
+		s.machine.reader.heard(heard.Text, heard.LineID)
+		return
+	}
+	s.checked(false)
 }

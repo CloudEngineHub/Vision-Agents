@@ -4,12 +4,14 @@ package ledger_test
 
 import (
 	"context"
+	"math"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/suite"
+	"github.com/uptrace/bun"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage/ledger"
@@ -382,4 +384,31 @@ func (s *LedgerSuite) TestAMigrationThatWaitsPastTheReadTimeoutFinishes() {
 	defer released.Stop()
 
 	s.NoError(s.ledger.Migrate(s.ctx))
+}
+
+func (s *LedgerSuite) TestMinInt64AdvisoryLockKeysWorkInPostgres() {
+	minKey := int64(math.MinInt64)
+	err := s.ledger.DB().RunInTx(s.ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		return ledger.LockTiersKey(ctx, tx, minKey)
+	})
+	s.Require().NoError(err)
+
+	conn, err := s.ledger.DB().DB.Conn(s.ctx)
+	s.Require().NoError(err)
+	defer conn.Close()
+	locked, err := ledger.TryLockMigrations(s.ctx, conn, minKey)
+	s.Require().NoError(err)
+	s.Require().True(locked)
+
+	other, err := s.ledger.DB().DB.Conn(s.ctx)
+	s.Require().NoError(err)
+	defer other.Close()
+	locked, err = ledger.TryLockMigrations(s.ctx, other, minKey)
+	s.Require().NoError(err)
+	s.Require().False(locked)
+	s.Require().NoError(ledger.UnlockMigrations(s.ctx, conn, minKey))
+	locked, err = ledger.TryLockMigrations(s.ctx, other, minKey)
+	s.Require().NoError(err)
+	s.Require().True(locked)
+	s.Require().NoError(ledger.UnlockMigrations(s.ctx, other, minKey))
 }

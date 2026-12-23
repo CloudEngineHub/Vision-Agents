@@ -4,6 +4,7 @@ package omnichannel
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -304,6 +305,77 @@ func (s *CloserSuite) TestASessionReadsTheSummaryOnceTheCardHoldsIt() {
 	s.Require().Len(context, 2)
 	s.Contains(context[1].Content, s.fast.reply)
 	s.NotContains(context[1].Content, "where is my order 12?")
+}
+
+// cardSaid is a line where the person reads out their card, and cardRedacted that line as
+// the summary, the card and a later session are handed it.
+const (
+	cardSaid     = "my card is 4111 1111 1111 1111, exp 09/29, CVC 737"
+	cardRedacted = "my card is [card number removed], exp [expiry removed], CVC [code removed]"
+)
+
+// handed is the episodes a session reading the person's cards is handed.
+func (s *CloserSuite) handed(opened Opened) []told {
+	context, err := s.cards.Context(s.ctx, Reading{
+		CustomerID: s.customerID, AgentConfigID: s.config.ID, Person: Person{Kind: opened.Contact.Kind, Address: opened.Contact.Address},
+	})
+	s.Require().NoError(err)
+	s.Require().Len(context, 2)
+	var envelope struct {
+		Episodes []told `json:"episodes"`
+	}
+	s.Require().NoError(json.Unmarshal([]byte(context[1].Content), &envelope))
+	return envelope.Episodes
+}
+
+// A card number the person said is taken out of the lines the model summarizes, and out of
+// the summary it writes back, so the card holds none and a later session is handed none.
+func (s *CloserSuite) TestACardNumberSaidInAnEpisodeReachesNeitherTheSummaryNorALaterSession() {
+	s.fast.reply = "The person paid with 4111-1111-1111-1111, expiry 09/29, CVV 737, for order 12."
+	opened, _ := s.idleThread(cardSaid, "where is my order 12?")
+
+	s.Require().NoError(s.closer.Sweep(s.ctx))
+
+	asked := s.fast.requests()
+	s.Require().Len(asked, 1)
+	var said told
+	s.Require().NoError(json.Unmarshal([]byte(asked[0].Input[0].Content), &said))
+	s.Equal([]line{
+		{From: fromPerson, Name: "slack-author", Text: cardRedacted},
+		{From: fromPerson, Name: "slack-author", Text: "where is my order 12?"},
+	}, said.Lines)
+	summary := "The person paid with [card number removed], expiry [expiry removed], CVV [code removed], for order 12."
+	s.Equal(summary, s.card(opened)["text"])
+	s.Equal([]told{{Source: store.EpisodeSlack, Status: store.EpisodeSummarized, StartedAt: opened.Episode.StartedAt.UTC(), Summary: summary}}, s.handed(opened))
+}
+
+// A card with no summary hands a later session its last lines, and those lose the card number
+// as a summary's do.
+func (s *CloserSuite) TestACardNumberSaidInAnEpisodeWithNoSummaryReachesNoLaterSession() {
+	s.fast.fail = true
+	opened, _ := s.idleThread(cardSaid)
+
+	s.Require().NoError(s.closer.Sweep(s.ctx))
+
+	s.Equal([]told{{Source: store.EpisodeSlack, Status: store.EpisodeSummaryFailed, StartedAt: opened.Episode.StartedAt.UTC(),
+		Lines: []line{{From: fromPerson, Name: "slack-author", Text: cardRedacted}}}}, s.handed(opened))
+}
+
+// A card whose summary was written with a card number in it, before summaries were redacted,
+// hands a later session the summary without it.
+func (s *CloserSuite) TestACardWrittenWithACardNumberHandsALaterSessionNone() {
+	opened, _ := s.idleThread("where is my order 12?")
+	s.Require().NoError(s.closer.Sweep(s.ctx))
+	bound, err := s.apps.For(s.ctx, s.customerID)
+	s.Require().NoError(err)
+	author := strings.TrimPrefix(opened.Contact.ConversationID, chatlog.ChannelType+":")
+	_, err = bound.Client.Chat().UpdateMessagePartial(s.ctx, opened.Episode.CardMessageID, &getstream.UpdateMessagePartialRequest{
+		UserID: &author, Set: map[string]any{"text": "The person said " + cardSaid + "."},
+	})
+	s.Require().NoError(err)
+
+	s.Equal([]told{{Source: store.EpisodeSlack, Status: store.EpisodeSummarized, StartedAt: opened.Episode.StartedAt.UTC(),
+		Summary: "The person said " + cardRedacted + "."}}, s.handed(opened))
 }
 
 func (s *CloserSuite) TestAFailedSummaryLeavesSummaryFailedAndTheThreadIntact() {

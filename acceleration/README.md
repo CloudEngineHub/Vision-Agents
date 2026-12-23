@@ -840,7 +840,10 @@ of its categories). A cost label key holds no `:`, so a label named `app` is sti
 ### Admission
 
 Before every routed session and every LLM response the router answers from memory what the
-customer may do, so an agent's speech never waits on a database:
+customer may do, so an agent's speech never waits on a database. The one exception is the
+reservation of an organization with no paid credit when limits are enforced and holds are
+shared: it waits for one check in the shared Redis, as the reservation paragraph below says.
+What the answer is made from:
 
 - An app's policies are read through the configuration cache the first time it is seen, and
   again in the background every 5 s while it is in use. The authenticated request that first
@@ -902,13 +905,14 @@ asked for, a text's segments), an LLM response its prompt and `max_output_tokens
 unset, see below), renewed every minute while it streams, a TTS utterance its characters, raised as more
 text follows (what it already holds counts toward the room that text needs; text refused is not
 sent, what was sent before it is spoken and billed, and money that could not be checked lets an
-utterance already speaking finish), and a stream
+utterance already speaking finish, except for an organization with no paid credit whose added
+text Redis could not hold: that text is refused), and a stream
 (STT, STS, `routing.Slices`) a lease of one minute of its meters, renewed every 30 s and
 released when it ends. A transcription is also renewed after each minute of audio it takes, so
 audio sent faster than real time is checked as fast as it arrives. A speech-to-speech session
 whose lease is refused because its money ran out refuses its next turn with the money error and closes; nothing else stops a voice model
 replying. One refused because the money could not be checked (holds unshared, a balance
-unread; `policy.Transient`) refuses that turn and stays open until a renewal lands. A transcription
+unread, a reservation Redis did not check in time; `policy.Transient`) refuses that turn and stays open until a renewal lands. A transcription
 ends once two renewals of its lease in a row are refused because money ran out, and at the first
 refused because the organization is suspended. At real time the two refusals are 30 s apart;
 with audio sent faster they can come much closer together. A renewal granted in between starts
@@ -923,7 +927,14 @@ transcription still running, and one whose lease was refused once still runs. A 
 leaves, or is not asked for in a minute, starts again. An agent's next turn is refused by its LLM's
 reservation meanwhile. A reservation is a
 hold under the usage id its row will carry, checked in the order above and answered from
-memory; a refusal asks no vendor and records no row. The row settles it at its cost, and a
+memory; a refusal asks no vendor and records no row. An organization with no paid credit is the
+exception when limits are enforced and holds are shared. A reservation of it that memory admits
+waits one round trip, in which Redis checks it against every router's holds and writes it in the
+same step, so two routers never both reserve the same credit. One that memory refuses is refused
+with no Redis call. Each router sends Redis one such check per organization at a time, and the
+next waits for it. If the wait and the check take more than 500 ms, the reservation is refused
+with 503 `spend_check_unavailable` and `Retry-After: 5`, and `router_holds_refused_total` counts
+it with the reason `holds_unchecked`. The row settles it at its cost, and a
 reservation never recorded expires (2 minutes, 90 s for a lease). Holds are shared through
 the deployment's Redis (`ROUTER_REDIS_ADDR`): every 50 ms each router writes what changed to
 one hash per subject (`hold:{<org>}:<subject>`, and `hold:{<org>}:grant:<id>` per grant), and
@@ -2280,8 +2291,9 @@ A step's `voicemail` says what happens when an answering machine picks up. `off`
 default, and what a step with no `voicemail` does) does nothing special: nobody is asked who
 answered, and the agent talks to a machine as to a person. `hang_up` ends the call saying
 nothing, and `leave_message` says the step's message, variables
-filled in, once the greeting ends, then hangs up. Telnyx and Twilio are asked who answered. A
-verdict they cannot make counts as a machine while nobody has spoken to the agent, and with no
+filled in, once the greeting ends, then hangs up. Telnyx and Twilio are asked who answered. On
+other vendors and on your own SIP trunk, the router decides from the first words on the call. A
+verdict that cannot be made counts as a machine while nobody has spoken to the agent, and with no
 verdict at all, so does a call where nobody speaks for 40 seconds after answering. Such a dial
 ends as `voicemail`: it uses the attempt like one nobody answered, gets no outcome, and is not
 dialed again at once.
@@ -2797,14 +2809,24 @@ a string producers send on every event; the service assigns none. Its row holds 
 hard limit per UTC day and calendar month (0 or absent is none), per-channel counts,
 recipients, countries and concurrency, sandbox bounds, and a low-balance threshold. A tier
 string with no row gets the `default` row's, which cannot be deleted. The code names no tier
-but `default`: the rows are data. At start the service adds the tiers of an operator's tier
-file (`USAGE_TIERS_FILE`) that the database lacks, then a built-in `default` (fail closed,
-nothing else) if there is still none; a tier the database has is changed only through the
-API. `tiers/dev.json` holds made-up tiers for the local stack and the tests.
+but `default`: the rows are data. At start the service compares its tiers with an operator's
+tier file (`USAGE_TIERS_FILE`). It adds each tier of the file that the database lacks, then a
+built-in `default` (fail closed, nothing else) if there is still none. It updates a tier that
+differs from the file only when the service itself wrote that tier last. A tier that someone
+changed through the management API keeps its values, because a restart must not undo that
+change. For such a tier the start logs a warning with the tier, who changed it and which
+settings differ. A tier that only the database has is left alone. A tier edited in the database
+directly is kept the same way, and its warning names the row's `updated_by`. A tier whose stored limits
+cannot be read is kept too, and its warning says so; the other tiers still sync. To hand a tier
+back to the file, make the file and the tier equal: the next start takes it back, and later
+changes to the file reach it again. The comparison ignores the order of `countries` and
+`allowed_models`, and a `max_request_cost_micros` or spend hard limit of 0, since none of them
+changes what is allowed. `tiers/dev.json` holds made-up tiers for the local stack and the tests.
 
 ```bash
 go run ./cmd/usage tiers check --file tiers/dev.json   # exits non-zero on the first error
-go run ./cmd/usage tiers sync --dry-run                # what the next start would add
+go run ./cmd/usage tiers sync --dry-run                # what the next start would change; exits non-zero
+                                                       # when it would keep a tier that differs from the file or that it cannot read
 ```
 
 `POST /v1/standings` answers, per organization, the tier asked about (`fallback_tier` when it
@@ -3117,6 +3139,13 @@ queued and dropped under backpressure. `app_id` is the deployment and `user_id` 
 customer, so two deployments sharing one mem0 account do not read each other's memories.
 Every call is recorded as a `requests` row with modality `memory`.
 
+A session whose memory names a `user_id`, unless it is incognito or the caller has a tool of that
+name, offers the model the built-in `forget_memories(ids)`.
+The recalled notes are shown to it under short ids, and when the person asks the agent to forget
+something about them it deletes those notes, takes them out of the session's instructions and
+forgets what the turn that asked taught memory. It deletes only notes the session recalled for
+that user.
+
 **Phone.** `phone.Provider` is the things vendors agree on: search, buy, release, point at
 the bridge, dial out, press digits. All eleven vendors are declared in
 [internal/phone/phone.yaml](internal/phone/phone.yaml). Eight are implemented; the other
@@ -3214,7 +3243,16 @@ the answered leg lands somewhere an agent can be waiting. The response says whic
 is, and an agent that is not in it hears nothing when the person picks up. After
 `phone.agent_join_timeout` (10 s by default) from the answer, the router asks Stream who is in
 the call. If only the person is there, it ends the call. If Stream does not answer, the call
-continues. `0` turns this check off.
+continues. After a transfer, the router also makes this check in two cases. The first case is that
+anybody who is not a phone leaves (the agent or an app user) and one phone is left. The second case
+is that a phone leaves, and one phone stays in the call with the agent or an app user. In both cases
+the router ends the call only if that phone is alone two times in a row, with a wait before each
+time, so by default the call ends 10 to 20 seconds after the last leave. It can end sooner if the
+phone was answered less than 10 seconds before, because the check after the answer still runs. While
+another phone can still ring, a check that a leave started does not end the call. `0` turns all these
+checks off. One case is still open. If a phone's join arrived before the router wrote its leg, that
+leg has no Stream session. A caller who hung up before the transfer was dialled is then not counted,
+and the agent's leave starts no check for the transferred phone.
 
 Vendors do not agree on what a call can be asked for, so a provider declares which terms its
 API can express and a call naming one it cannot is refused rather than placed without it. A

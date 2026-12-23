@@ -386,6 +386,22 @@ type watcherCommand struct {
 	Custom map[string]any `json:"custom"`
 	// Images attach to a respond command, and become image parts on that turn.
 	Images []wireImage `json:"images"`
+	// AuthorizationID and ConfirmationCode carry confirm_consent, from the query of the return_url.
+	AuthorizationID  string `json:"authorization_id"`
+	ConfirmationCode string `json:"confirmation_code"`
+}
+
+// ConfirmConsentCommand is the confirm_consent frame, as the spec describes it.
+type ConfirmConsentCommand struct {
+	Type             string `json:"type" enum:"confirm_consent"`
+	AuthorizationID  string `json:"authorization_id" doc:"The authorization_id in the query of the return_url."`
+	ConfirmationCode string `json:"confirmation_code" doc:"The confirmation_code in the query of the return_url."`
+}
+
+func (*ConfirmConsentCommand) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
+	schema.Description = "Confirms a consent whose browser went back to the return_url with the status " +
+		"awaiting_confirmation. Only the user of the session can confirm it."
+	return schema
 }
 
 // readCommands applies what the caller sends, which is tool results and the handful of
@@ -609,6 +625,14 @@ func (s *Server) applyCommand(
 		found.IgnoreApproval(echoedCallID(found, command.ToolCallID), echoedID(command.CommandID), echoedID(command.TurnID),
 			errNoApprovalWaits)
 
+	case "confirm_consent":
+		connectionID, status, err := s.confirmConsent(ctx, found.ID(), owner, command.AuthorizationID, command.ConfirmationCode)
+		if err != nil {
+			found.ReportTo(watching, err, "consent")
+			return true
+		}
+		found.ConfirmedConsent(command.AuthorizationID, connectionID, status)
+
 	case "say":
 		// say is server-side only: a device cannot have the agent say words the model did not choose.
 		if !owner.Kind.IsServer() {
@@ -701,6 +725,8 @@ var frameChecks = map[string]frameCheck{
 	// interrupt stops the agent's reply, so it needs what starting one needs.
 	"interrupt": {operation: permission.CreateResponse, context: "command"},
 	"close":     {operation: permission.StopSession, context: "command"},
+	// confirm_consent finishes a consent of the caller's own, which confirmConsent checks, so it needs no more than the socket.
+	"confirm_consent": {operation: permission.WatchSession},
 }
 
 // stringID is raw as a string, or empty when it is not one.
@@ -779,6 +805,10 @@ func toSessionFrame(event session.Event) (frame, bool) {
 			}
 		}
 		return ignored, true
+
+	case session.ConsentConfirmed:
+		return frame{"type": "consent_confirmed", "authorization_id": typed.AuthorizationID, "connection_id": typed.ConnectionID,
+			"status": typed.Status}, true
 
 	case session.ToolResultIgnored:
 		ignored := frame{"type": "tool_result_ignored", "reason": typed.Reason}

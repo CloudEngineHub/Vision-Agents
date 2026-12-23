@@ -198,6 +198,10 @@ func (s *Server) openSocketSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Noted with the codes POST /v1/agents/sessions answers the same failures with.
+	if answer, refused := controller.UnknownSTT(sessionReq, config, err); refused {
+		refuse(refusal, answer)
+		return
+	}
 	if errors.Is(err, session.ErrSessionExists) {
 		refuse(refusal, apierr.SessionExists(quote.Value(spec.ID)))
 		return

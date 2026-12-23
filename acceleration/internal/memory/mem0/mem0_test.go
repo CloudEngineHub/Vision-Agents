@@ -158,6 +158,15 @@ func (s *Mem0Suite) TestRecallReturnsWhatIsKnownMostRelevantFirst() {
 	s.Equal(memory.Billed{Requests: 1}, recalled.Billed, "a search is one retrieval request")
 }
 
+func (s *Mem0Suite) TestAMemoryStoredWithCardDataIsRecalledWithout() {
+	s.platform.respond = `{"results":[{"id":"m1","memory":"Pays with card 4111 1111 1111 1111, expiry 09/29","score":0.9}]}`
+
+	recalled, err := s.store.Recall(s.ctx, memory.Query{Scope: s.scope, Text: "how do they pay"})
+	s.Require().NoError(err)
+
+	s.Equal([]memory.Memory{{ID: "m1", Text: "Pays with card [card number removed], expiry [expiry removed]", Score: 0.9}}, recalled.Memories)
+}
+
 func (s *Mem0Suite) TestJoiningWithoutAQuestionUsesANonemptyRecallQuery() {
 	s.platform.respond = `{"results":[{"id":"app","memory":"Building a social network for cats"}]}`
 	for _, question := range []string{"", " \n "} {
@@ -195,6 +204,25 @@ func (s *Mem0Suite) TestRememberHandsTheConversationOver() {
 		map[string]any{"role": "user", "content": "I moved to Austin"},
 		map[string]any{"role": "assistant", "content": "Noted."},
 	}, s.platform.body["messages"])
+}
+
+func (s *Mem0Suite) TestRememberSendsNoCardDataAndLeavesTheConversationAsItWas() {
+	said := "Keep this handy for future orders: my card number is 4111 1111 1111 1111, expiry 09/29, CVC 737."
+	reply := "I can't keep card 4111-1111-1111-1111 on file."
+	conversation := []llm.Message{
+		{Role: llm.User, Content: said},
+		{Role: llm.Assistant, Content: reply},
+	}
+
+	_, err := s.store.Remember(s.ctx, s.scope, conversation)
+	s.Require().NoError(err)
+
+	s.Equal([]any{
+		map[string]any{"role": "user", "content": "Keep this handy for future orders: my card number is [card number removed], expiry [expiry removed], CVC [code removed]."},
+		map[string]any{"role": "assistant", "content": "I can't keep card [card number removed] on file."},
+	}, s.platform.body["messages"])
+	s.Equal([]llm.Message{{Role: llm.User, Content: said}, {Role: llm.Assistant, Content: reply}}, conversation,
+		"the conversation the model reads keeps what was said")
 }
 
 func (s *Mem0Suite) TestRememberLabelsWhatItWritesSoRecallCanFilterOnIt() {
@@ -357,6 +385,16 @@ func (s *Mem0Suite) TestListingAUserReadsOnePageOfTheirMemories() {
 	s.EqualValues(1, listed.Requests)
 }
 
+func (s *Mem0Suite) TestAMemoryStoredWithCardDataIsListedWithout() {
+	s.platform.respond = `{"results":[{"id":"m1","memory":"Pays with card 4111 1111 1111 1111, CVC 737","user_id":"alice"}],"next":null}`
+
+	listed, err := s.store.List(s.ctx, "acme", memory.Of{UserID: "alice"}, memory.Page{Number: 1, Size: 10})
+	s.Require().NoError(err)
+
+	s.Require().Len(listed.Memories, 1)
+	s.Equal("Pays with card [card number removed], CVC [code removed]", listed.Memories[0].Text)
+}
+
 func (s *Mem0Suite) TestListingAUsersMemoriesOfOneSessionFiltersOnBoth() {
 	s.platform.respond = `{"results":[],"next":null}`
 
@@ -482,6 +520,25 @@ func (s *Mem0Suite) TestAPassCopiesWhatHasNoCopyAndDeletesTheOriginalsMem0Holds(
 	}, calls[2].body, "stored as it is, under the account, with the labels recall filters on and the expiry as a date")
 	s.Equal("DELETE /v1/batch/", calls[3].request)
 	s.Equal(map[string]any{"memories": []any{map[string]any{"memory_id": "g1"}, map[string]any{"memory_id": "g2"}}}, calls[3].body)
+}
+
+func (s *Mem0Suite) TestAMovedMemoryIsCopiedWithoutItsCardData() {
+	var calls []captured
+	s.platform.server.Config.Handler = capturing(s.platform.server.Config.Handler, &calls)
+	s.platform.replies = []string{
+		`{"results":[{"id":"g1","memory":"Pays with card 4111 1111 1111 1111, expiry 09/29","session_id":"s1"}],"next":null}`,
+		`{"results":[],"next":null}`,
+		`{"status":"SUCCEEDED","event_id":"e1","results":[{"id":"a1","event":"ADD"}]}`,
+		`{"message":"ok"}`,
+	}
+
+	_, err := s.store.MoveUser(s.ctx, "router", "guest-1", "account-1", alwaysHeld)
+	s.Require().NoError(err)
+
+	s.Require().Len(calls, 4)
+	s.Equal("POST /v3/memories/add/", calls[2].request)
+	s.Equal([]any{map[string]any{"role": "user", "content": "Pays with card [card number removed], expiry [expiry removed]"}},
+		calls[2].body["messages"])
 }
 
 func (s *Mem0Suite) TestAnAddMem0HasNotStoredLeavesItsOriginalForTheNextPass() {

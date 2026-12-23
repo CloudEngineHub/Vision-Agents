@@ -34,6 +34,23 @@ func (s *OpenAISuite) TestACappedResponseMayBillItsOwnCap() {
 	s.Equal(pricing.Quantities{pricing.OutputTokens: 1_000, pricing.CacheWriteInputTokens: 300}, s.mostBilled(params))
 }
 
+// The most-billed count puts every picture at 36,000 tokens, the cost of the largest image OpenAI takes.
+// This includes a picture sent at low detail, because OpenAI says low detail does not always cost less.
+func (s *OpenAISuite) TestEveryPictureCountsTheMostOpenAIBillsForOneImage() {
+	params := billedPrompt()
+	params.Input = append(params.Input, llmtest.Pictures())
+
+	s.Equal(pricing.Quantities{pricing.OutputTokens: 128_000, pricing.CacheWriteInputTokens: 300 + 3*36_000}, s.mostBilled(params))
+}
+
+// A picture at detail auto or high counts the same 36,000 tokens as one at low detail or with no detail.
+func (s *OpenAISuite) TestAPictureAtAutoOrHighDetailCountsTheMostOpenAIBillsForOneImage() {
+	params := billedPrompt()
+	params.Input = append(params.Input, llm.Message{Role: llm.User, Parts: []llm.ContentPart{llmtest.Picture("auto"), llmtest.Picture("high")}})
+
+	s.Equal(pricing.Quantities{pricing.OutputTokens: 128_000, pricing.CacheWriteInputTokens: 300 + 2*36_000}, s.mostBilled(params))
+}
+
 // A catalog model without its own cap falls back to the largest cap in the table. A new model
 // that writes more than that would then be held for too little.
 func (s *OpenAISuite) TestEveryCatalogModelHasAnOutputCap() {

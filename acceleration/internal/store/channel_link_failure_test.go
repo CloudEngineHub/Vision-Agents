@@ -43,7 +43,7 @@ func (s *StoreSuite) TestACodeIsReservedOnlyOnceAnotherRoutersCountOfTheLineIsCo
 	tx, err := s.store.global.BeginTx(s.ctx, nil)
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = tx.Rollback() })
-	s.Require().NoError(lockUntilCommit(s.ctx, tx, line, channelLinkFailureLockSeed))
+	s.Require().NoError(lockUntilCommit(s.ctx, tx, channelLinkFailureLockSeed, line))
 	_, err = tx.NewInsert().Model(&channelLinkFailure{AccountID: line, FromAddress: "+15550001", WindowStart: window, Failures: 20}).Exec(s.ctx)
 	s.Require().NoError(err)
 

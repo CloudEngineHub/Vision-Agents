@@ -12,6 +12,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation/chattest"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -89,6 +90,19 @@ func (s *SessionVoiceSuite) TestACallNamedForASessionHeldInWritingIsRefused() {
 		s.Equal(codeValidationFailed, code)
 		s.Equal("validation failed: must not be set unless start_voice is true (body.call)", message)
 	}
+}
+
+func (s *SessionVoiceSuite) TestStartingVoiceOnATextSessionWhoseTranscriberDoesNotExistIsRefusedAndLeavesItText() {
+	opened := s.serverClient.createSession(CreateSessionRequest{Stt: pointerTo(madeUpSTT)})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/voice", nil)
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(ErrorDetail{
+		Type: ErrorTypeInvalidRequest, Code: errcode.InvalidRequest, DocURL: errcode.DocURL(errcode.InvalidRequest),
+		Message: `the stt model of the session cannot start: the target "` + madeUpSTT + `" does not exist`,
+	}, refused, "nothing in this request set the stt, so no field is named")
+	s.Empty(s.serverClient.getSession(opened.Id).CallId, "the session stays a text session")
 }
 
 func (s *SessionVoiceSuite) TestACallNamedForAPhoneSessionIsRefused() {

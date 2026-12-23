@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/llmtest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 )
 
@@ -69,4 +70,18 @@ func (s *AnthropicSuite) TestExplicitCachingBillsTheConversationAsPlainInput() {
 	most, _ := s.mostBilled(params)
 
 	s.Equal(pricing.Quantities{pricing.OutputTokens: 64000, pricing.CacheWriteInputTokens: 100, pricing.InputTokens: 200}, most)
+}
+
+// Claude has no detail setting that costs less, so the most-billed count puts every picture at 4,784 tokens,
+// the cost of the largest image. The pictures are written to the cache with the conversation, not with the system prompt.
+func (s *AnthropicSuite) TestEveryPictureCountsTheMostClaudeBillsForOneImage() {
+	params := billedPrompt()
+	params.PromptCacheOptions.TTL = time.Hour
+	params.Input = append(params.Input, llmtest.Pictures())
+
+	most, _ := s.mostBilled(params)
+
+	s.Equal(pricing.Quantities{
+		pricing.OutputTokens: 64000, pricing.CacheWrite1hInputTokens: 100, pricing.CacheWriteInputTokens: 200 + 3*4_784,
+	}, most)
 }

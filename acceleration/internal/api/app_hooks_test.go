@@ -20,6 +20,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/sources/mcp"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dispatch"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/phone"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
@@ -453,6 +454,24 @@ func (s *AppHooksSuite) ringing(call string, at time.Time) string {
 	return fmt.Sprintf(`{"type": "call.session_started", "call_cid": "default:%s", "session_id": %q,
   "created_at": %q, "call": {"id": %q, "type": "default", "custom": {}}}`,
 		call, "session-"+s.utils.uuid(), at.UTC().Format(time.RFC3339Nano), call)
+}
+
+// userLeft is the leave of an app user from a call, made now.
+func (s *AppHooksSuite) userLeft(call string) string {
+	at := time.Now().UTC().Format(time.RFC3339Nano)
+	return fmt.Sprintf(`{"type": "call.session_participant_left", "call_cid": "default:%s", "session_id": "session-1", "created_at": %q,
+  "participant": {"user_session_id": "user-session", "role": "user", "joined_at": %q, "user": {"id": "user-1"}}}`, call, at, at)
+}
+
+func (s *AppHooksSuite) TestALeaveInACustomersAppDoesNotEndTheDeploymentsCallOfTheSameName() {
+	s.checksAgents()
+	call := s.onePhoneLeft()
+
+	s.Require().Equal(http.StatusOK, s.fromApp(phone.CallHookPath, s.userLeft(call)))
+	s.Never(func() bool { return s.asksStream(call, "") }, 500*time.Millisecond, 10*time.Millisecond)
+
+	s.Require().Equal(http.StatusOK, s.hook(phone.CallHookPath, s.userLeft(call), suiteStreamSecret, ""))
+	s.Eventually(func() bool { return s.asksStream(call, "/mark_ended") }, settleFor, 10*time.Millisecond, "a leave in the deployment's app ends it")
 }
 
 func (s *AppHooksSuite) TestACallOfTheSameNameInAnotherAppDoesNotHideThisOne() {

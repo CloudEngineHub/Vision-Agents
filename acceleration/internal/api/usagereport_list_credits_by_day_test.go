@@ -184,7 +184,7 @@ func (s *OpsUsageSuite) TestAUsageServiceThatDoesNotGiveTheCreditIsA503WithAFixe
 // Defect: a caller that hangs up logged as a failure of the usage service, at error level.
 func (s *OpsUsageSuite) TestACallerThatLeavesTheCreditIsNotLoggedAsAFailure() {
 	day := daysAgo(30, 0)
-	s.leaves(creditPath(day, day, ""), creditUnread)
+	s.leaves(creditPath(day, day, ""), usage.PathCreditDays, creditUnread)
 }
 
 // Defect: an app's credentials can read the operation, or an activity:read token is refused.

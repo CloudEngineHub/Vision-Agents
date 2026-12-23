@@ -25,6 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/testenv"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/testenv/redisready"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage"
@@ -313,14 +314,14 @@ func Start(t testing.TB, options Options) *Service {
 func HoldMigrateLock(t testing.TB, db *bun.DB) (release func()) {
 	t.Helper()
 	ctx := context.Background()
-	held, err := db.Conn(ctx)
+	held, err := db.DB.Conn(ctx)
 	require.NoError(t, err)
-	_, err = held.ExecContext(ctx, "SELECT pg_advisory_lock("+ledger.MigrateLockKey+")")
+	_, err = held.ExecContext(ctx, store.AdvisoryLockSQL, ledger.MigrateLockKey())
 	require.NoError(t, err)
 	var once sync.Once
 	release = func() {
 		once.Do(func() {
-			_, _ = held.ExecContext(ctx, "SELECT pg_advisory_unlock("+ledger.MigrateLockKey+")")
+			_, _ = held.ExecContext(ctx, store.AdvisoryUnlockSQL, ledger.MigrateLockKey())
 			_ = held.Close()
 		})
 	}

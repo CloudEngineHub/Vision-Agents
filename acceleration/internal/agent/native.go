@@ -254,6 +254,12 @@ func (a *Agent) receiveSTS(p *pipeline, source <-chan sts.Event, events chan<- s
 		case sts.ToolCancel:
 			a.mu.Lock()
 			for _, id := range typed.CallIDs {
+				// The caller spoke while a warm transfer rang: answer this call, and keep the
+				// transfer going.
+				if hold := a.toolHolds[id]; a.toolsRunning[id] == toolTransfer && hold != nil && !hold.cancels {
+					a.answerLocked(id, hold, toolTransfer)
+					continue
+				}
 				if cancel := a.toolCancels[id]; cancel != nil {
 					cancel()
 				}
@@ -1091,6 +1097,12 @@ func (a *Agent) nativeDelegate(ctx context.Context, call llm.ToolCall) ([]llm.Co
 	return llm.TextParts(string(result)), false, err
 }
 
+// callerHasFloorLocked reports whether a native agent's caller is talking or waits for a reply, so
+// the model must not be prompted to say something else. The caller holds the lock.
+func (a *Agent) callerHasFloorLocked() bool {
+	return a.nativeListening || !a.waitingSince.IsZero()
+}
+
 func (a *Agent) followNative() error {
 	a.following.Lock()
 	defer a.following.Unlock()
@@ -1098,7 +1110,7 @@ func (a *Agent) followNative() error {
 		return nil
 	}
 	a.mu.Lock()
-	if a.closed || a.switching.Load() || a.interrupting || a.sts == nil || a.harness == nil || a.generating || a.utterances > 0 || a.pendingTools > 0 || a.nativeAwaiting || a.nativeListening || !a.waitingSince.IsZero() || !a.harness.Pending() {
+	if a.closed || a.switching.Load() || a.interrupting || a.sts == nil || a.harness == nil || a.generating || a.utterances > 0 || a.pendingTools > 0 || a.nativeAwaiting || a.callerHasFloorLocked() || !a.harness.Pending() {
 		a.mu.Unlock()
 		return nil
 	}

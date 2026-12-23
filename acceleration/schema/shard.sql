@@ -120,6 +120,7 @@ TABLE agent_sessions
     id text NOT NULL
     last_response_at timestamp with time zone
     max_tool_rounds bigint
+    memory_scope jsonb
     modality text NOT NULL DEFAULT 'voice'::text
     model_overwrites jsonb NOT NULL DEFAULT '{}'::jsonb
     no_ui boolean

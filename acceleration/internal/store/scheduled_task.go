@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -72,9 +71,8 @@ const scheduledTaskRunPaused = errcode.TaskPaused
 // of the task's failure streak.
 const scheduledTaskRunRungAlready = errcode.AlreadyCalled
 
-// scheduledTaskLimitLockSeed is the second argument to hashtextextended for the lock a user's
-// creates on one config take turns under while they count the active limit. The value only has
-// to differ from the other seeds.
+// scheduledTaskLimitLockSeed seeds the advisory lock a user's creates on one config take turns
+// under while they count the active limit. The value only has to differ from the other seeds.
 const scheduledTaskLimitLockSeed = 3496
 
 // ScheduledTask is something the agent agreed to do for one end user at a
@@ -254,16 +252,11 @@ func refuseOverLimit(ctx context.Context, tx bun.Tx, task *ScheduledTask, maxAct
 // limit under, held until tx ends. Sorted, so two transactions taking several wait for each
 // other instead of deadlocking.
 func lockTaskLimits(ctx context.Context, tx bun.Tx, customerID string, holders []scheduledTaskHolder) error {
-	keys := make([]string, 0, len(holders))
+	keys := make([]int64, 0, len(holders))
 	for _, holder := range holders {
-		keys = append(keys, customerID+"/"+holder.user+"/"+holder.config)
+		keys = append(keys, AdvisoryLockKey(scheduledTaskLimitLockSeed, customerID, holder.user, holder.config))
 	}
-	slices.Sort(keys)
-	keys = slices.Compact(keys)
-	// unnest reads the array in order, so the locks are taken in it.
-	if _, err := tx.ExecContext(ctx,
-		"SELECT pg_advisory_xact_lock(hashtextextended(key, ?)) FROM unnest(?::text[]) AS key",
-		scheduledTaskLimitLockSeed, pgdialect.Array(keys)); err != nil {
+	if err := lockAllUntilCommit(ctx, tx, keys); err != nil {
 		return fmt.Errorf("store: lock scheduled task limit: %w", err)
 	}
 	return nil

@@ -141,7 +141,7 @@ func (s *ConnectionEventsSuite) TestADeletedConnectorStopsItsConnectionsSubscrip
 	var read Connection
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/connections/"+connection, nil, &read))
 
-	s.Require().Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+read.ConnectorID+"?force=true", nil, nil))
+	s.Require().Equal(http.StatusNoContent, s.deleteConnector(read.ConnectorID, true))
 
 	s.Empty(s.held(connection))
 	s.Equal(http.StatusGone, s.provider.DeliverEvent(sub.URL, sub.Secret, sub.ID, "evt_"+s.utils.uuid(), issueCreated, map[string]any{}))

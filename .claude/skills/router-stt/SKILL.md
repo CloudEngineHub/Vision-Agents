@@ -14,19 +14,35 @@ to the models marked `realtime: true`. A recording is a job at `/v1/stt/recordin
 to the ones marked `realtime: false` — the batch endpoints, which are both cheaper per hour and
 more accurate than the same vendor's streaming model, because they have the whole file in front
 of them. `en-recorded` and `multilingual-recorded` are the aliases for that half, and they
-`require_recorded`, so a recording is never streamed at a live model by accident. A recording
-sent to a live-only shortcut goes to the recorded one for the same languages (`en-low-latency`
-to `en-recorded`). One that names no language (`stt-fast`, `stt-accurate`) goes by the
-recording's language hints: none or all English, `en-recorded`; any other, `multilingual-recorded`.
-A recording pinned to a `realtime: true` model (`deepgram/flux-general-en`) is refused before any
-vendor is asked, naming the recorded shortcuts (`ModalityConfig.Recorded`).
+`require_recorded`, so a recording is never streamed at a live model by accident.
+
+A recording sent to a live-only shortcut goes to the recorded one for the same languages
+(`en-low-latency` to `en-recorded`). One that names no language (`stt-fast`, `stt-accurate`)
+goes by the recording's language hints: none or all English, `en-recorded`; any other,
+`multilingual-recorded`. A recording pinned to a `realtime: true` model
+(`deepgram/flux-general-en`) is refused before any vendor is asked, naming the recorded
+shortcuts (`ModalityConfig.Recorded`).
+
 The other way round, a live session pinned to a `realtime: false` model (`deepgram/nova-3`), to a
 shortcut with only such candidates (`en-recorded`), or to a priority list holding only those, is
 refused before any vendor is dialled, naming the vendor's live models and the live shortcuts
-(`ModalityConfig.Live`). An agent checks its STT target once as it joins, so the session start
-is refused rather than every frame of the call. A voice agent config is checked as it is saved
-(`liveSTTComplaint`), unless it has an STS model, is a text agent, or keeps the `stt` it had
-stored. The socket closes with 1008, the code for a request that routing refuses.
+(`ModalityConfig.Live`). The socket closes with 1008, the code for a request that routing refuses.
+
+A voice agent config is checked when it is saved, unless it has an STS model, is a text agent, or
+keeps the `stt` its voice sessions already used. A session is checked when it starts. An `stt`
+that is not a model or shortcut of the deployment (`live-chat-stt`), is retired, or is a vendor's
+name alone (`deepgram`) is refused with a 400 `validation_failed` that names a field: `stt`,
+`model_overwrites.stt`, or the `config_id` or `agent` whose config holds it. A session update
+that makes the `stt` of the session's config start a transcriber, without sending an `stt`, names
+`stt` too: that is the field to send. No field can fix three cases, so they get a 400
+`invalid_request` that names no field: the deployment's own default `stt` does not exist, voice
+starts on a text session whose `stt` does not exist, or the `stt` is for recordings only. A
+campaign call or a scheduled call is checked the same way before the phone rings. The campaign
+is paused, and the scheduled call fails. An empty `stt` passes a config save or a session create,
+because the router picks one; on a voice session without an `sts` target, a session update with
+`stt: ""` is refused as an empty target. `/v1/stt/stream` and priority lists keep their own rules.
+A transcriber that fails to open for any other reason is reported once and asked for again at most
+once a second (`listenRetry`).
 
 ## The top five, and what each calls the same thing
 

@@ -35,18 +35,19 @@ var (
 // Policy is what an organization or an app decided about data handling, prompt injection,
 // which models may be used and how usage is labelled.
 type Policy struct {
-	Budget                    map[string]any    `json:"budget,omitempty" deprecated:"true" doc:"Deprecated: use /v1/spend/limits. If you set it, the response is a 400 budget_moved."`
-	Quota                     *Quota            `json:"quota,omitempty"`
-	DataPolicy                *PolicyDataPolicy `json:"data_policy,omitempty"`
-	PromptInjection           *bool             `json:"prompt_injection,omitempty" doc:"If true, the router checks the input of each LLM response for prompt injection: the user turn and the tool results. The check runs while the model answers and adds no time to the first token. If it finds an injection, the response fails with prompt_injection before the router acts on its tool calls. The router also removes each knowledge passage that is an injection before the model reads it. The check cannot read images, so a response with an image in its newest input fails with prompt_injection. Images include photos, camera and video frames, and tool screenshots. Do not turn it on for an agent that must see images."`
-	PromptInjectionFailClosed *bool             `json:"prompt_injection_fail_closed,omitempty" doc:"If true, the router refuses a response when the prompt injection check cannot finish, for example because the decision model is not available or too slow. The response fails with prompt_injection_unchecked, a 503, and the router does not act on its tool calls. You can send the request again. On a deployment with no decision model, the router refuses all checked responses. It applies only when prompt_injection is on. A true value in the organization policy or the app policy applies to the app."`
-	AllowedModels             *[]string         `json:"allowed_models,omitempty" example:"[\"deepseek/DeepSeek-V4-Flash-0731\"]" doc:"The models that the router can route requests to, as provider/model, in all modalities. Each model must be available on this deployment or be a custom model. By default, all models are allowed. With an empty list, no model is allowed. The router refuses a request if all of its models are outside the list. A failover never uses such a model."`
-	Tags                      map[string]string `json:"tags,omitempty" example:"{\"application\":\"support\"}" doc:"Labels that the router records on each usage row. They override the labels of the request with the same keys. The tags of the request and these tags together must have 16 tags or fewer."`
-	RequireOwnStreamApp       *bool             `json:"require_own_stream_app,omitempty" doc:"If true, the router never writes the data of the app to the Stream app of the router in app mode, also when the app has no registered Stream app of its own. The app can only read the data that it wrote there before. A true value in the organization policy or the app policy applies to the app. In the organization policy, only the operator of the router can change it. If you do not set it in an update of the organization policy, the stored value does not change."`
-	ResumeHistory             *ResumeHistory    `json:"resume_history,omitempty" doc:"How the sessions of this scope get the history of a conversation that they continue. The most specific level applies, for each field: a server-side session request, then its agent config, then the app policy, then the organization policy, then the default of the router."`
-	BalanceWarningMicros      *int64            `json:"balance_warning_micros,omitempty" minimum:"0" example:"20000000" doc:"The balance warning threshold of the organization, in millionths of a dollar. At or below it, each response to a backend has the header X-Stream-Balance-Warning: low. The stream event destinations of the organization get one account.balance_low event. It overrides the threshold of the tier and the threshold that Stream set for the organization. By default, one of those applies. You can set it only in the organization policy."`
-	AllowedReturnURLs         []string          `json:"allowed_return_urls,omitempty" maxItems:"32" uniqueItems:"true" example:"[\"https://app.example/connected\",\"com.example.app:/connected\"]" doc:"The return URLs that a client device of the app can send as return_url when it creates a session. A return_url from a client device must match one entry, so with no entry a device cannot set one. A return_url from your backend needs no entry. When you continue or fork a session that a client device opened, the new session keeps the return_url only while an entry still matches it. Otherwise the return_url is dropped, and the continue or fork still succeeds. A fork that a client device makes is checked the same way, whoever opened the session it forks. An entry matches a URL with the same scheme, host, port and path, and the router ignores the query of the URL. An entry that ends in /* also matches each path under it, for example https://app.example/connected/*. An http loopback entry with no port matches each port. An entry must not have a query. Set this list only in the app policy."`
-	ToolOutputRetention       *string           `json:"tool_output_retention,omitempty" pattern:"^(|none|[1-9][0-9]*[hd])$" patternDescription:"none, a number of hours such as 12h, or a number of days such as 30d" example:"30d" doc:"How long a session stores the tool data of its recorded turns: the tool arguments and result, the search query and the tool error text. With none, the session stores no tool data. With a duration from 1h to 3650d, such as 12h or 30d, the router removes the data within minutes after that time from the call. The item still has its tool name, time, call ID and failure state, so the item order and the tool usage do not change. By default, or with an empty string, the session stores the data for its full life. The shortest value of the organization policy, the app policy and the output_retention of the tool group or connector binding applies. A change applies to the tool calls that the router records after it. When you delete a session, the router deletes all its data at once."`
+	Budget                     map[string]any    `json:"budget,omitempty" deprecated:"true" doc:"Deprecated: use /v1/spend/limits. If you set it, the response is a 400 budget_moved."`
+	Quota                      *Quota            `json:"quota,omitempty"`
+	DataPolicy                 *PolicyDataPolicy `json:"data_policy,omitempty"`
+	PromptInjection            *bool             `json:"prompt_injection,omitempty" doc:"If true, the router checks the input of each LLM response for prompt injection: the user turn and the tool results. The check runs while the model answers and adds no time to the first token. If it finds an injection, the response fails with prompt_injection before the router acts on its tool calls. The router also removes each knowledge passage that is an injection before the model reads it. The check cannot read images, so a response with an image in its newest input fails with prompt_injection. Images include photos, camera and video frames, and tool screenshots. Do not turn it on for an agent that must see images."`
+	PromptInjectionFailClosed  *bool             `json:"prompt_injection_fail_closed,omitempty" doc:"If true, the router refuses a response when the prompt injection check cannot finish, for example because the decision model is not available or too slow. The response fails with prompt_injection_unchecked, a 503, and the router does not act on its tool calls. You can send the request again. On a deployment with no decision model, the router refuses all checked responses. It applies only when prompt_injection is on. A true value in the organization policy or the app policy applies to the app."`
+	AllowedModels              *[]string         `json:"allowed_models,omitempty" example:"[\"deepseek/DeepSeek-V4-Flash-0731\"]" doc:"The models that the router can route requests to, as provider/model, in all modalities. Each model must be available on this deployment or be a custom model. By default, all models are allowed. With an empty list, no model is allowed. The router refuses a request if all of its models are outside the list. A failover never uses such a model."`
+	Tags                       map[string]string `json:"tags,omitempty" example:"{\"application\":\"support\"}" doc:"Labels that the router records on each usage row. They override the labels of the request with the same keys. The tags of the request and these tags together must have 16 tags or fewer."`
+	RequireOwnStreamApp        *bool             `json:"require_own_stream_app,omitempty" doc:"If true, the router never writes the data of the app to the Stream app of the router in app mode, also when the app has no registered Stream app of its own. The app can only read the data that it wrote there before. A true value in the organization policy or the app policy applies to the app. In the organization policy, only the operator of the router can change it. If you do not set it in an update of the organization policy, the stored value does not change."`
+	ResumeHistory              *ResumeHistory    `json:"resume_history,omitempty" doc:"How the sessions of this scope get the history of a conversation that they continue. The most specific level applies, for each field: a server-side session request, then its agent config, then the app policy, then the organization policy, then the default of the router."`
+	BalanceWarningMicros       *int64            `json:"balance_warning_micros,omitempty" minimum:"0" example:"20000000" doc:"The balance warning threshold of the organization, in millionths of a dollar. At or below it, each response to a backend has the header X-Stream-Balance-Warning: low. The stream event destinations of the organization get one account.balance_low event. It overrides the threshold of the tier and the threshold that Stream set for the organization. By default, one of those applies. You can set it only in the organization policy."`
+	AllowedReturnURLs          []string          `json:"allowed_return_urls,omitempty" maxItems:"32" uniqueItems:"true" example:"[\"https://app.example/connected\",\"com.example.app:/connected\"]" doc:"The return URLs that a client device of the app can send as return_url when it creates a session. A return_url from a client device must match one entry, so with no entry a device cannot set one. A return_url from your backend needs no entry. When you continue or fork a session that a client device opened, the new session keeps the return_url only while an entry still matches it. Otherwise the return_url is dropped, and the continue or fork still succeeds. A fork that a client device makes is checked the same way, whoever opened the session it forks. An entry matches a URL with the same scheme, host, port and path, and the router ignores the query of the URL. An entry that ends in /* also matches each path under it, for example https://app.example/connected/*. An http loopback entry with no port matches each port. An entry must not have a query. Set this list only in the app policy."`
+	RequireConsentConfirmation *bool             `json:"require_consent_confirmation,omitempty" doc:"If true, a consent that a session starts with a return_url of a native app scheme or a loopback http URL connects only after the user of the session confirms it. The browser goes back to return_url with status awaiting_confirmation, authorization_id and confirmation_code, and the client of the session sends them in a confirm_consent frame on the events socket of the session (/v1/agents/sessions/{id}/events). Set it only in the app policy."`
+	ToolOutputRetention        *string           `json:"tool_output_retention,omitempty" pattern:"^(|none|[1-9][0-9]*[hd])$" patternDescription:"none, a number of hours such as 12h, or a number of days such as 30d" example:"30d" doc:"How long a session stores the tool data of its recorded turns: the tool arguments and result, the search query and the tool error text. With none, the session stores no tool data. With a duration from 1h to 3650d, such as 12h or 30d, the router removes the data within minutes after that time from the call. The item still has its tool name, time, call ID and failure state, so the item order and the tool usage do not change. By default, or with an empty string, the session stores the data for its full life. The shortest value of the organization policy, the app policy and the output_retention of the tool group or connector binding applies. A change applies to the tool calls that the router records after it. When you delete a session, the router deletes all its data at once."`
 }
 
 func (*Policy) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -263,16 +264,17 @@ func (s *Server) updateOrganizationPolicy(ctx context.Context, request *policyRe
 // now reads.
 func (s *Server) savePolicy(ctx context.Context, scope store.PolicyScope, id string, sent Policy, auditedAs string) (Policy, error) {
 	document := store.PolicyDocument{
-		Quota:                     toStoreQuota(sent.Quota),
-		DataPolicy:                toStorePolicyDataPolicy(sent.DataPolicy),
-		PromptInjection:           sent.PromptInjection,
-		PromptInjectionFailClosed: sent.PromptInjectionFailClosed,
-		AllowedModels:             sent.AllowedModels,
-		Tags:                      sent.Tags,
-		RequireOwnStreamApp:       sent.RequireOwnStreamApp,
-		BalanceWarningMicros:      sent.BalanceWarningMicros,
-		ToolOutputRetention:       options.Retention(value(sent.ToolOutputRetention)),
-		AllowedReturnURLs:         sent.AllowedReturnURLs,
+		Quota:                      toStoreQuota(sent.Quota),
+		DataPolicy:                 toStorePolicyDataPolicy(sent.DataPolicy),
+		PromptInjection:            sent.PromptInjection,
+		PromptInjectionFailClosed:  sent.PromptInjectionFailClosed,
+		AllowedModels:              sent.AllowedModels,
+		Tags:                       sent.Tags,
+		RequireOwnStreamApp:        sent.RequireOwnStreamApp,
+		BalanceWarningMicros:       sent.BalanceWarningMicros,
+		ToolOutputRetention:        options.Retention(value(sent.ToolOutputRetention)),
+		AllowedReturnURLs:          sent.AllowedReturnURLs,
+		RequireConsentConfirmation: sent.RequireConsentConfirmation,
 	}
 	if sent.ResumeHistory != nil {
 		resume := resumeHistoryOr(store.ResumeHistory{}, sent.ResumeHistory)
@@ -282,9 +284,11 @@ func (s *Server) savePolicy(ctx context.Context, scope store.PolicyScope, id str
 	if scope == store.ScopeApp && sent.BalanceWarningMicros != nil {
 		return Policy{}, invalidRequest("an app policy must not have balance_warning_micros: set it in the organization policy")
 	}
-	// The list belongs to one app, but any app's backend can write its organization's policy, so the organization policy refuses it.
-	if scope == store.ScopeOrganization && sent.AllowedReturnURLs != nil {
-		return Policy{}, returnURLsOutsideAppPolicy("the organization policy")
+	// These settings belong to one app, but any app's backend can write its organization's policy, so the organization policy refuses them.
+	if scope == store.ScopeOrganization {
+		if refusal := appPolicyOnly(sent, "the organization policy"); refusal != nil {
+			return Policy{}, refusal
+		}
 	}
 	// Any app's backend can write its organization's policy, so the one setting that keeps
 	// every app of an organization out of the shared Stream app is the operator's alone. It
@@ -322,9 +326,17 @@ func (s *Server) savePolicy(ctx context.Context, scope store.PolicyScope, id str
 	return s.loadPolicy(ctx, scope, id)
 }
 
-// returnURLsOutsideAppPolicy refuses allowed_return_urls in a policy that is not an app's.
-func returnURLsOutsideAppPolicy(policy string) error {
-	return validationError(field.List(field.Invalid("body.allowed_return_urls", "must be set in the app policy, not in "+policy, nil)))
+// appPolicyOnly refuses allowed_return_urls and require_consent_confirmation in a policy that is not an app's.
+func appPolicyOnly(sent Policy, policy string) error {
+	message := "must be set in the app policy, not in " + policy
+	var returnURLs, confirmation *field.Error
+	if sent.AllowedReturnURLs != nil {
+		returnURLs = field.Invalid("body.allowed_return_urls", message, nil)
+	}
+	if sent.RequireConsentConfirmation != nil {
+		confirmation = field.Invalid("body.require_consent_confirmation", message, nil)
+	}
+	return validationError(field.List(returnURLs, confirmation).Err())
 }
 
 // loadPolicy reads a scope's policy.
@@ -334,17 +346,18 @@ func (s *Server) loadPolicy(ctx context.Context, scope store.PolicyScope, id str
 		return Policy{}, err
 	}
 	return Policy{
-		Quota:                     quotaFor(document.Quota),
-		DataPolicy:                policyDataPolicyFor(document.DataPolicy),
-		PromptInjection:           document.PromptInjection,
-		PromptInjectionFailClosed: document.PromptInjectionFailClosed,
-		AllowedModels:             document.AllowedModels,
-		Tags:                      document.Tags,
-		RequireOwnStreamApp:       document.RequireOwnStreamApp,
-		ResumeHistory:             renderedResumeHistory(value(document.ResumeHistory)),
-		BalanceWarningMicros:      document.BalanceWarningMicros,
-		ToolOutputRetention:       optional(string(document.ToolOutputRetention)),
-		AllowedReturnURLs:         document.AllowedReturnURLs,
+		Quota:                      quotaFor(document.Quota),
+		DataPolicy:                 policyDataPolicyFor(document.DataPolicy),
+		PromptInjection:            document.PromptInjection,
+		PromptInjectionFailClosed:  document.PromptInjectionFailClosed,
+		AllowedModels:              document.AllowedModels,
+		Tags:                       document.Tags,
+		RequireOwnStreamApp:        document.RequireOwnStreamApp,
+		ResumeHistory:              renderedResumeHistory(value(document.ResumeHistory)),
+		BalanceWarningMicros:       document.BalanceWarningMicros,
+		ToolOutputRetention:        optional(string(document.ToolOutputRetention)),
+		AllowedReturnURLs:          document.AllowedReturnURLs,
+		RequireConsentConfirmation: document.RequireConsentConfirmation,
 	}, nil
 }
 

@@ -3,6 +3,7 @@
 package phone
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -22,7 +23,7 @@ const (
 )
 
 const (
-	noAgent     = "no agent joined the call; ending it"
+	noAgent     = "only one phone is in the call; ending it"
 	phoneGone   = "the phone left the call before the agent check"
 	someoneElse = "someone besides the phone is in the call"
 	notListed   = "could not ask Stream who is in the call; the call continues"
@@ -32,7 +33,12 @@ const (
 func (s *MeteringSuite) agentWaits() chan<- time.Time {
 	waits := make(chan time.Time)
 	s.service.agentJoinTimeout = 10 * time.Second
-	s.service.agentWait = func(time.Duration) <-chan time.Time { return waits }
+	s.service.agentWait = func(wait time.Duration) <-chan time.Time {
+		if wait != 10*time.Second {
+			return nil
+		}
+		return waits
+	}
 	return waits
 }
 
@@ -72,16 +78,42 @@ func (s *MeteringSuite) TestACallAnsweredWithNoAgentInItIsEndedAfterTheWait() {
 
 	s.checked("INFO", noAgent)
 	s.Eventually(func() bool { return s.endedAtStream(placed.CallType, placed.CallID) }, 5*time.Second, 10*time.Millisecond)
-	s.Contains(s.logs.String(), "session_id="+placed.CallID)
+	s.Contains(s.logs.String(), "call="+placed.CallType+":"+placed.CallID)
 	s.Contains(s.logs.String(), "vendor_call_id="+s.vendor.called)
 	s.Contains(s.logs.String(), "waited=10s")
+}
+
+func (s *MeteringSuite) TestACallWithNoAgentThatStreamDoesNotEndIsLogged() {
+	waits := s.agentWaits()
+	placed := s.place()
+	s.answered(placed.CallType, placed.CallID, personSession)
+	s.listed(placed, chattest.Participant{UserID: person, UserSessionID: personSession})
+	s.deployment.Fail(http.MethodPost, "/mark_ended")
+
+	s.waitEnds(waits)
+
+	s.checked("WARN", "could not end a call with only one phone in it; it continues until the person hangs up")
+}
+
+// The hook request that said the person answered is over long before the wait ends.
+func (s *MeteringSuite) TestTheCheckOfAnAnsweredCallOutlivesItsHookRequest() {
+	waits := s.agentWaits()
+	placed := s.place()
+	s.listed(placed, chattest.Participant{UserID: person, UserSessionID: personSession})
+	ctx, cancel := context.WithCancel(s.ctx)
+	s.Require().NoError(s.service.Connect(ctx, everyApp, placed.CallType, placed.CallID, "session-1", personSession, "", time.Time{}))
+	cancel()
+
+	s.waitEnds(waits)
+
+	s.Eventually(func() bool { return s.endedAtStream(placed.CallType, placed.CallID) }, 5*time.Second, 10*time.Millisecond)
 }
 
 // The agent was in the call while it rang, and left before the person answered.
 func (s *MeteringSuite) TestACallWhoseAgentLeftBeforeTheAnswerIsEndedAfterTheWait() {
 	waits := s.agentWaits()
 	placed := s.place()
-	s.deployment.PutCallParticipants(placed.CallType, placed.CallID, chattest.Participant{UserID: "agent-1", UserSessionID: "agent-session"})
+	s.deployment.PutCallParticipants(placed.CallType, placed.CallID, agentIn)
 	s.deployment.PutCallParticipants(placed.CallType, placed.CallID, chattest.Participant{UserID: person, UserSessionID: personSession})
 
 	s.answered(placed.CallType, placed.CallID, personSession)
@@ -99,7 +131,7 @@ func (s *MeteringSuite) TestAnAgentThatJoinsWithinTheWaitKeepsTheCall() {
 	s.answered(placed.CallType, placed.CallID, personSession)
 
 	s.deployment.PutCallParticipants(placed.CallType, placed.CallID,
-		chattest.Participant{UserID: person, UserSessionID: personSession}, chattest.Participant{UserID: "agent-1", UserSessionID: "agent-session"})
+		chattest.Participant{UserID: person, UserSessionID: personSession}, agentIn)
 	s.waitEnds(waits)
 
 	s.checked("DEBUG", someoneElse)
@@ -123,7 +155,7 @@ func (s *MeteringSuite) keptWith(other chattest.Participant) {
 }
 
 func (s *MeteringSuite) TestACallWithARouterAgentInItContinues() {
-	s.keptWith(chattest.Participant{UserID: "agent-1", UserSessionID: "agent-session"})
+	s.keptWith(agentIn)
 }
 
 func (s *MeteringSuite) TestACallWithAnAppUserInItContinues() {
@@ -202,10 +234,10 @@ func (s *MeteringSuite) neverEnded(callType, callID string) {
 func (s *MeteringSuite) TestACallThatArrivedIsNotCheckedWhenItsCallerJoins() {
 	s.noWait()
 	callID := "call-" + uuid.NewString()
-	s.deployment.PutCallParticipants(defaultCallType, callID, chattest.Participant{UserID: "sip-+15125550125", UserSessionID: "caller-1"})
+	s.deployment.PutCallParticipants(defaultCallType, callID, callerIn)
 	s.arrived(callID)
 
-	s.joined(defaultCallType, callID, "caller-1", "+15125550125")
+	s.joined(defaultCallType, callID, callerSession, callerNumber)
 
 	s.neverEnded(defaultCallType, callID)
 }
@@ -214,11 +246,11 @@ func (s *MeteringSuite) TestACallThatArrivedIsNotCheckedWhenItsCallerJoins() {
 func (s *MeteringSuite) TestACallThatArrivedWithItsCallerIsNotChecked() {
 	s.noWait()
 	callID := "call-" + uuid.NewString()
-	s.deployment.PutCallParticipants(defaultCallType, callID, chattest.Participant{UserID: "sip-+15125550125", UserSessionID: "caller-1"})
+	s.deployment.PutCallParticipants(defaultCallType, callID, callerIn)
 
 	s.service.OpenLeg(s.ctx, routing.Owner{CustomerID: s.customer, Attribution: routing.Attribution{APIKey: routing.OriginPhoneInbound}},
-		store.CallLeg{CallType: defaultCallType, CallID: callID, StreamSessionID: "session-1", ParticipantSession: "caller-1",
-			Vendor: s.vendor.vendor, Direction: store.Inbound, LocalNumber: s.e164, RemoteNumber: "+15125550125", Country: "US"}, true)
+		store.CallLeg{CallType: defaultCallType, CallID: callID, StreamSessionID: "session-1", ParticipantSession: callerSession,
+			Vendor: s.vendor.vendor, Direction: store.Inbound, LocalNumber: s.e164, RemoteNumber: callerNumber, Country: "US"}, true)
 
 	s.neverEnded(defaultCallType, callID)
 }
@@ -226,13 +258,7 @@ func (s *MeteringSuite) TestACallThatArrivedWithItsCallerIsNotChecked() {
 // The setting reaches a real timer: a service built from its options, with no test timer, ends
 // an empty call.
 func (s *MeteringSuite) TestTheWaitSetInTheOptionsEndsAnEmptyCall() {
-	service, err := NewService(ServiceOptions{
-		Registry: s.service.registry, Store: s.store, Recorder: s.recorder, Now: s.clock.now,
-		Apps: s.service.apps, Gate: s.service.gate, Logger: s.service.logger,
-		AgentJoinTimeout: 20 * time.Millisecond,
-	})
-	s.Require().NoError(err)
-	s.service = service
+	s.service = s.anotherRouter(20 * time.Millisecond)
 	placed := s.place()
 	s.deployment.PutCallParticipants(placed.CallType, placed.CallID, chattest.Participant{UserID: person, UserSessionID: personSession})
 
@@ -246,13 +272,7 @@ func (s *MeteringSuite) TestAWaitOfZeroInTheConfigEndsNoCall() {
 	s.T().Setenv("ROUTER_PHONE_AGENT_JOIN_TIMEOUT", "0")
 	settings, _, err := config.Load("")
 	s.Require().NoError(err)
-	service, err := NewService(ServiceOptions{
-		Registry: s.service.registry, Store: s.store, Recorder: s.recorder, Now: s.clock.now,
-		Apps: s.service.apps, Gate: s.service.gate, Logger: s.service.logger,
-		AgentJoinTimeout: settings.Phone.AgentJoinTimeout,
-	})
-	s.Require().NoError(err)
-	s.service = service
+	s.service = s.anotherRouter(settings.Phone.AgentJoinTimeout)
 	// A wait that ends at once, so a check that runs ends the call inside neverEnded's window,
 	// whatever timeout the service took.
 	done := make(chan time.Time)

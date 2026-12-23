@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -67,15 +68,20 @@ type Service struct {
 	// heard is the calls whose participant events this process recorded lately (Heard), and
 	// unhooked the apps it lately logged as not delivering them.
 	heard, unhooked recently
+	// hangingUp and hangUps count the hang-ups that StopRinging started and that still run.
+	// StopLegSweep waits for them.
+	hangingUp sync.WaitGroup
+	hangUps   atomic.Int32
 	// unopened are the legs OpenLeg could not write, for the leg sweep (RunLegSweep) to.
 	unopened unopenedLegs
 	// connecting, when set, runs in Connect between reading the phone's kept leave and
 	// connecting its leg, where a leave delivered at the same moment lands.
 	connecting func()
-	// agentJoinTimeout is how long an answered outbound leg waits before the agent check
-	// (awaitAgent). Zero turns the check off. agentWait is the timer of that wait.
+	// agentJoinTimeout is how long an agent check waits before it looks: after an answer (awaitAgent)
+	// or after a leave (checkAfterLeave). Zero turns the checks off. agentWait is the timer of that wait.
 	agentJoinTimeout time.Duration
 	agentWait        func(time.Duration) <-chan time.Time
+	leaves           leaveChecks
 	// closing is closed by Close, which stops the agent checks still waiting.
 	closing   chan struct{}
 	closeOnce sync.Once
@@ -118,8 +124,9 @@ type ServiceOptions struct {
 	// Now is the clock call legs are timed by. Nil is the wall clock.
 	Now func() time.Time
 	// AgentJoinTimeout is how long the person who answered a placed call waits for someone
-	// else to be in the call. After it, a call with only the person in it is ended. Zero turns
-	// the check off, as phone.agent_join_timeout 0 does.
+	// else to be in the call. After it, a call with only the person in it is ended. A check after
+	// somebody leaves a transferred call waits this long too. Zero turns the checks off, as
+	// phone.agent_join_timeout 0 does.
 	AgentJoinTimeout time.Duration
 	Logger           *slog.Logger
 }
@@ -1495,11 +1502,7 @@ func (s *Service) call(ctx context.Context, request CallRequest, sent *bool) (Pl
 	// the customer's.
 	var on *store.NamedCall
 	if request.SessionID != "" && !request.MintedID {
-		var deployment int64
-		if s.apps != nil {
-			deployment = s.apps.DeploymentApp()
-		}
-		on = &store.NamedCall{Scope: store.AppOf(pin, deployment)}
+		on = &store.NamedCall{Scope: s.appOf(pin)}
 		if request.Holder != nil {
 			app := pin
 			if on.Scope.Unpinned {
@@ -2095,6 +2098,33 @@ func (s *Service) Machine(ctx context.Context, token, contentType string, body [
 	return nil
 }
 
+// ReportsMachines reports whether the vendor of a placed call posts who picked up. With a database,
+// the stored number's vendor decides; vendor, the one the session names, is used only without one.
+func (s *Service) ReportsMachines(ctx context.Context, customerID, vendor, number string) (bool, error) {
+	// The router places every call from a number the customer holds, so the stored vendor placed
+	// it. A number the customer does not hold is an error: the vendor a session names is then
+	// only the backend's word, and trusting it could let both detectors act on one call.
+	if s.store != nil {
+		held, err := s.store.PhoneNumbers.GetByE164(ctx, customerID, number)
+		if err != nil {
+			return false, err
+		}
+		vendor = held.Vendor
+	}
+	if vendor == "" {
+		return false, stack.Wrap(errors.New("phone: the vendor of the call is not known"))
+	}
+	if vendor == SIPTrunkVendor {
+		return false, nil
+	}
+	provider, err := s.registry.Open(vendor)
+	if err != nil {
+		return false, err
+	}
+	_, detects := provider.(MachineDetector)
+	return detects, nil
+}
+
 // OnMachine sets what is told who picked up a placed call. Called before the service is used.
 // hook is called on the vendor's request, so it must not hold up the answer.
 func (s *Service) OnMachine(hook func(ctx context.Context, customerID, sessionID string, machine Machine)) {
@@ -2518,6 +2548,9 @@ type TransferRequest struct {
 	CallType string
 	// StreamApp is the app that call is in, the session's pin: zero for the deployment's.
 	StreamApp int64
+	// RingTimeout is how long the human's phone may ring. The vendor's default applies when it is zero
+	// or when the vendor cannot set a limit.
+	RingTimeout time.Duration
 }
 
 // Transfer brings a human onto a call that is already happening.
@@ -2681,6 +2714,11 @@ func (s *Service) Transfer(ctx context.Context, request TransferRequest) (Dialed
 	if shared {
 		outbound.CallID = request.CallID
 	}
+	// A vendor that cannot limit the ringing still dials, since the caller asked for a person
+	// and not for a ring time.
+	if provider.Dials(FeatureRingTimeout) {
+		outbound.RingTimeout = request.RingTimeout
+	}
 	placed, err := routing.Call(ctx, s.dialMeter(held.Vendor, request.Owner), func(ctx context.Context) (Dialed, error) {
 		return provider.Dial(ctx, outbound)
 	})
@@ -2791,5 +2829,37 @@ func (s *Service) HangUpUnanswered(ctx context.Context, customerID, callID strin
 	if _, err := s.outcomes.Canceled(ctx, call.Key); err != nil {
 		return fmt.Errorf("phone: keep a hung-up call canceled: %w", err)
 	}
+	return nil
+}
+
+// hangUpTransfer hangs up an unjoined transfer phone and ends its leg only once the vendor confirms,
+// since a phone that still rings (some vendors cannot hang up) can still be answered.
+func (s *Service) hangUpTransfer(ctx context.Context, customerID, vendorCallID string) error {
+	leg, err := s.store.CallLegs.PlacedLeg(ctx, customerID, "", vendorCallID)
+	if err != nil {
+		return err
+	}
+	provider, err := s.provider(leg.Vendor)
+	if err != nil {
+		return err
+	}
+	hanger, ok := provider.(Hanger)
+	if !ok {
+		return nil
+	}
+	// This person's join can have gone to another phone of the call (CallLegs.Connect). So the phone
+	// rings on if any dialled phone joined since this dial, this one included.
+	joined, err := s.store.CallLegs.OutboundJoinedSince(ctx, s.appOf(leg.StreamAppPK), leg.CallType, leg.CallID, leg.DialedAt)
+	if err != nil || joined {
+		return err
+	}
+	if err := hanger.HangUp(ctx, vendorCallID); err != nil {
+		return err
+	}
+	ended, err := s.store.CallLegs.EndUnanswered(ctx, leg.ID, s.now())
+	if err != nil {
+		return fmt.Errorf("phone: end the leg of a hung-up transfer: %w", err)
+	}
+	s.settleLegs(ctx, ended)
 	return nil
 }

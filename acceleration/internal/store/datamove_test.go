@@ -2954,6 +2954,27 @@ func (s *DataMoveSuite) TestAnImportedRowCannotChooseItsStreamApp() {
 
 // A session's project tag moves with it, there and back, as a row and as a change. A row of a
 // source from before it was kept arrives not knowing.
+func (s *DataMoveSuite) TestASessionsMemoryScopeMovesWithItAndAnOlderCopyLeavesIt() {
+	kept := &SessionMemoryScope{UserID: "alice", AppID: "shop", Filter: map[string]string{"company": "acme"}}
+	s.Require().NoError(s.source.Sessions.Upsert(s.ctx, &AgentSession{
+		ID: "one", CustomerID: "acme", AgentID: "agent", UserID: "user", MemoryScope: kept,
+	}))
+
+	s.move("acme", "acme")
+	moved, err := s.destination.Sessions.Get(s.ctx, "acme", "one")
+	s.Require().NoError(err)
+	s.Equal(kept, moved.MemoryScope, "the scope moves with the session")
+
+	older := s.export("acme").of("agent_sessions")[0]
+	delete(older, "memory_scope")
+	encoded, err := json.Marshal(older)
+	s.Require().NoError(err)
+	s.Require().NoError(s.destination.ImportRow(s.ctx, "acme", "agent_sessions", encoded))
+	arrived, err := s.destination.Sessions.Get(s.ctx, "acme", "one")
+	s.Require().NoError(err)
+	s.Equal(kept, arrived.MemoryScope, "a copy that does not say it leaves the one here")
+}
+
 func (s *DataMoveSuite) TestASessionsProjectTagMovesWithIt() {
 	for id, tag := range map[string]*string{"backends": new("alpha"), "devices": new(""), "before": nil} {
 		s.Require().NoError(s.source.Sessions.Upsert(s.ctx, &AgentSession{
@@ -5683,17 +5704,21 @@ func (s *DataMoveSuite) TestABatchOfChangesWritesEverythingButANumberAnotherCust
 // one would deadlock with it.
 func (s *DataMoveSuite) TestABatchOfChangesTakesItsNumbersLocksInOneOrder() {
 	trunk := s.trunkOf(s.destination, "other").ID
+	first, second := "+15550000126", "+15550000127"
+	if AdvisoryLockKey(numberHoldersLockSeed, first) > AdvisoryLockKey(numberHoldersLockSeed, second) {
+		first, second = second, first
+	}
 	tx, err := s.destination.GlobalDB().BeginTx(s.ctx, nil)
 	s.Require().NoError(err)
 	defer func() { _ = tx.Rollback() }()
-	_, err = holders(s.ctx, tx, "+15550000126")
+	_, err = holders(s.ctx, tx, first)
 	s.Require().NoError(err)
 
 	applied := make(chan error, 1)
 	go func() {
 		applied <- s.destination.ApplyChanges(s.ctx, "other", []DataChange{
-			{Table: "phone_numbers", Op: ChangeInsert, Payload: s.importedNumber("+15550000127", sipTrunkVendor, "sip_trunk_id", trunk)},
-			{Table: "phone_numbers", Op: ChangeInsert, Payload: s.importedNumber("+15550000126", sipTrunkVendor, "sip_trunk_id", trunk)},
+			{Table: "phone_numbers", Op: ChangeInsert, Payload: s.importedNumber(second, sipTrunkVendor, "sip_trunk_id", trunk)},
+			{Table: "phone_numbers", Op: ChangeInsert, Payload: s.importedNumber(first, sipTrunkVendor, "sip_trunk_id", trunk)},
 		})
 	}()
 	s.Require().Eventually(func() bool {
@@ -5706,7 +5731,7 @@ WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_d
 
 	var free bool
 	s.Require().NoError(s.destination.GlobalDB().QueryRowContext(s.ctx,
-		"SELECT pg_try_advisory_xact_lock(hashtextextended(?, ?))", "+15550000127", numberHoldersLockSeed).Scan(&free))
+		"SELECT pg_try_advisory_xact_lock((?)::bigint)", AdvisoryLockKey(numberHoldersLockSeed, second)).Scan(&free))
 	s.True(free, "the number that sorts second is not held while the first is waited for")
 	s.Require().NoError(tx.Commit())
 	s.NoError(<-applied)
@@ -6487,7 +6512,7 @@ func (s *DataMoveSuite) TestACopiedLogIsNumberedUnderTheLockItsAppsLogsAreNumber
 	writing, err := s.destination.GlobalDB().BeginTx(s.ctx, nil)
 	s.Require().NoError(err)
 	defer func() { _ = writing.Rollback() }()
-	_, err = writing.ExecContext(s.ctx, "SELECT pg_advisory_xact_lock(hashtextextended('acme', 731))")
+	_, err = writing.ExecContext(s.ctx, "SELECT pg_advisory_xact_lock((?)::bigint)", AdvisoryLockKey(agentLogLockSeed, "acme"))
 	s.Require().NoError(err)
 
 	imported := make(chan error, 1)

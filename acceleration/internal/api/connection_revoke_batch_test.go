@@ -241,7 +241,7 @@ func (s *AuthorizationsSuite) TestAForcedDeleteWith10RevokesSharesOneBatchDeadli
 	before := s.provider.Hits(fakeprovider.PathRevoke)
 	start := time.Now()
 
-	status := s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+connector+"?force=true", nil, nil)
+	status := s.deleteConnector(connector, true)
 
 	s.Require().Equal(http.StatusNoContent, status)
 	s.assertSharedDeadline(rec, 10, start, 10*time.Second)

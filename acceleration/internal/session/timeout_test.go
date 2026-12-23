@@ -21,7 +21,8 @@ func (s *SessionSuite) timedOut(created *Session) {
 	}, "the session did not end at its timeout")
 	_, found := s.manager.Get(created.ID(), OwnerOf(created.Spec()))
 	s.False(found, "an ended session is still found")
-	s.Zero(s.manager.Len(), "an ended session is still counted")
+	// The manager still counts a session for a moment after it ended, until its close call returns.
+	s.eventually(func() bool { return s.manager.Len() == 0 }, "an ended session is still counted")
 }
 
 // outlives checks the session is still running several timeouts later.

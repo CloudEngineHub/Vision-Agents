@@ -1164,6 +1164,7 @@ func (s *PausesSuite) TestNoWordsAreNothingHeard() {
 
 // A turn a check ended waits for external STT's final up to finalWait, past endAfter+checkGrace.
 func (s *PausesSuite) TestATurnACheckEndedWaitsForItsWords() {
+	s.sendsPCM()
 	s.say(1000, true)
 	s.writes(1, stt.ModeReplacement, "Two tickets to Bilbao")
 	s.say(220, false)

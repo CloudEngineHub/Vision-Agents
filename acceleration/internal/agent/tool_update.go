@@ -127,7 +127,7 @@ func (a *Agent) sayNativeToolUpdate() {
 	}
 	a.mu.Lock()
 	if a.closed || a.switching.Load() || a.sts == nil || a.turnPhaseLocked().talking() ||
-		a.nativeListening || !a.waitingSince.IsZero() || len(a.toolUpdates) == 0 {
+		a.callerHasFloorLocked() || len(a.toolUpdates) == 0 {
 		a.mu.Unlock()
 		return
 	}

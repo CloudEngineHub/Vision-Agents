@@ -24,6 +24,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/llmtest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/memory"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/metered"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -44,6 +45,11 @@ type answeringLLM struct {
 	answered int
 	sees     bool
 	shown    [][]string
+	// forgets is the note id a question asking to forget something is answered with a call to
+	// forget_memories for, when it is offered. Empty calls nothing.
+	forgets string
+	// told are the instructions of each request, oldest first.
+	told []string
 }
 
 func (a *answeringLLM) Start(context.Context) error { return nil }
@@ -65,14 +71,37 @@ func (a *answeringLLM) Create(_ context.Context, params llm.ResponseParams) (*ll
 		}
 	}
 	a.mu.Lock()
+	a.told = append(a.told, params.Instructions)
+	forgets := a.forgets
+	a.mu.Unlock()
+	script := llmtest.New(llm.StreamOptions{ResponseID: params.ID, Provider: a.Provider(), Model: a.Model()})
+	// The question is answered by a call when nothing came back since it: the time is told
+	// in a system note after it.
+	last := params.Input[len(params.Input)-1]
+	for i := len(params.Input) - 1; i > 0 && last.Role == llm.System; i-- {
+		last = params.Input[i-1]
+	}
+	offered := slices.ContainsFunc(params.Tools, func(tool llm.Tool) bool { return tool.Name == "forget_memories" })
+	if forgets != "" && offered && last.Role == llm.User && strings.Contains(strings.ToLower(asked), "forget") {
+		script.ToolCalls(llm.ToolCall{ID: "forget-1", Name: "forget_memories", Arguments: `{"ids":["` + forgets + `"]}`})
+		script.Done()
+		return script.Stream(), nil
+	}
+	a.mu.Lock()
 	a.shown = append(a.shown, shown)
 	a.answered++
 	reply := fmt.Sprintf("Answer %d to %s", a.answered, asked)
 	a.mu.Unlock()
-	script := llmtest.New(llm.StreamOptions{ResponseID: params.ID, Provider: a.Provider(), Model: a.Model()})
 	script.OutputText(reply)
 	script.Done()
 	return script.Stream(), nil
+}
+
+// instructions are what each request was told, oldest first.
+func (a *answeringLLM) instructions() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.told)
 }
 
 func (a *answeringLLM) Provider() string { return "stub" }
@@ -386,6 +415,47 @@ func (s *BranchesSuite) TestAnEditForgetsWhatTheTurnsItTakesBackTaughtMemory() {
 	s.Require().Eventually(func() bool {
 		return slices.Equal([]string{"I live in Austin.", "I am not vegetarian."}, s.rememberedQuestions())
 	}, 5*time.Second, 5*time.Millisecond, "the edited turn and the one after it are forgotten, the one before is kept: %v", s.rememberedQuestions())
+}
+
+func (s *BranchesSuite) TestAPersonWhoAsksTheAgentToForgetANoteHasItDeleted() {
+	// The agent said it had removed the note, nothing deleted it, and the next session
+	// recalled it again.
+	s.memory.knows = []memory.Memory{
+		{ID: "mem-peanuts", Text: "Is allergic to peanuts"},
+		{ID: "mem-al", Text: "Prefers to be called Al"},
+	}
+	// The asking turn's exchange is queued before the tool runs, so it can still be being
+	// written when the tool forgets the turn. The store makes the tool's deletion by id wait
+	// until that write has started, and holds the write until the turn is first forgotten, so
+	// the write lands after that deletion.
+	s.memory.holdFirstWrite = make(chan struct{})
+	session := s.opensRemembering()
+	s.answering.mu.Lock()
+	s.answering.forgets = memory.Handle("mem-peanuts")
+	s.answering.mu.Unlock()
+
+	s.asks(session, "Please forget that I'm allergic to peanuts.")
+	s.asks(session, "What do you know about me?")
+
+	told := s.answering.instructions()
+	s.Require().Len(told, 3, "the request, its answer after the tool, and the next question")
+	s.Contains(told[0], "Is allergic to peanuts")
+	for _, later := range told[1:] {
+		s.NotContains(later, "allergic to peanuts", "the deleted note was still in the session's prompt")
+		s.Contains(later, "Prefers to be called Al")
+	}
+	s.Equal([]memory.Memory{{ID: "mem-al", Text: "Prefers to be called Al"}}, s.memory.kept(),
+		"the note was not deleted from the store")
+	s.Require().Eventually(func() bool {
+		return slices.Equal([]string{"What do you know about me?"}, s.rememberedQuestions())
+	}, 5*time.Second, 5*time.Millisecond, "the turn that asked was kept, so memory could learn the note again from it: %v", s.rememberedQuestions())
+	// The first write is the asking turn's, held from before the turn was forgotten until the
+	// first deletion of the turn.
+	s.memory.mu.Lock()
+	defer s.memory.mu.Unlock()
+	s.Require().NotEmpty(s.memory.held, "the deletion never released the first write")
+	s.Equal("Please forget that I'm allergic to peanuts.", s.memory.held[0].Content,
+		"the asking turn's exchange was not written, so it never landed after the first deletion")
 }
 
 // A regenerated reply brought back is sent again as 1 of 2, not as the 1 of 1 it was hidden

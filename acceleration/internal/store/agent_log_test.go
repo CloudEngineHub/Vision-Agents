@@ -3,6 +3,7 @@
 package store
 
 import (
+	"context"
 	"strconv"
 	"time"
 
@@ -267,4 +268,44 @@ func (s *ShardedStoreSuite) TestMigratingAgainKeepsDrawingLogIdsWhereTheShardLef
 	second := s.logged(s.store, "app", "second")
 	s.Greater(second.ID, first.ID)
 	s.Equal(logRange(first.ID), logRange(second.ID))
+}
+
+func (s *StoreSuite) TestLogRequestsWaitsForTheCustomersAgentLogLock() {
+	first, second := "acme", "beta"
+	firstKey, secondKey := AdvisoryLockKey(agentLogLockSeed, first), AdvisoryLockKey(agentLogLockSeed, second)
+	if firstKey > secondKey {
+		first, second = second, first
+		firstKey, secondKey = secondKey, firstKey
+	}
+	holder, err := s.store.ShardDB().BeginTx(s.ctx, nil)
+	s.Require().NoError(err)
+	defer func() { _ = holder.Rollback() }()
+	s.Require().NoError(lockKeyUntilCommit(s.ctx, holder, firstKey))
+
+	req := func(customer string) Request {
+		return Request{
+			Modality:   "llm",
+			CustomerID: customer,
+			AgentID:    "agent",
+			Provider:   "openai",
+			Model:      "gpt",
+			StartedAt:  s.base,
+			Success:    true,
+		}
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- s.store.ShardDB().RunInTx(s.ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+			return s.store.AgentLogs.logRequests(ctx, tx, []Request{req(second), req(first)})
+		})
+	}()
+
+	s.waitForAdvisoryLock(s.store.ShardDB(), firstKey)
+
+	var secondFree bool
+	s.Require().NoError(s.store.ShardDB().QueryRowContext(s.ctx, advisoryTryXactLockSQL, secondKey).Scan(&secondFree))
+	s.True(secondFree, "logRequests acquires smaller hashed key before larger")
+
+	s.Require().NoError(holder.Rollback())
+	s.Require().NoError(<-done)
 }

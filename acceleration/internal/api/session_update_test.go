@@ -155,3 +155,30 @@ func (s *SessionUpdateSuite) TestAnotherUserCannotRenameASession() {
 	s.Equal(http.StatusNotFound, s.data.createUser().do(http.MethodPatch,
 		"/v1/agents/sessions/"+opened.Id, UpdateSessionRequest{Title: pointerTo("Mine now")}, nil))
 }
+
+func (s *STTTargetSuite) TestMovingACallOffSpeechToSpeechOntoATranscriberThatDoesNotExistIsRefused() {
+	// The move is refused, because the cascade it starts could not hear the caller.
+	opened := s.serverClient.createSession(CreateSessionRequest{StartVoice: pointerTo(true), Sts: pointerTo("sts-fast")})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/sessions/"+opened.Id,
+		UpdateSessionRequest{Sts: pointerTo(""), Llm: pointerTo("stub/stub-model"), Tts: pointerTo("stub/stub-model"),
+			Stt: pointerTo(madeUpSTT)})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownSTT("stt", sttDoesNotExist), refused)
+	s.Equal(SessionModeNative, value(s.serverClient.getSession(opened.Id).Mode), "the session stays on its speech-to-speech model")
+}
+
+func (s *STTTargetSuite) TestMovingACallOffSpeechToSpeechOntoItsConfigsSTTThatDoesNotExistIsToldToSendOne() {
+	config := s.storedVoiceConfig("support", madeUpSTT)
+	opened := s.serverClient.createSession(CreateSessionRequest{StartVoice: pointerTo(true), ConfigId: &config.ID,
+		Sts: pointerTo("sts-fast")})
+
+	status, refused := s.serverClient.failureDetail(http.MethodPatch, "/v1/agents/sessions/"+opened.Id,
+		UpdateSessionRequest{Sts: pointerTo(""), Llm: pointerTo("stub/stub-model"), Tts: pointerTo("stub/stub-model")})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownSTT("stt", `the stt model "`+madeUpSTT+
+		`" of the agent config does not exist: send stt`), refused)
+	s.Equal(SessionModeNative, value(s.serverClient.getSession(opened.Id).Mode), "the session stays on its speech-to-speech model")
+}

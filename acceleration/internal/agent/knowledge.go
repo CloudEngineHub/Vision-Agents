@@ -95,12 +95,20 @@ func (a *Agent) knowledgeAnswer(ctx context.Context, turnID, query string) (stri
 		return "", fmt.Errorf("agent: look up %q: %w", question, err)
 	}
 	a.emitter.Send(LookedUp{TurnID: turnID, Query: question, Documents: len(found)})
-	said := knowledge.Prompt(found)
+	var note string
 	switch {
 	case withheld == 1:
-		said += "\n\nThe prompt injection screen withheld one passage that matched."
+		note = "The prompt injection screen withheld one passage that matched."
 	case withheld > 1:
-		said += fmt.Sprintf("\n\nThe prompt injection screen withheld %d passages that matched.", withheld)
+		note = fmt.Sprintf("The prompt injection screen withheld %d passages that matched.", withheld)
 	}
-	return said, nil
+	switch {
+	case note == "":
+		return knowledge.Prompt(found), nil
+	case len(found) == 0:
+		// The answer for finding nothing has the model search again with other words, which
+		// is wrong when the words did match and only the screen refused what they found.
+		return note + " Say you could not find this in the knowledge base rather than guessing.", nil
+	}
+	return knowledge.Prompt(found) + "\n\n" + note, nil
 }

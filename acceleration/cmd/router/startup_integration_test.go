@@ -1054,18 +1054,33 @@ func (s *RouterStartSuite) TestARouterWithASlackChannelChecksCostAnomaliesUntilI
 	settings.Addr = freeAddress(s.T())
 	settings.Limits.SlackToken, settings.Limits.SlackChannel = "xoxb-test", "C0TEST"
 	stop := s.start(settings)
+	// The lock is taken by the check's first pass; 10 s is far above the under-a-second start.
+	s.awaitCostAnomalyLock(10 * time.Second)
+	s.Require().NoError(stop())
 	other := s.db.CostAnomalyLock()
 	defer other.Release()
-	// The lock is taken by the check's first pass; 10 s is far above the under-a-second start.
-	s.Require().Eventually(func() bool {
-		held, err := other.Hold(s.ctx)
-		s.Require().NoError(err)
-		return !held
-	}, 10*time.Second, 20*time.Millisecond, "the router does not hold the cost anomaly lock")
-	s.Require().NoError(stop())
 	held, err := other.Hold(s.ctx)
 	s.Require().NoError(err)
 	s.True(held, "the router kept the lock after it stopped")
+}
+
+// awaitCostAnomalyLock polls on the test goroutine until a session holds the cost anomaly lock
+// (store.CostAnomalyLock), so a failed query fails the test with its own error. It reads pg_locks, since a probe
+// that tried the lock before the router's first check would take it and keep it.
+func (s *RouterStartSuite) awaitCostAnomalyLock(wait time.Duration) {
+	deadline := time.Now().Add(wait)
+	for {
+		var held bool
+		s.Require().NoError(s.db.GlobalDB().QueryRowContext(s.ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks
+WHERE locktype = 'advisory' AND granted AND objsubid = 1
+AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+AND ((classid::bigint << 32) | objid::bigint) = (?)::bigint)`, store.AdvisoryLockKey(0, "router.cost_anomaly")).Scan(&held))
+		if held {
+			return
+		}
+		s.Require().True(time.Now().Before(deadline), "the router does not hold the cost anomaly lock")
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 // This test catches the router building its permission check from the mode alone, so that apps in

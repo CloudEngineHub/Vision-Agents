@@ -3,6 +3,7 @@ package sipbridge
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/netip"
@@ -111,6 +112,35 @@ func rejectingAnswer(offer []byte) []byte {
 	return buildSDP(rejectAnswer(m), 1, 1)
 }
 
+// holdSettle is how long the hold re-INVITE waits after the ACK of Stream's answer. Stream SIP
+// leaves a re-INVITE unanswered when it arrives in the same moment as the ACK on the same
+// connection. An ACK has no answer, so the bridge cannot tell when Stream has read it.
+const holdSettle = 250 * time.Millisecond
+
+// holdTimeout bounds Stream's answer to the hold re-INVITE, which comes in well under a second.
+// Without it a re-INVITE Stream never answers holds the call until the ring timeout, and the
+// phone is never rung. A variable so tests can shorten it.
+var holdTimeout = 5 * time.Second
+
+// hold waits holdSettle after the ACK, then sends the hold re-INVITE and waits holdTimeout.
+// It builds the timeout error here, since a dial that ends during the caller's BYE would hide it.
+func hold(ctx context.Context, stream leg, offer []byte) error {
+	settle := time.NewTimer(holdSettle)
+	defer settle.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-settle.C:
+	}
+	holdCtx, cancelHold := context.WithTimeout(ctx, holdTimeout)
+	defer cancelHold()
+	_, err := stream.Reinvite(holdCtx, offer)
+	if err != nil && errors.Is(holdCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+		return fmt.Errorf("stream did not answer the hold re-INVITE within %s: %w", holdTimeout, err)
+	}
+	return err
+}
+
 // flowB opens the session in Stream first, because the customer trunk wants an offer in the
 // INVITE and only Stream can give us an RTP address to offer.
 func flowB(ctx context.Context, cfg Config, customer, stream leg) (MediaAddrs, error) {
@@ -140,7 +170,7 @@ func flowB(ctx context.Context, cfg Config, customer, stream leg) (MediaAddrs, e
 	}
 	log.Info("stream answered", media(streamSide, answer)...)
 
-	if _, err := stream.Reinvite(ctx, streamSDP.build(holdOffer(placeholder))); err != nil {
+	if err := hold(ctx, stream, streamSDP.build(holdOffer(placeholder))); err != nil {
 		hangUp(ctx, log, nil, stream)
 		return MediaAddrs{}, stack.Wrap(fmt.Errorf("stream hold: %w", err))
 	}

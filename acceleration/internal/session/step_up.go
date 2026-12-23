@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -88,13 +89,13 @@ func (d *dispatcher) stepUp(ctx context.Context, r route, turnID string, asked c
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if open, found := s.open[r.connection.ID]; found && turnID != "" && open.turnID == turnID &&
-		covers(open.asked, asked) && d.attemptOpen(ctx, open.consent.AuthorizationID) {
+		covers(open.asked, asked) && d.attemptOpen(ctx, open.consent) == nil {
 		return stepUpRequired(open.consent.Name), true
 	}
 	consent, err := s.consents(ctx, ConsentRequest{
 		CustomerID: d.spec.CustomerID, ConnectorID: r.binding.ConnectorID,
 		UserID: d.spec.Caller.UserID, ConnectionID: r.connection.ID, StepUp: &asked,
-		ReturnURL: d.spec.ReturnURL,
+		ReturnURL: d.spec.ReturnURL, SessionID: d.spec.ID, UserKind: d.spec.CallerKind,
 	})
 	if err != nil {
 		s.logger.Warn("could not begin a step-up consent", "connector", r.binding.Name, "error", core.LoggedError(err))
@@ -109,11 +110,16 @@ func (d *dispatcher) stepUp(ctx context.Context, r route, turnID string, asked c
 	return stepUpRequired(consent.Name), true
 }
 
-// attemptOpen reports whether the attempt is still open: not used, not expired, and on a
-// connection that was not deleted (store.ConnectorAuthorizationAttempts.Get).
-func (d *dispatcher) attemptOpen(ctx context.Context, id string) bool {
-	_, err := d.store.ConnectorAuthorizationAttempts.Get(ctx, id)
-	return err == nil
+// attemptOpen is nil while the consent's attempt is still open: not used, not expired, and on a
+// connection that was not deleted (store.ConnectorAuthorizationAttempts.Get). A used attempt
+// that still holds the grant waits for the user's confirmation, so it is still open, and it
+// ends as an unused one does when nobody confirms it.
+func (d *dispatcher) attemptOpen(ctx context.Context, consent Consent) error {
+	_, err := d.store.ConnectorAuthorizationAttempts.Get(ctx, consent.AuthorizationID)
+	if consent.Held && errors.Is(err, store.ErrNoAuthorizationAttempt) {
+		_, err = d.store.ConnectorAuthorizationAttempts.GetConsumed(ctx, consent.AuthorizationID)
+	}
+	return err
 }
 
 // covers reports whether a step-up begun for open also asks for what asked asks for: the

@@ -7,9 +7,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-
-	"github.com/GetStream/Vision-Agents/acceleration/internal/chat"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/phone"
 )
 
 // What a Stream delivery may be on the wire, and what it may inflate to. Both are checked
@@ -25,18 +22,6 @@ var gzipMagic = []byte{0x1f, 0x8b}
 
 // errTooLarge is a delivery past one of the limits.
 var errTooLarge = errors.New("api: that delivery is larger than any event Stream sends")
-
-// isHook reports whether a path is one Stream, Telnyx or Twilio delivers events to. None is a
-// customer, so nothing a request to one of them says about who is calling is read.
-func isHook(path string) bool {
-	for _, hook := range []string{phone.CallHookPath, chat.MessageHookPath, telnyxCallHookPath, twilioCallHookPath,
-		chatInboundPath} {
-		if path == hook || strings.HasPrefix(path, hook+"/") {
-			return true
-		}
-	}
-	return false
-}
 
 // readHook reads a Stream delivery, inflated when it was compressed, within the limits.
 // It answers the request itself when it cannot, and says whether there is a payload to go

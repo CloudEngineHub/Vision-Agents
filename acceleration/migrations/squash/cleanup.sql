@@ -112,7 +112,8 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM pg_advisory_xact_lock(hashtextextended('router.migrate', 0));
+    -- store.AdvisoryLockKey(0, "router.migrate")
+    PERFORM pg_advisory_xact_lock(1424322149833354756::bigint);
 END $$;
 
 -- 1. A version counts by its latest row: rolling one back adds a row that is not applied.

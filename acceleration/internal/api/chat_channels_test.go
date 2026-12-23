@@ -634,6 +634,8 @@ func (s *ChatGuestSuite) answered(channelType string, writer map[string]any, rol
 	s.deliversAs(channelType, channel, s.writes(channelType, channel, id, asked), id, role, asked, "")
 
 	s.Require().NotNil(s.replyIn(cid), "the writer was not answered")
+	// The session's row is written behind the reply, so it is flushed before it is read.
+	s.Require().NoError(s.manager.FlushRecords(context.Background()))
 	var row store.AgentSession
 	s.Require().NoError(s.store.GlobalDB().NewSelect().Model(&row).Where("conversation_id = ?", cid).Scan(context.Background()))
 	return s.notedTools(asked), row

@@ -230,7 +230,7 @@ func registerAsyncTasks(reg *tasks.Registry, deps asyncTaskDeps) {
 	var maint mainttasks.Deps
 	if deps.pgStore != nil {
 		maint.PruneDataChanges = func(ctx context.Context) error {
-			return pruneDataChangesOnce(ctx, deps.pgStore, deps.retention, deps.logger)
+			return pruneDataChangesOnce(ctx, deps.pgStore, deps.server, deps.retention, deps.logger)
 		}
 		maint.PruneScheduledTasks = func(ctx context.Context) error {
 			return pruneScheduledTasksOnce(ctx, deps.pgStore, deps.logger)
@@ -335,7 +335,7 @@ func serveWorkerHealth(addr string, rt *asynqbackend.Runtime, settings config.Co
 	return srv, done, nil
 }
 
-func pruneDataChangesOnce(ctx context.Context, pgStore *store.Store, retention time.Duration, logger *slog.Logger) error {
+func pruneDataChangesOnce(ctx context.Context, pgStore *store.Store, consents *api.Server, retention time.Duration, logger *slog.Logger) error {
 	var firstErr error
 	removed, err := pgStore.PruneDataChanges(ctx, retention)
 	if err != nil {
@@ -351,6 +351,14 @@ func pruneDataChangesOnce(ctx context.Context, pgStore *store.Store, retention t
 		}
 	} else if removed > 0 {
 		logger.Debug("pruned the uses of ended grants", "rows", removed)
+	}
+	if removed, err := consents.PruneExpiredConsents(ctx); err != nil {
+		logger.Error("could not prune expired consents", "error", err)
+		if firstErr == nil {
+			firstErr = err
+		}
+	} else if removed > 0 {
+		logger.Debug("pruned expired consents", "rows", removed)
 	}
 	return firstErr
 }

@@ -31,8 +31,10 @@ are separate features rather than one store with two scopes.
 It also decides where each sits. Remembering is queued and dropped under backpressure;
 a lookup is on the live path, because the caller is waiting on the answer that is the whole
 reason the model asked. What bounds it is the store's own timeout, and a lookup that finds
-nothing is answered in words — "nothing covers that, say so rather than guessing" — since a
-model handed an empty result invents one.
+nothing is answered in words, since a model handed an empty result invents one. The search
+matches words, not meaning, so that answer has the model search again with synonyms, related
+terms or another form of the word, and say the knowledge base does not cover it rather than
+guessing once it has already tried other words.
 
 Nothing is searched without a namespace. Searching everything would answer one customer's
 caller out of another customer's handbook.

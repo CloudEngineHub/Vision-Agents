@@ -481,7 +481,7 @@ func (s *StoreSuite) TestTwoIntegerCredentialLocksStayApartFromChangeFeedAndSing
 	s.Equal(int64(42), watermark, "changeWatermark still honors low-classid objsubid 2 locks")
 
 	// Hold an objsubid = 1 lock with the exact (classid, objid) bit pattern of OAuthClientLockKey
-	// and a hashtextextended lock; neither blocks or appears under objsubid = 2.
+	// and a single-bigint SHA-256 lock; neither blocks or appears under objsubid = 2.
 	oauthKey := credentialLockKey(oauthClientLockNamespace, "acme-app", "slack")
 	packedOAuth := int64(uint32(oauthKey.classID))<<32 | int64(uint32(oauthKey.objID))
 	_, err = auxConn.ExecContext(s.ctx, "SELECT pg_advisory_lock((?)::bigint)", packedOAuth)
@@ -492,7 +492,7 @@ func (s *StoreSuite) TestTwoIntegerCredentialLocksStayApartFromChangeFeedAndSing
 	tx, err := auxConn.BeginTx(s.ctx, nil)
 	s.Require().NoError(err)
 	defer func() { _ = tx.Rollback() }()
-	_, err = tx.ExecContext(s.ctx, "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "acme-app/slack")
+	_, err = tx.ExecContext(s.ctx, "SELECT pg_advisory_xact_lock((?)::bigint)", AdvisoryLockKey(0, "acme-app", "slack"))
 	s.Require().NoError(err)
 
 	s.Zero(s.credentialLocks(true, oauthKey), "objsubid 1 locks do not appear under objsubid 2")

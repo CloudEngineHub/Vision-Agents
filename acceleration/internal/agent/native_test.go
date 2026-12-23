@@ -1732,7 +1732,7 @@ func (s *AgentSuite) TestANativeWarmTransferWaitsForTheHandoverIntroductionBefor
 	peer := s.joinNativeWith(func(options *Options) {
 		tools, err := harness.DefaultTools()
 		s.Require().NoError(err)
-		options.Instructions = "Hand callers who want a person to +15550001111."
+		options.Instructions = "Hand callers who want a person to " + salesNumber + "."
 		options.Tools = tools
 		options.Telephony = s.line
 	})
@@ -1740,14 +1740,14 @@ func (s *AgentSuite) TestANativeWarmTransferWaitsForTheHandoverIntroductionBefor
 	s.speak(stt.Participant{ID: "alice"})
 
 	s.nativeSend(peer, `{"type":"response.created","response":{"id":"r1"}}`)
-	s.nativeSend(peer, `{"type":"response.function_call_arguments.done","response_id":"r1","call_id":"call1","name":"transfer","arguments":"{\"to\":\"+15550001111\",\"summary\":\"Alice needs a refund on order 12.\"}"}`)
+	s.nativeSend(peer, `{"type":"response.function_call_arguments.done","response_id":"r1","call_id":"call1","name":"transfer","arguments":"{\"to\":\"`+salesNumber+`\",\"summary\":\"`+aliceSummary+`\"}"}`)
 	s.nativeSend(peer, `{"type":"response.done","response":{"id":"r1","status":"completed"}}`)
 	s.eventually(func() bool { return len(s.line.handedOver()) == 1 }, "nobody was dialled")
 
 	// The human answering triggers the handover introduction prompt.
 	s.speak(stt.Participant{ID: "human"})
 	promptFrame := s.nativeFrame(peer, "response.create")
-	s.Contains(string(promptFrame["response"]), "Alice needs a refund on order 12.")
+	s.Contains(string(promptFrame["response"]), aliceSummary)
 	s.never(s.left, "the agent left before the native model started its handover introduction")
 
 	s.nativeSend(peer, `{"type":"response.created","response":{"id":"r2"}}`)
@@ -1998,4 +1998,3 @@ func (s *AgentSuite) TestAnInterruptedNativeReplyPartiallyHeardIsTruncatedInHist
 	s.True(strings.HasPrefix(history[0].Content, "One two"), "got %q", history[0].Content)
 	s.NotContains(history[0].Content, "nine ten", "unheard tail must not stay in history")
 }
-

@@ -113,6 +113,25 @@ func TestTheAliasOfMistral5FlashTakesTheSameEfforts(t *testing.T) {
 	require.Equal(t, "high", sent)
 }
 
+func TestMistral5NanoThinksAtLowUnlessAskedOtherwise(t *testing.T) {
+	for _, model := range []string{"mistral-5-nano", "mistral-5-0-nano"} {
+		sent, err := askWithEffort(t, model, "")
+		require.NoError(t, err)
+		require.Equal(t, "low", sent, model)
+
+		sent, err = askWithEffort(t, model, "max")
+		require.NoError(t, err)
+		require.Equal(t, "max", sent, model)
+	}
+}
+
+func TestMistral5NanoRefusesAnEffortMistralAnswersWith400(t *testing.T) {
+	for _, effort := range []string{"none", "minimal", "medium", "xhigh"} {
+		_, err := askWithEffort(t, "mistral-5-nano", effort)
+		require.ErrorContains(t, err, "reasoning_effort", effort)
+	}
+}
+
 func TestMistralLargeThinksAtItsOwnDefaultOfHigh(t *testing.T) {
 	sent, err := askWithEffort(t, "mistral-large-latest", "")
 	require.NoError(t, err)

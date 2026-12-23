@@ -17,7 +17,9 @@ const ProviderName = "mistral"
 // apiKeyEnvVar holds the credentials when Options does not.
 const apiKeyEnvVar = "MISTRAL_API_KEY"
 
-const defaultBaseURL = "https://api.mistral.ai/v1"
+// defaultBaseURL is Mistral's EU endpoint, since the global api.mistral.ai commits to no
+// inference location.
+const defaultBaseURL = "https://api.eu.mistral.ai/v1"
 
 const defaultModel = "mistral-large-latest"
 
@@ -64,9 +66,9 @@ func New(options Options) (*openaicompat.LLM, error) {
 // capabilities is what one model accepts.
 //
 // Mistral Large 4, which mistral-large-latest names, always thinks, at high unless told
-// otherwise. Mistral 5 Flash always thinks too: it answers reasoning_effort none, minimal,
-// medium and xhigh with a 400, and its own default is not documented, so low is always sent
-// unless the request names another.
+// otherwise. Mistral 5 Flash and Nano always think too: they answer reasoning_effort none,
+// minimal, medium and xhigh with a 400. Their own default is high, so low is always sent
+// unless the request names another, since a caller waits through the thinking.
 func capabilities(model string) llm.Capabilities {
 	capabilities := llm.Capabilities{
 		InputModalities: []string{llm.ModalityImage},
@@ -77,7 +79,7 @@ func capabilities(model string) llm.Capabilities {
 		capabilities.ReasoningEfforts = []string{"low", "medium", "high"}
 		capabilities.DefaultEffort = "high"
 		capabilities.StreamsReasoning = true
-	case "mistral-5-flash", "mistral-5-0-flash":
+	case "mistral-5-flash", "mistral-5-0-flash", "mistral-5-nano", "mistral-5-0-nano":
 		capabilities.ReasoningEfforts = []string{"low", "high", "max"}
 		capabilities.DefaultEffort = "low"
 		capabilities.StreamsReasoning = true

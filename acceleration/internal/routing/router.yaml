@@ -4945,12 +4945,18 @@ llm:
         trains_on_data: "no"
         retention: unspecified
 
+    # Mistral Large 4 and Small 4, which the -latest names stand for. Both are served from
+    # api.eu.mistral.ai, Mistral's EU endpoint, since the global api.mistral.ai commits to no
+    # inference location. It costs 10% more than the list prices per 1M tokens: $0.70 in,
+    # $0.07 cached and $2.10 out for Large, $0.15 in and $0.60 out for Small, which lists no
+    # cached rate (docs.mistral.ai/inference/pricing and
+    # docs.mistral.ai/inference/regional-inference, read 2026-12-23).
     - provider: mistral
       model: mistral-large-latest
       region: eu
-      endpoint: https://api.mistral.ai/v1
+      endpoint: https://api.eu.mistral.ai/v1
       description: "Mistral's flagship EU-hosted model. Reads images, and keeps inference in the EU."
-      context_window: 128000
+      context_window: 1048576
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true
       tier: high-quality
@@ -4962,9 +4968,9 @@ llm:
     - provider: mistral
       model: mistral-small-latest
       region: eu
-      endpoint: https://api.mistral.ai/v1
+      endpoint: https://api.eu.mistral.ai/v1
       description: "Mistral's fast EU-hosted model for low-latency turns. Reads images."
-      context_window: 128000
+      context_window: 262144
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true
       tier: low-latency
@@ -4990,6 +4996,26 @@ llm:
       region: eu
       endpoint: https://api.eu.mistral.ai/v1
       description: "Mistral 5 Flash, in preview: fast and cheap, reads images and always thinks first. Mistral may train on what it is sent."
+      context_window: 1048576
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: low-latency
+      explicit_only: true
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "yes"
+        retention: unspecified
+
+    # Mistral 5 Nano, the smaller of the same preview: open weights with about 7B of 95B
+    # parameters active. It thinks as Flash does and comes on Flash's terms, so it is served
+    # from the EU endpoint and reached only by name too. The EU endpoint costs 10% more than
+    # the list price of $0.105 in, $0.0125 cached and $0.30 out per 1M tokens
+    # (docs.mistral.ai/inference/pricing, read 2026-12-23).
+    - provider: mistral
+      model: mistral-5-nano
+      region: eu
+      endpoint: https://api.eu.mistral.ai/v1
+      description: "Mistral 5 Nano, in preview: the cheapest Mistral model here, reads images and always thinks first. Mistral may train on what it is sent."
       context_window: 1048576
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true

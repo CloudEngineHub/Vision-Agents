@@ -27,12 +27,25 @@ func TestMistralIntegrationSuite(t *testing.T) {
 	}})
 }
 
-// euBaseURL is Mistral's EU endpoint, the one the router serves Mistral 5 Flash from.
-const euBaseURL = "https://api.eu.mistral.ai/v1"
+// MistralSmallIntegrationSuite holds Mistral Small to the same behaviour. It answers without
+// thinking first.
+type MistralSmallIntegrationSuite struct {
+	llmsuite.Suite
+}
 
-// Mistral5FlashIntegrationSuite holds Mistral 5 Flash to the same behaviour, on the endpoint
-// the router sends it to. It always thinks, and sends its thinking as content chunks rather
-// than as text of the answer.
+func TestMistralSmallIntegrationSuite(t *testing.T) {
+	suite.Run(t, &MistralSmallIntegrationSuite{Suite: llmsuite.Suite{
+		New: func() llm.LLM {
+			provider, err := New(Options{Model: "mistral-small-latest"})
+			require.NoError(t, err)
+			return provider
+		},
+		Requires: []string{apiKeyEnvVar},
+	}})
+}
+
+// Mistral5FlashIntegrationSuite holds Mistral 5 Flash to the same behaviour. It always thinks,
+// and sends its thinking as content chunks rather than as text of the answer.
 type Mistral5FlashIntegrationSuite struct {
 	llmsuite.Suite
 }
@@ -40,7 +53,24 @@ type Mistral5FlashIntegrationSuite struct {
 func TestMistral5FlashIntegrationSuite(t *testing.T) {
 	suite.Run(t, &Mistral5FlashIntegrationSuite{Suite: llmsuite.Suite{
 		New: func() llm.LLM {
-			provider, err := New(Options{Model: "mistral-5-flash", BaseURL: euBaseURL})
+			provider, err := New(Options{Model: "mistral-5-flash"})
+			require.NoError(t, err)
+			return provider
+		},
+		Requires: []string{apiKeyEnvVar},
+	}})
+}
+
+// Mistral5NanoIntegrationSuite holds Mistral 5 Nano to the same behaviour. It thinks as
+// Mistral 5 Flash does.
+type Mistral5NanoIntegrationSuite struct {
+	llmsuite.Suite
+}
+
+func TestMistral5NanoIntegrationSuite(t *testing.T) {
+	suite.Run(t, &Mistral5NanoIntegrationSuite{Suite: llmsuite.Suite{
+		New: func() llm.LLM {
+			provider, err := New(Options{Model: "mistral-5-nano"})
 			require.NoError(t, err)
 			return provider
 		},

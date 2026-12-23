@@ -159,9 +159,26 @@ func (s *LLMRouterSuite) TestDefaultConfigServesEUShortcutsAndModels() {
 		"mistral/mistral-large-latest",
 		"mistral/mistral-small-latest",
 		"mistral/mistral-5-flash",
+		"mistral/mistral-5-nano",
 	} {
 		ok, err := router.InRegion(s.ctx, target, pricing.RegionEU, nil)
 		s.Require().NoErrorf(err, "target %s", target)
 		s.Truef(ok, "expected %s to be available in EU", target)
 	}
+}
+
+func (s *LLMRouterSuite) TestEveryMistralModelInTheEUIsServedFromMistralsEUEndpoint() {
+	config, err := routing.DefaultConfig()
+	s.Require().NoError(err)
+
+	var checked int
+	for _, provider := range config[routing.LLM].Providers {
+		if provider.Provider != "mistral" || provider.Region != pricing.RegionEU {
+			continue
+		}
+		checked++
+		s.Equal("https://api.eu.mistral.ai/v1", provider.Endpoint,
+			"%s: the global endpoint commits to no inference location", provider.Name())
+	}
+	s.NotZero(checked, "no Mistral model is routed in the EU")
 }

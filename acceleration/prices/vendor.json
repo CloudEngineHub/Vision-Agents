@@ -365,8 +365,9 @@
     {"modality":"tts","provider":"elevenlabs","model":"voice_clone","region":"eu","free":true},
     {"modality":"sandbox","provider":"daytona","model":"running","region":"eu","when":{"class":"container"},"rates":{"vcpu_seconds":{"usd":0.0504,"per":3600},"memory_gb_seconds":{"usd":0.0162,"per":3600},"disk_gb_seconds":{"usd":0.000108,"per":3600}}},
     {"modality":"sandbox","provider":"daytona","model":"stopped","region":"eu","when":{"class":"container"},"rates":{"disk_gb_seconds":{"usd":0.000108,"per":3600}}},
-    {"modality":"llm","provider":"mistral","model":"mistral-large-latest","region":"eu","rates":{"input_tokens":{"usd":2,"per":1000000},"output_tokens":{"usd":6,"per":1000000}}},
-    {"modality":"llm","provider":"mistral","model":"mistral-small-latest","region":"eu","rates":{"input_tokens":{"usd":0.1,"per":1000000},"output_tokens":{"usd":0.3,"per":1000000}}},
-    {"modality":"llm","provider":"mistral","model":"mistral-5-flash","region":"eu","rates":{"cached_input_tokens":{"usd":0.0275,"per":1000000},"input_tokens":{"usd":0.231,"per":1000000},"output_tokens":{"usd":0.66,"per":1000000}}}
+    {"modality":"llm","provider":"mistral","model":"mistral-large-latest","region":"eu","rates":{"cached_input_tokens":{"usd":0.077,"per":1000000},"input_tokens":{"usd":0.77,"per":1000000},"output_tokens":{"usd":2.31,"per":1000000}}},
+    {"modality":"llm","provider":"mistral","model":"mistral-small-latest","region":"eu","rates":{"input_tokens":{"usd":0.165,"per":1000000},"output_tokens":{"usd":0.66,"per":1000000}}},
+    {"modality":"llm","provider":"mistral","model":"mistral-5-flash","region":"eu","rates":{"cached_input_tokens":{"usd":0.0275,"per":1000000},"input_tokens":{"usd":0.231,"per":1000000},"output_tokens":{"usd":0.66,"per":1000000}}},
+    {"modality":"llm","provider":"mistral","model":"mistral-5-nano","region":"eu","rates":{"cached_input_tokens":{"usd":0.01375,"per":1000000},"input_tokens":{"usd":0.1155,"per":1000000},"output_tokens":{"usd":0.33,"per":1000000}}}
   ]
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/chatlog"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/memory"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -382,7 +383,8 @@ func summaryOf(ctx context.Context, bound streamapp.Bound, card store.EpisodeCar
 	if !writtenAsCard(message) || message.DeletedAt != nil || message.Text == cardText {
 		return "", nil
 	}
-	return strings.TrimSpace(message.Text), nil
+	// A card written before summaries were redacted may still hold a card number.
+	return memory.Redact(strings.TrimSpace(message.Text)), nil
 }
 
 // writtenAsCard reports whether a message is in an omni-channel, by the channel's own agent
@@ -477,7 +479,8 @@ func linesOf(ctx context.Context, bound streamapp.Bound, card store.EpisodeCard,
 		if call && from == fromPerson && !callerOf(card, message.User.ID) {
 			return nil, nil
 		}
-		said := line{From: from, Text: text}
+		// A card number said in the episode reaches neither its summary nor a later session.
+		said := line{From: from, Text: memory.Redact(text)}
 		if from == fromPerson && message.User.Name != nil {
 			said.Name = truncate(*message.User.Name, conversation.MaxAuthorName)
 		}

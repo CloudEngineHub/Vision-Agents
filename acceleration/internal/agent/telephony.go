@@ -174,23 +174,46 @@ type Destination struct {
 	Warm bool
 }
 
+// Each kind of transfer needs its own rule, because only a warm one has the agent introduce the caller.
+const (
+	coldTransferRule = "You stop being on the call once the human answers, so say goodbye in the same reply."
+	// If nobody answers a warm transfer, the agent stays with the caller, so it must not say goodbye first.
+	warmTransferRule = "You stay on the call until the human answers, introduce the caller to them with your " +
+		"summary, and then leave. In the same reply, tell the caller that you are connecting them and ask them " +
+		"to hold. Do not say goodbye, because you stay with the caller if nobody answers."
+)
+
 // DestinationTransfer is the transfer tool for an agent that may only hand callers to the
 // destinations named. The number is the router's to supply: a model that could write one
 // could be talked into dialling any.
 func DestinationTransfer(destinations []Destination) harness.Tool {
 	names := make([]string, 0, len(destinations))
-	var description strings.Builder
-	description.WriteString("Hand the caller to a human and leave the call. Use it when they ask for a " +
-		"person, or when what they need is beyond you. You stop being on the call once the human " +
-		"answers, so say goodbye in the same reply. Choose who to hand them to:")
-	warm := false
+	var warm, cold []string
+	var list strings.Builder
 	for _, destination := range destinations {
 		names = append(names, destination.Name)
-		fmt.Fprintf(&description, "\n- %s", destination.Name)
+		fmt.Fprintf(&list, "\n- %s", destination.Name)
 		if destination.When != "" {
-			fmt.Fprintf(&description, ": %s", destination.When)
+			fmt.Fprintf(&list, ": %s", destination.When)
 		}
-		warm = warm || destination.Warm
+		if destination.Warm {
+			warm = append(warm, destination.Name)
+		} else {
+			cold = append(cold, destination.Name)
+		}
+	}
+	const choose = "Choose who to hand them to:"
+	description := "Hand the caller to a human and leave the call. Use it when they ask for a " +
+		"person, or when what they need is beyond you. "
+	switch {
+	case len(warm) == 0:
+		description += coldTransferRule + " " + choose + list.String()
+	case len(cold) == 0:
+		description += warmTransferRule + " " + choose + list.String()
+	default:
+		description += choose + list.String() +
+			"\n\nFor " + strings.Join(warm, ", ") + ": " + warmTransferRule +
+			"\nFor " + strings.Join(cold, ", ") + ": " + coldTransferRule
 	}
 	properties := map[string]any{
 		"destination": map[string]any{
@@ -199,7 +222,9 @@ func DestinationTransfer(destinations []Destination) harness.Tool {
 			"description": "who to hand the caller to",
 		},
 	}
-	if warm {
+	required := []string{"destination"}
+	if len(warm) > 0 {
+		required = append(required, "summary")
 		properties["summary"] = map[string]any{
 			"type": "string",
 			"description": "One or two sentences telling the human who is calling and what they want. " +
@@ -209,11 +234,11 @@ func DestinationTransfer(destinations []Destination) harness.Tool {
 	}
 	return harness.Tool{
 		Name:        toolTransfer,
-		Description: description.String(),
+		Description: description,
 		Parameters: map[string]any{
 			"type":       "object",
 			"properties": properties,
-			"required":   []string{"destination"},
+			"required":   required,
 		},
 	}
 }

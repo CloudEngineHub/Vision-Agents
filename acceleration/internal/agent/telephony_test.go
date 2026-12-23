@@ -681,6 +681,73 @@ func (s *AgentSuite) TestTheModelIsOfferedDestinationsNotNumbers() {
 		Parameters["properties"], "summary")
 }
 
+const (
+	sayGoodbye = "so say goodbye in the same reply"
+	askToHold  = "tell the caller that you are connecting them and ask them to hold. Do not say goodbye"
+)
+
+func (s *AgentSuite) TestAColdTransferIsDescribedAsBefore() {
+	s.onACall()
+	s.offerDestinations(
+		Destination{Name: "Sales", Number: salesNumber, When: "buying"},
+		Destination{Name: "Billing", Number: billingNumber},
+	)
+	s.join(false)
+
+	tool, ok := s.offeredTool("transfer")
+	s.Require().True(ok)
+	s.Equal("Hand the caller to a human and leave the call. Use it when they ask for a person, or when what "+
+		"they need is beyond you. You stop being on the call once the human answers, so say goodbye in the "+
+		"same reply. Choose who to hand them to:\n- Sales: buying\n- Billing", tool.Description)
+	s.Equal([]string{"destination"}, tool.Parameters["required"])
+}
+
+func (s *AgentSuite) TestAWarmTransferNeedsASummaryAndNoGoodbye() {
+	s.onACall()
+	s.offerDestinations(
+		Destination{Name: "Sales", Number: salesNumber, When: "buying", Warm: true},
+		Destination{Name: "Billing", Number: billingNumber, Warm: true},
+	)
+	s.join(false)
+
+	tool, ok := s.offeredTool("transfer")
+	s.Require().True(ok)
+	s.Equal([]string{"destination", "summary"}, tool.Parameters["required"])
+	s.Contains(tool.Description, "You stay on the call until the human answers, introduce the caller to them with your summary, and then leave.")
+	s.Contains(tool.Description, askToHold)
+	s.NotContains(tool.Description, sayGoodbye)
+	s.Contains(tool.Description, "Choose who to hand them to:\n- Sales: buying\n- Billing")
+}
+
+func (s *AgentSuite) TestWarmAndColdDestinationsEachGetTheirOwnRule() {
+	s.onACall()
+	s.offerDestinations(
+		Destination{Name: "Sales", Number: salesNumber, When: "buying", Warm: true},
+		Destination{Name: "Billing", Number: billingNumber},
+		Destination{Name: "Support", SipURI: "sips:support@pbx.example.com", Warm: true},
+		Destination{Name: "Returns", SipURI: "sips:returns@pbx.example.com"},
+	)
+	s.join(false)
+
+	tool, ok := s.offeredTool("transfer")
+	s.Require().True(ok)
+	s.Equal([]string{"destination", "summary"}, tool.Parameters["required"])
+	list, rules, found := strings.Cut(tool.Description, "\n\nFor Sales, Support: ")
+	s.Require().True(found, "the warm destinations have no rule of their own")
+	s.Contains(list, "Choose who to hand them to:\n- Sales: buying\n- Billing\n- Support\n- Returns")
+	s.NotContains(list, "goodbye")
+	warm, cold, found := strings.Cut(rules, "\nFor Billing, Returns: ")
+	s.Require().True(found, "the cold destinations have no rule of their own")
+	s.Contains(warm, askToHold)
+	s.NotContains(warm, sayGoodbye)
+	s.Contains(cold, sayGoodbye)
+	s.NotContains(cold, askToHold)
+	encoded, err := json.Marshal(tool)
+	s.Require().NoError(err)
+	s.NotContains(string(encoded), "555000")
+	s.NotContains(string(encoded), "pbx.example.com")
+}
+
 func (s *AgentSuite) TestATransferToASipDestinationHandsOverItsAddress() {
 	s.onACall()
 	s.offerDestinations(

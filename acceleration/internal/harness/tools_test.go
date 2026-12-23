@@ -59,6 +59,20 @@ func (s *ToolsSuite) TestTheBuiltInSetIsUsable() {
 	s.True(known)
 }
 
+func (s *ToolsSuite) TestATransferSaysGoodbyeOnlyWithoutASummary() {
+	tools, err := DefaultTools()
+	s.Require().NoError(err)
+
+	transfer, known := tools.Lookup("transfer")
+	s.Require().True(known)
+	s.Contains(transfer.Description, "Do not say goodbye, because you stay with them if nobody answers.")
+	s.Contains(transfer.Description, "tell the caller that you are connecting them and ask them to hold.")
+	s.Contains(transfer.Description, "Give a summary to introduce the caller to whoever picks up")
+	s.Contains(transfer.Description, "Say goodbye only if you leave it out.")
+	s.NotContains(transfer.Description, "say goodbye in the same reply")
+	s.Equal([]any{"to"}, transfer.Parameters["required"], "a transfer to a number may be cold")
+}
+
 func (s *ToolsSuite) TestOnlyAModelWithToolsIsToldHowToUseThem() {
 	s.Empty(Tools{}.Prompt(), "a harness without tools adds nothing to the system prompt")
 	s.Equal(usePolicy+" "+sayDo, testTools().Prompt())

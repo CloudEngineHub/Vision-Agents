@@ -565,6 +565,29 @@ func (s *StoreSuite) TestACloseFromTheRouterThatHeldASessionBeforeItWasReopenedL
 	s.NotNil(found.ClosedAt, "the router running it closes it")
 }
 
+// CloseRunning says whether it ended the row, which is false for one that ended already and for
+// one opened again since.
+func (s *StoreSuite) TestClosingARunningSessionSaysWhetherItEndedIt() {
+	first, again := s.base, s.base.Add(time.Hour)
+	s.opened("one", "app", s.base, func(session *AgentSession) { session.OpenedAt = again })
+
+	ended, err := s.store.Sessions.CloseRunning(s.ctx, "app", "one", first, first.Add(time.Minute), "closed")
+	s.Require().NoError(err)
+	s.False(ended, "the row was opened again after first")
+
+	ended, err = s.store.Sessions.CloseRunning(s.ctx, "app", "one", again, again.Add(time.Minute), "closed")
+	s.Require().NoError(err)
+	s.True(ended)
+
+	ended, err = s.store.Sessions.CloseRunning(s.ctx, "app", "one", again, again.Add(2*time.Minute), "closed")
+	s.Require().NoError(err)
+	s.False(ended, "the row had ended already")
+
+	ended, err = s.store.Sessions.CloseRunning(s.ctx, "app", "missing", again, again.Add(time.Minute), "closed")
+	s.Require().NoError(err)
+	s.False(ended, "there is no row")
+}
+
 func (s *StoreSuite) TestACloseThatDoesNotSayWhenItsRunOpenedIsRefused() {
 	s.opened("one", "app", s.base, func(session *AgentSession) { session.OpenedAt = s.base })
 
@@ -1939,4 +1962,39 @@ func (s *ShardedStoreSuite) TestAUserIdHeldASessionAsAGuestOnAnotherShardToo() {
 		s.Require().NoError(err)
 		s.Equal(guest, held, user)
 	}
+}
+
+// A beat is written for every session named in one statement, renewed by the next, and pruned once
+// nobody renews it. Another customer's session of the same id is a beat of its own.
+func (s *StoreSuite) TestASessionsBeatIsRenewedAndPrunedOnceStale() {
+	beats := s.store.SessionHeartbeats
+	now := time.Now().Truncate(time.Microsecond)
+	s.Equal(1, s.countQueries(func() {
+		s.Require().NoError(beats.Beat(s.ctx, []SessionKey{{CustomerID: "app", ID: "one"}, {CustomerID: "app", ID: "two"}}, now.Add(-2*time.Hour)))
+	}))
+	s.Require().NoError(beats.Beat(s.ctx, []SessionKey{{CustomerID: "other", ID: "one"}}, now.Add(-2*time.Hour)))
+
+	s.Equal(1, s.countQueries(func() {
+		s.Require().NoError(beats.Beat(s.ctx, []SessionKey{{CustomerID: "app", ID: "one"}}, now))
+	}))
+	at, beaten, err := beats.HeldAt(s.ctx, "app", "one")
+	s.Require().NoError(err)
+	s.Require().True(beaten)
+	s.WithinDuration(now, at, time.Millisecond, "the second beat renews the first")
+	at, _, err = beats.HeldAt(s.ctx, "other", "one")
+	s.Require().NoError(err)
+	s.WithinDuration(now.Add(-2*time.Hour), at, time.Millisecond, "another customer's session of the same id keeps its own")
+
+	pruned, err := beats.Prune(s.ctx, now.Add(-time.Hour))
+	s.Require().NoError(err)
+	s.Equal(int64(2), pruned)
+	for _, gone := range []SessionKey{{CustomerID: "app", ID: "two"}, {CustomerID: "other", ID: "one"}} {
+		_, beaten, err = beats.HeldAt(s.ctx, gone.CustomerID, gone.ID)
+		s.Require().NoError(err)
+		s.False(beaten, "a beat nobody renewed is pruned: %v", gone)
+	}
+	_, beaten, err = beats.HeldAt(s.ctx, "app", "one")
+	s.Require().NoError(err)
+	s.True(beaten)
+	s.Zero(s.countQueries(func() { s.NoError(beats.Beat(s.ctx, nil, now)) }), "no session is no write")
 }

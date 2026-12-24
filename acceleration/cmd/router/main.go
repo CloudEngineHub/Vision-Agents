@@ -1396,8 +1396,15 @@ func runProcess(settings config.Config, logger *slog.Logger, workerOnly bool) er
 		return err
 	}
 	if sessions != nil {
-		defer sessions.Shutdown()
+		// Beating until the sessions have ended rather than until ctx ends: a draining router still
+		// runs them, and one that stopped beating would have them taken for nobody's (CloseRow).
+		beating, stopBeating := context.WithCancel(context.WithoutCancel(ctx))
+		defer func() {
+			_ = sessions.Shutdown()
+			stopBeating()
+		}()
 		startMemoryMover(ctx, sessions, logger)
+		startHeartbeats(beating, sessions, logger)
 	}
 	// A picture is posted into its conversation, which only sessions reach Stream Chat for.
 	if drawings != nil && sessions != nil {

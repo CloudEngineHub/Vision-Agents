@@ -82,6 +82,7 @@ type repos struct {
 	ScheduledTaskRuns              *ScheduledTaskRuns
 	ScheduledTasks                 *ScheduledTasks
 	SessionHomes                   *SessionHomes
+	SessionHeartbeats              *SessionHeartbeats
 	CallHomes                      *CallHomes
 	MemoryExtractions              *MemoryExtractions
 	OpenLegs                       *OpenLegs
@@ -192,6 +193,7 @@ func (s *Store) wire() {
 		ScheduledTaskRuns:              &ScheduledTaskRuns{store: s},
 		ScheduledTasks:                 &ScheduledTasks{store: s},
 		SessionHomes:                   &SessionHomes{store: s},
+		SessionHeartbeats:              &SessionHeartbeats{store: s},
 		CallHomes:                      &CallHomes{store: s},
 		MemoryExtractions:              &MemoryExtractions{store: s},
 		OpenLegs:                       &OpenLegs{store: s},

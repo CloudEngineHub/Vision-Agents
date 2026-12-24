@@ -451,14 +451,21 @@ func (r *Sessions) SetToolTimeout(ctx context.Context, customerID, id, kind stri
 // same leaving reported again. opened is when the router closing it opened it: a row another
 // router opened again since, carrying the session on, is that router's to close.
 func (r *Sessions) Close(ctx context.Context, customerID, id string, opened, at time.Time, reason string) error {
+	_, err := r.CloseRunning(ctx, customerID, id, opened, at, reason)
+	return err
+}
+
+// CloseRunning is Close, reporting whether it ended the row: false when the row is not there,
+// already ended, or was opened again after opened.
+func (r *Sessions) CloseRunning(ctx context.Context, customerID, id string, opened, at time.Time, reason string) (bool, error) {
 	if customerID == "" || id == "" || opened.IsZero() {
-		return stack.Wrap(errors.New("store: a customer, a session id and when it opened are required"))
+		return false, stack.Wrap(errors.New("store: a customer, a session id and when it opened are required"))
 	}
 	if at.IsZero() {
 		at = time.Now().UTC()
 	}
 
-	_, err := r.store.shard.NewUpdate().Model((*AgentSession)(nil)).
+	result, err := r.store.shard.NewUpdate().Model((*AgentSession)(nil)).
 		Set("closed_at = ?", at).
 		Set("updated_at = ?", at).
 		Set("state = ?", SessionClosed).
@@ -469,9 +476,13 @@ func (r *Sessions) Close(ctx context.Context, customerID, id string, opened, at 
 		Where("opened_at IS NULL OR opened_at <= ?", opened).
 		Exec(ctx)
 	if err != nil {
-		return stack.Wrap(fmt.Errorf("store: close session: %w", err))
+		return false, stack.Wrap(fmt.Errorf("store: close session: %w", err))
 	}
-	return nil
+	closed, err := result.RowsAffected()
+	if err != nil {
+		return false, stack.Wrap(fmt.Errorf("store: close session: %w", err))
+	}
+	return closed > 0, nil
 }
 
 // SawVideo records that the agent saw the user's video on a session. The session's clock is

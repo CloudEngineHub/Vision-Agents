@@ -464,6 +464,12 @@ TABLE requests
     CREATE UNIQUE INDEX requests_usage_id_idx ON public.requests USING btree (usage_id)
     CREATE INDEX requests_user_spend_idx ON public.requests USING btree (customer_id, user_id, started_at) INCLUDE (cost_micros) WHERE (billable AND (user_id <> ''::text))
 
+TABLE session_heartbeats
+    customer_id text NOT NULL
+    held_at timestamp with time zone NOT NULL
+    session_id text NOT NULL
+    CONSTRAINT session_heartbeats_pkey PRIMARY KEY (customer_id, session_id)
+
 TABLE stats_daily
     audio_ms_total bigint NOT NULL
     bucket timestamp with time zone NOT NULL

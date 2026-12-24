@@ -44,7 +44,14 @@ func exchange(ctx context.Context, persona *caller, over transport, limit int) (
 		if err != nil {
 			return so, store.EndedFailed, err
 		}
-		if next.Done {
+		// A caller that has not spoken yet cannot be saying goodbye, so what it says with
+		// done is its one line rather than a farewell, and it is delivered before the end.
+		opening := so.turns() == 0
+		if next.Done && !(opening && next.Say != "") {
+			if opening {
+				// Nothing was asked, so there is nothing about the agent to rule on.
+				return so, store.EndedFailed, errCallerSilent
+			}
 			return so, store.EndedComplete, nil
 		}
 
@@ -59,6 +66,9 @@ func exchange(ctx context.Context, persona *caller, over transport, limit int) (
 		}
 		reply.At = time.Now().UTC()
 		so = append(so, reply)
+		if next.Done {
+			return so, store.EndedComplete, nil
+		}
 	}
 	return so, store.EndedTurns, nil
 }

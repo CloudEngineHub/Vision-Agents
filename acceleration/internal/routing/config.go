@@ -536,7 +536,9 @@ func (c ModalityConfig) Declares(vendor string) bool {
 }
 
 // Names reports whether this is something a priority list may hold: a vendor, one of
-// their models, or a capability shortcut.
+// their models, or a capability shortcut. A vendor alone names only its models that are not
+// reached by name alone, as resolveEntry routes it, so a vendor whose every model is
+// explicit_only is refused rather than saved as a list that can never route.
 func (c ModalityConfig) Names(target string) bool {
 	if _, ok := c.Aliases[target]; ok {
 		return true
@@ -544,7 +546,9 @@ func (c ModalityConfig) Names(target string) bool {
 	if _, ok := c.Provider(target); ok {
 		return true
 	}
-	return c.Declares(target)
+	return slices.ContainsFunc(c.Providers, func(provider ProviderConfig) bool {
+		return provider.Provider == target && !provider.ExplicitOnly
+	})
 }
 
 // Spoken reports whether any of the languages is not English: the one question that decides

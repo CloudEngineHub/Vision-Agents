@@ -1,6 +1,8 @@
 package ttsrouter
 
 import (
+	"encoding/json"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/tts"
 	"os"
 	"strings"
 
@@ -17,6 +19,7 @@ var configuration = map[string]string{
 	"FISH_API_KEY":       "key",
 	"GOOGLE_API_KEY":     "key",
 	"INWORLD_API_KEY":    "key",
+	"MISTRAL_API_KEY":    "key",
 	"SPEECHIFY_API_KEY":  "key",
 	"BREEZE_WS_URL":      "wss://breeze.example.invalid",
 	"S2PRO_WS_URL":       "wss://s2pro.example.invalid",
@@ -83,4 +86,23 @@ func (s *TTSRouterSuite) TestARecordingVoiceWithoutItsKeyIsNotReady() {
 
 	s.ErrorContains(DefaultRecorderRegistry().Ready("elevenlabs", "eleven_multilingual_v2"),
 		"elevenlabs: api key is required (set ELEVENLABS_API_KEY)")
+}
+
+// A Mistral overwrite may name a voice and nothing else: a field the factory has no use for
+// is refused rather than dropped.
+func (s *TTSRouterSuite) TestAMistralOverwriteRefusesAFieldItHasNoUseFor() {
+	registry := DefaultRegistry()
+	spec := routing.Spec{APIKey: "key", Model: "voxtral-mini-tts-3-1", Overwrites: json.RawMessage(`{"speed":1.2}`)}
+
+	_, err := registry.Build("mistral", spec)
+
+	s.ErrorContains(err, `the overwrites have no field "speed"`)
+
+	spec.Overwrites = json.RawMessage(`{"voice_id":"a-voice"}`)
+	voice, err := registry.Build("mistral", spec)
+	s.Require().NoError(err)
+	voiced, ok := voice.(tts.Voiced)
+	s.Require().True(ok)
+	s.Equal("a-voice", voiced.Voice(), "the overwrite names the voice")
+	s.Require().NoError(voice.Close())
 }

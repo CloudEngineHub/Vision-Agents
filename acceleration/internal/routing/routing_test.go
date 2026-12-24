@@ -784,6 +784,18 @@ func (s *RoutingSuite) TestAVendorAloneIsNoTargetThoughAPriorityListMayNameIt() 
 	s.EqualError(err, `the target "quick" does not exist`, "as Resolve refuses it")
 }
 
+// A priority list holding a vendor routes to its models that are not explicit_only, so a
+// vendor with no other model is refused when the list is saved, not left to fail on every
+// request. Its models stay reachable by name, and an overwrite may still name the vendor.
+func (s *RoutingSuite) TestAVendorWhoseEveryModelIsReachedOnlyByNameIsNoListEntry() {
+	config := s.config()
+	config.Providers = append(config.Providers, ProviderConfig{Provider: "solo", Model: "preview", ExplicitOnly: true})
+
+	s.False(config.Names("solo"))
+	s.True(config.Names("solo/preview"))
+	s.True(config.Declares("solo"))
+}
+
 func (s *RoutingSuite) TestACustomModelIsNoTarget() {
 	s.EqualError(s.config().CheckTarget("custom/mine"), `the target "custom/mine" does not exist`)
 }

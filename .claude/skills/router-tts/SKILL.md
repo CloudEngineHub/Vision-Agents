@@ -236,7 +236,7 @@ ElevenLabs, Cartesia and Inworld, each only with a key here. Listings are cached
 
 - A recording is built by `ttsrouter.DefaultRecorderRegistry` (`ttsrouter/recordings.go`), which
   has ElevenLabs, Cartesia and Inworld. Every other vendor in `router.yaml` (Breeze, Speechify,
-  Gemini, Fish, s2pro) only streams. Any ElevenLabs model is offered as a recorder, but only
+  Gemini, Mistral, Fish, s2pro) only streams. Any ElevenLabs model is offered as a recorder, but only
   `eleven_v4` is verified (staging, 2026-10-19: an inline recording returned audio); the other
   five in `router.yaml` (`eleven_flash_v2_5`, `eleven_v4_turbo`, `eleven_multilingual_v2`,
   `eleven_v3_conversational`, `eleven_v3`) are `unverified`. On the same day a recording on

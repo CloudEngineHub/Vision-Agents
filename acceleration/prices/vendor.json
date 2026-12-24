@@ -197,6 +197,7 @@
     {"modality":"tts","provider":"cartesia","model":"sonic-3.6","region":"us","rates":{"characters":{"usd":50,"per":1000000}}},
     {"modality":"tts","provider":"inworld","model":"inworld-tts-2-batch","region":"us","rates":{"characters":{"usd":20,"per":1000000}}},
     {"modality":"tts","provider":"elevenlabs","model":"eleven_v3","region":"us","rates":{"characters":{"usd":80,"per":1000000}}},
+    {"modality":"tts","provider":"mistral","model":"voxtral-mini-tts-3-1","region":"us","rates":{"characters":{"usd":13,"per":1000000}}},
     {"modality":"phone","provider":"sip_trunk","model":"dial","region":"us","free":true},
     {"modality":"phone","provider":"sip_trunk","model":"number","region":"us","free":true},
     {"modality":"phone","provider":"sip_trunk","model":"call_minutes","region":"us","free":true},

@@ -1850,6 +1850,27 @@ tts:
         trains_on_data: "no"
         retention: unspecified
 
+    # Voxtral Mini TTS 3.1, Mistral's voice, at $13 per 1M characters
+    # (https://docs.mistral.ai/inference/pricing, read 2026-12-24). A whole sentence goes up
+    # per request to /v1/audio/speech and float32 PCM at 24 kHz streams back as server-sent
+    # events (https://docs.mistral.ai/studio-api/audio/text_to_speech/speech, read
+    # 2026-12-24): 0.46-0.82 s to first audio over six runs (2026-12-24). The model card
+    # claims 39 languages without naming them, so these are the languages of the 43 preset
+    # voices the voice listing marks compatible with this model. The model card lists it as
+    # a public preview, and Mistral's commercial terms (4.3) let it train on what a preview
+    # model is sent, whatever the opt-out, so it is reached only by name, as the preview
+    # Mistral LLMs are.
+    - provider: mistral
+      model: voxtral-mini-tts-3-1
+      description: "Mistral's Voxtral Mini TTS 3.1, in preview. A whole sentence per request. Mistral may train on what it is sent."
+      languages: [ar, ca, de, en, es, fr, hi, hu, it, ja, ko, nl, "no", pl, pt, ro, ru, tr, uk, vi, yue, zh]
+      realtime: true
+      tier: low-latency
+      explicit_only: true
+      data_policy:
+        trains_on_data: "yes"
+        retention: unspecified
+
     # Flash is the low-latency model; the WebSocket streams audio as it is generated.
     - provider: elevenlabs
       model: eleven_flash_v2_5

@@ -79,6 +79,9 @@ type ProxySuite struct {
 	token   string
 	failure error
 	asked   int
+	// resolving, when set, runs with the request's context each time the connection is asked for a token, before it
+	// gives one.
+	resolving func(context.Context)
 	// handed are every token the test gave out, and read every body the sandbox read: none
 	// may reach a log line or the sandbox.
 	handed []string
@@ -118,6 +121,7 @@ func (s *ProxySuite) SequentialTests() map[string]bool {
 		"TestASQLRequestNoCheckReadsTakesNoShare":                                  true,
 		"TestASandboxHoldsAtMostItsLimitOfTunnels":                                 true,
 		"TestASandboxThatHangsUpDuringTheDryRunGetsNoQueryRun":                     true,
+		"TestAStreamedBodyWhoseGrantsCannotBeReadAtItsEndIsNotSentWhole":           true,
 		"TestATunnelToAnAllowedDomainWhoseEndReadsNothingIsClosedAtTheIdleTimeout": true,
 		"TestAnAllowedDomainTunnelIsCountedAsBlindUnderOther":                      true,
 		"TestAnInformationalResponseDoesNotHideTheFinalStatus":                     true,
@@ -163,7 +167,7 @@ func (s *ProxySuite) SetupTest() {
 	s.granted.forget()
 	s.outside.forget()
 	s.logs = &lockedBuffer{}
-	s.token, s.failure, s.asked, s.handed, s.read, s.addresses, s.answer = "", nil, 0, nil, nil, nil, ""
+	s.token, s.failure, s.asked, s.handed, s.read, s.addresses, s.answer, s.resolving = "", nil, 0, nil, nil, nil, "", nil
 	s.connect("gho_first-token-of-the-connection")
 	s.session, s.sandboxID, s.credential, s.placeholder = "session-"+uuid.NewString(), "sandbox-"+uuid.NewString(), egress.NewCredential(),
 		"va_ph_"+uuid.NewString()
@@ -265,7 +269,13 @@ func key(credential string) string {
 	return "sandbox:egress:" + hex.EncodeToString(sum[:])
 }
 
-func (s *ProxySuite) tokens(_ context.Context, grant egress.Grant) (string, error) {
+func (s *ProxySuite) tokens(ctx context.Context, grant egress.Grant) (string, error) {
+	s.mu.Lock()
+	resolving := s.resolving
+	s.mu.Unlock()
+	if resolving != nil {
+		resolving(ctx)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.asked++

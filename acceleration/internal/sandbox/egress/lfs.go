@@ -128,11 +128,16 @@ type lfsError struct {
 // there as a host with no locking API and writes locksverify=false into the repository's config
 // (locking/locks.go:272-275, commands/lockverifier.go:65-66, commands/uploader.go disableFor, v3.8.1).
 func refuseRequest(w http.ResponseWriter, r *http.Request, host, decision string, status int, message string) {
+	count(host, r.Method, decision, status)
+	writeRefusal(w, r, status, message)
+}
+
+// writeRefusal is refuseRequest's answer alone, for a request the forward already counts.
+func writeRefusal(w http.ResponseWriter, r *http.Request, status int, message string) {
 	if !lfsAPI(r.URL.Path) {
-		refuse(w, host, r.Method, decision, status, message)
+		http.Error(w, message, status)
 		return
 	}
-	count(host, r.Method, decision, status)
 	body, _ := json.Marshal(lfsError{Message: message})
 	w.Header().Del("Content-Length")
 	w.Header().Set("Content-Type", lfsMediaType)

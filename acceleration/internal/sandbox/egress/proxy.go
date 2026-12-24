@@ -442,8 +442,9 @@ func (p *Proxy) tunnel(conn net.Conn, t tunnel) {
 
 // inner forwards one request in t's tunnel: a GET or a HEAD, or one a grant's reads list (to a
 // GraphQL read, with queries alone; to a SQL read, one SELECT, as the host's dry run of it
-// says; to an LFS read, a download). It reads the grants for each request, again after its body and after a dry run,
-// so a request sent after Delete reaches no host.
+// says; to an LFS read, a download). It reads the grants for each request, again after its body, after its token and
+// after a dry run, and before the last bytes of a body it streams, so a request sent after Delete reaches no host
+// whole.
 func (p *Proxy) inner(t tunnel) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Every read of the body, by a check, resendable or the forward, waits bodyTimeout at most for a byte, and less
@@ -539,6 +540,17 @@ func (p *Proxy) inner(t tunnel) http.HandlerFunc {
 				return
 			}
 		}
+		grant, form, placed := record.placed(host, r.Header.Get("Authorization"))
+		// A body that is not kept goes to the host as it comes, so its run can end before it does. Its last bytes wait
+		// for one more read of the grants (gateEnd), which checks what the other reads check.
+		var gate *endGate
+		if r.GetBody == nil && r.ContentLength != 0 {
+			var placedGrant *Grant
+			if placed {
+				placedGrant = &grant
+			}
+			gate = p.gateEnd(r, t, host, placedGrant)
+		}
 		forward := &httputil.ReverseProxy{
 			Rewrite:   func(pr *httputil.ProxyRequest) { p.toHost(pr, t) },
 			Transport: givesKeptBack{next: timed{next: p.transport, host: t.label}},
@@ -550,13 +562,15 @@ func (p *Proxy) inner(t tunnel) http.HandlerFunc {
 				if p.cutOff(w, r, t, logger, body, true) {
 					return
 				}
+				if gate.refused(w, r, logger) {
+					return
+				}
 				failed(logger, err)
 				w.WriteHeader(http.StatusBadGateway)
 			},
 		}
-		grant, form, placed := record.placed(host, r.Header.Get("Authorization"))
 		if !placed {
-			if err := p.selectsOrRefuse(w, r, t, logger, query, r.Header.Get("Authorization"), nil); err != nil {
+			if err := p.selectsOrRefuse(w, r, t, logger, query, r.Header.Get("Authorization"), nil, nil); err != nil {
 				return
 			}
 			sent, done := counted(w, t.label, r.Method, decisionGrantedNoToken)
@@ -585,6 +599,12 @@ func (p *Proxy) inner(t tunnel) http.HandlerFunc {
 			refuseRequest(w, r, t.label, decisionError, status, "egress: the connection gives no token: "+grant.Binding)
 			return
 		}
+		// The connection can take a while to give the token, such as when it refreshes it, so the grants are read again
+		// once it has, before a SQL request's dry run carries it too. The token goes on only while the record read now
+		// still places the grant it was resolved for. A cancelled request skips the read, as after the body.
+		if r.Context().Err() == nil && !p.stillPlaces(w, r, t, host, &grant) {
+			return
+		}
 		pairs := echoes(token, grant.Placeholder)
 		if form.basic {
 			pairs = append(pairs, form.credential(token), form.credential(grant.Placeholder))
@@ -592,7 +612,7 @@ func (p *Proxy) inner(t tunnel) http.HandlerFunc {
 		// An echo of the whole Authorization value in base64 holds the token at another
 		// alignment than the token's own base64.
 		pairs = append(pairs, wholeInBase64(form.scheme+" "+form.credential(token), form.scheme+" "+form.credential(grant.Placeholder))...)
-		if err := p.selectsOrRefuse(w, r, t, logger, query, form.scheme+" "+form.credential(token), pairs); err != nil {
+		if err := p.selectsOrRefuse(w, r, t, logger, query, form.scheme+" "+form.credential(token), pairs, &grant); err != nil {
 			return
 		}
 		sent, done := counted(w, t.label, r.Method, decisionToken)
@@ -644,15 +664,47 @@ func (p *Proxy) stillGranted(w http.ResponseWriter, r *http.Request, t tunnel, h
 	record, _, err := p.lookup(r.Context(), t.credential)
 	if err != nil {
 		p.logger.Warn("the sandbox egress proxy could not read a sandbox's grants", "error", err)
-		refuseRequest(w, r, t.label, decisionError, http.StatusServiceUnavailable, "egress: the sandbox's grants cannot be read just now")
+		refuseRequest(w, r, t.label, decisionError, http.StatusServiceUnavailable, grantsUnreadable)
 		return Record{}, false
 	}
 	// No record, after Delete or expiry, grants nothing.
 	if !record.granted(host) {
-		refuseRequest(w, r, t.label, decisionDeniedHost, http.StatusForbidden, "egress: the sandbox's grant for this host has ended")
+		refuseRequest(w, r, t.label, decisionDeniedHost, http.StatusForbidden, grantEnded)
 		return Record{}, false
 	}
 	return record, true
+}
+
+const (
+	// grantEnded and grantsUnreadable are the answers to a request in a tunnel whose run's grants, read again, are gone
+	// or cannot be read.
+	grantEnded       = "egress: the sandbox's grant for this host has ended"
+	grantsUnreadable = "egress: the sandbox's grants cannot be read just now"
+)
+
+// stillPlaces is stillGranted, and when grant is not nil, a check that the record read now still places a grant with
+// its connection, binding and scheme for the request's Authorization: the token resolved for grant goes on only then.
+// Otherwise it answers the request 403 and returns false.
+func (p *Proxy) stillPlaces(w http.ResponseWriter, r *http.Request, t tunnel, host string, grant *Grant) bool {
+	record, ok := p.stillGranted(w, r, t, host)
+	if !ok {
+		return false
+	}
+	if !record.places(host, r.Header.Get("Authorization"), grant) {
+		refuseRequest(w, r, t.label, decisionDeniedHost, http.StatusForbidden, grantEnded)
+		return false
+	}
+	return true
+}
+
+// places says whether the record places a grant with grant's connection, binding and scheme for authorization on
+// host. A nil grant, a request that carries no token, is placed by any record.
+func (r Record) places(host, authorization string, grant *Grant) bool {
+	if grant == nil {
+		return true
+	}
+	again, _, placed := r.placed(host, authorization)
+	return placed && again.Connection == grant.Connection && again.Binding == grant.Binding && again.Scheme == grant.Scheme
 }
 
 // refuseBody answers a request whose body a check would read, or a SQL check's dry-run copy or answer, when the budget of
@@ -701,11 +753,11 @@ func (p *Proxy) refuseWrite(w http.ResponseWriter, r *http.Request, t tunnel, lo
 
 // selectsOrRefuse asks the host's dry run whether the SQL request is one SELECT, and answers 403 when it is not.
 // The 403 quotes BigQuery's error message with the token replaced by its placeholder. A request with no query passes.
-// The grants are read again after the dry run, which can take dryRunTimeout, so a grant that ended meanwhile sends
-// nothing on. When the budget has no room for the dry run's copy or answer, the sandbox gets the budget's refusal, as
-// for a body past it.
+// The grants are read again after the dry run, which can take dryRunTimeout, so a grant that ended meanwhile, or no
+// longer places grant (the one whose token the request carries, nil for none), sends nothing on. When the budget has
+// no room for the dry run's copy or answer, the sandbox gets the budget's refusal, as for a body past it.
 func (p *Proxy) selectsOrRefuse(w http.ResponseWriter, r *http.Request, t tunnel, logger *slog.Logger,
-	query map[string]json.RawMessage, authorization string, pairs []string) error {
+	query map[string]json.RawMessage, authorization string, pairs []string, grant *Grant) error {
 	if query == nil {
 		return nil
 	}
@@ -717,7 +769,7 @@ func (p *Proxy) selectsOrRefuse(w http.ResponseWriter, r *http.Request, t tunnel
 		p.refuseWrite(w, r, t, logger.With("why", err.Error()), true, err)
 		return err
 	}
-	if _, ok := p.stillGranted(w, r, t, t.host); !ok {
+	if !p.stillPlaces(w, r, t, t.host, grant) {
 		return errGrantEnded
 	}
 	return nil

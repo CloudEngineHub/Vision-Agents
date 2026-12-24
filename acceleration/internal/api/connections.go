@@ -493,6 +493,7 @@ func (s *Server) revokeAtProvider(ctx context.Context, connection store.Connecto
 // revokeOne revokes one grant within ctx, logging any failure. Both single and batched revokes
 // call it to share one code path.
 func (s *Server) revokeOne(ctx context.Context, connection store.ConnectorConnection, held core.CredentialState, after string) bool {
+	ctx = s.revokingClientFor(ctx, held.Credentials)
 	revoked, err := s.revokeHeld(ctx, connection, held)
 	if err != nil {
 		// Revoke logs client-status invalid_grant codes at WARN because the token is typically revoked

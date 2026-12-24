@@ -1425,10 +1425,10 @@ func (s *AuthorizationsSuite) TestDeletingAClientCredentialsConnectionWhoseRevok
 }
 
 func (s *AuthorizationsSuite) TestDeletingAConnectionWhoseRevokeReturns401InvalidClientLogsError() {
-	line := s.deleteWithRevokeErrorCode(http.StatusUnauthorized, "invalid_client")
+	line := s.deleteWithRevokeErrorCode(http.StatusUnauthorized, invalidClient)
 	s.assertRevokeLogLevel(line, true)
 	s.assertRevokeHTTPStatus(line, http.StatusUnauthorized)
-	s.Contains(line, "invalid_client")
+	s.Contains(line, invalidClient)
 }
 
 func (s *AuthorizationsSuite) TestDeletingAConnectionWhoseRevokeReturns200OkFalseWithInvalidTokenHeaderLogsError() {

@@ -275,6 +275,9 @@ type RouterSuite struct {
 	manager *session.Manager
 	// library is the voice libraries the suite's router reads, empty until a test registers one.
 	library *voices.Catalogue
+	// afterClientRead is run once, by the next lookup of a connector's client that afterReadingAClient wraps, after it
+	// read the client.
+	afterClientRead atomic.Pointer[func()]
 
 	// appMode runs the suite's Stream through app mode's own source, over the suite's
 	// database and keyring, with the deployment's app as the fallback: behind a gateway,

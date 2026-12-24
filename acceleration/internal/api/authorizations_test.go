@@ -102,9 +102,9 @@ func (s *AuthorizationsSuite) SetupSuite() {
 		HTTP: s.provider.Client(),
 		// Built at each call, since the store and the sealer exist only once the router suite
 		// has started.
-		Clients: func(ctx context.Context, ref core.ConnectionRef, m core.ResolvedManifest, registration core.ClientRegistrationMethod) (oauth2code.Client, bool, error) {
+		Clients: s.afterReadingAClient(func(ctx context.Context, ref core.ConnectionRef, m core.ResolvedManifest, registration core.ClientRegistrationMethod) (oauth2code.Client, bool, error) {
 			return ConnectorClients(s.store, s.sealer, s.clientKeys.Load(), func(name string) string { return environment[name] })(ctx, ref, m, registration)
-		},
+		}),
 		PublicEndpoint: func(ctx context.Context, raw string) error {
 			if refused := s.endpointRefused.Load(); refused != nil {
 				return *refused
@@ -3186,6 +3186,14 @@ func (s *AuthorizationsSuite) finishAs(owner *testClient, id string) string {
 
 // finishAsWithEmail is finishAs passing email in the AuthorizationRequest body when non-empty.
 func (s *AuthorizationsSuite) finishAsWithEmail(owner *testClient, id, email string) string {
+	b, callback := s.startedAsWithEmail(owner, id, email)
+	return b.finish(callback).Header.Get("Location")
+}
+
+// startedAsWithEmail is owner's backend starting a consent for their connection, passing email in the
+// AuthorizationRequest body when non-empty, and the browser and callback of whoever is signed in at the provider
+// approving it.
+func (s *AuthorizationsSuite) startedAsWithEmail(owner *testClient, id, email string) (*browser, *url.URL) {
 	var body any
 	if email != "" {
 		body = AuthorizationRequest{Email: email}
@@ -3194,7 +3202,7 @@ func (s *AuthorizationsSuite) finishAsWithEmail(owner *testClient, id, email str
 	s.Require().Equal(http.StatusCreated, s.serverClient.actingFor(owner).do(http.MethodPost,
 		"/v1/agents/connections/"+id+"/authorizations", body, &started))
 	b := s.browser()
-	return b.finish(s.consent(b.handOff(started))).Header.Get("Location")
+	return b, s.consent(b.handOff(started))
 }
 
 // assertNothingStored is a connection a consent left as it was made: pending, with no

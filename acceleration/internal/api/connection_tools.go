@@ -379,6 +379,7 @@ func (s *Server) putConnectionCredentials(ctx context.Context, request *putConne
 	ref := core.ConnectionRef{CustomerID: connection.CustomerID, ConnectionID: connection.ID}
 	var previous core.CredentialState
 	var credentials core.StoredCredentials
+	exchanged := &atomic.Pointer[store.ConnectorOAuthClient]{}
 	// Take a shared lock on 846 for customer-client imports so concurrent imports run together
 	// while client deletes wait, and release it before reading back or revoking the old grant.
 	if connection.AuthScheme == oauth2code.Name && slices.Contains(manifest.Client.Registration, core.ClientCustomer) {
@@ -386,7 +387,7 @@ func (s *Server) putConnectionCredentials(ctx context.Context, request *putConne
 		defer cancelLock()
 		var innerErr error
 		err := s.store.ConnectorOAuthClients.WithOAuthClientSharedLock(lockCtx, connection.CustomerID, connection.ConnectorID, func() error {
-			previous, credentials, innerErr = s.putConnectionCredentialsLocked(ctx, connection, manifest, scheme, ref, sent, revision, savedAgain)
+			previous, credentials, innerErr = s.putConnectionCredentialsLocked(ctx, exchanged, connection, manifest, scheme, ref, sent, revision, savedAgain)
 			return nil
 		})
 		if err != nil {
@@ -405,7 +406,7 @@ func (s *Server) putConnectionCredentials(ctx context.Context, request *putConne
 		}
 	} else {
 		var err error
-		previous, credentials, err = s.putConnectionCredentialsLocked(ctx, connection, manifest, scheme, ref, sent, revision, savedAgain)
+		previous, credentials, err = s.putConnectionCredentialsLocked(ctx, exchanged, connection, manifest, scheme, ref, sent, revision, savedAgain)
 		if err != nil {
 			return nil, err
 		}
@@ -416,19 +417,21 @@ func (s *Server) putConnectionCredentials(ctx context.Context, request *putConne
 		(previous.DefinitionRevision != latest.Revision || latest.Manifest.RevokeOnDelete) &&
 		!core.CredentialsShareToken(s.connectors.Schemes, previous.Credentials, credentials) {
 		// We revoke the previous grant here because nothing else can revoke a replaced grant later.
-		s.revokeAtProvider(ctx, connection, previous, "reconnect")
+		// A PUT of the app's client holds no lock 846, so it can store another client after the import read its client.
+		s.revokeAtProvider(withExchangedClient(ctx, exchanged), connection, previous, "reconnect")
 	}
 	return out, readErr
 }
 
-func (s *Server) putConnectionCredentialsLocked(ctx context.Context, connection store.ConnectorConnection,
+func (s *Server) putConnectionCredentialsLocked(ctx context.Context, exchanged *atomic.Pointer[store.ConnectorOAuthClient],
+	connection store.ConnectorConnection,
 	manifest core.ResolvedManifest, scheme core.Scheme, ref core.ConnectionRef, sent ConnectionCredentials,
 	revision int, savedAgain bool) (core.CredentialState, core.StoredCredentials, error) {
 	values := sent.Values
 	if values == nil {
 		values = map[string]string{}
 	}
-	credentials, account, err := scheme.Complete(ctx, core.CompleteInput{Ref: ref, Manifest: manifest, Supplied: values})
+	credentials, account, err := scheme.Complete(withExchangeClient(ctx, exchanged), core.CompleteInput{Ref: ref, Manifest: manifest, Supplied: values})
 	// When a key is not available (for example, KMS is down), keyFault gives a 503, because the
 	// same request can succeed later.
 	if errors.Is(err, pgsealed.ErrKeyUnavailable) {

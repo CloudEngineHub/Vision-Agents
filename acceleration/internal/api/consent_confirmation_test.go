@@ -348,6 +348,28 @@ func (s *ChatLoginsSuite) TestAGrantThatCouldNotBeHeldIsRevoked() {
 	s.Contains(s.carryOn(events).ran["result"], `"status":"failed"`, "the waiting call ends")
 }
 
+// A PUT that stores another client_id after the exchange read its client does not stop the revoke of a grant the router
+// could not hold: the revoke is made as the client the exchange used.
+func (s *ChatLoginsSuite) TestAGrantThatCouldNotBeHeldIsRevokedAsTheClientTheExchangeUsedWhenAPutReplacesIt() {
+	s.confirmingConsents(true)
+	connector, events, asked := s.askedAtARevokingConnector(fakeprovider.PathRevoke)
+	b, authorize := s.handedOffElsewhere(asked)
+	callback := s.consent(authorize)
+	before, revoked := s.provider.Hits(fakeprovider.PathRevoke), len(s.provider.Revoked())
+	s.failQueries("attempt_data_key_version = ")
+	putStatus := s.putReplacementClientAfterTheNextClientRead(connector)
+
+	back, err := url.Parse(b.finish(callback).Header.Get("Location"))
+
+	s.Require().NoError(err)
+	s.Equal(int32(http.StatusOK), putStatus.Load(), "the PUT ran after the exchange read its client")
+	s.Equal(consentFailed, back.Query().Get("status"))
+	s.Equal(before+1, s.provider.Hits(fakeprovider.PathRevoke), "the tokens nothing stored are revoked")
+	s.Equal(heldGrantRevoked, s.provider.Revoked()[revoked:])
+	s.Equal(ConnectionStatus(store.ConnectionPending), s.connectionOf(s.client, asked["connection_id"].(string)).Status)
+	s.Contains(s.carryOn(events).ran["result"], `"status":"failed"`, "the waiting call ends")
+}
+
 // A new revision that no longer takes a user's connection ends the confirmation without storing the grant. Nothing
 // can store it later, so the router revokes it.
 func (s *ChatLoginsSuite) TestAHeldGrantThatAConfirmationCannotStoreIsRevoked() {

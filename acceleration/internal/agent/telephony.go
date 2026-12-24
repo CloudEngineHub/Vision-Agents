@@ -16,6 +16,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/sipuri"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -427,6 +428,16 @@ type toolTold struct{ err error }
 
 func (t toolTold) Error() string { return harness.ToolFailure(t.err) }
 func (t toolTold) Unwrap() error { return t.err }
+
+// toldAs is err in the words the model is to read, which errors.Is still matches as err. The
+// operator's log line reads err's own words (loggedTool).
+type toldAs struct {
+	said string
+	err  error
+}
+
+func (t toldAs) Error() string { return t.said }
+func (t toldAs) Unwrap() error { return t.err }
 
 // answeredSinceCaller returns the result of an identical call, the same tool with the same
 // arguments, already answered since the caller last spoke, while no call since may have
@@ -1055,6 +1066,10 @@ func (a *Agent) loggedTool(report ToolReport, err error) []any {
 	}
 	if err != nil && report.Connector == "" && !report.Client {
 		message = err.Error()
+		// The model read other words than the error's own (toldOfRun); the operator reads the error.
+		if told, ok := errors.AsType[toldAs](err); ok {
+			message = told.err.Error()
+		}
 	}
 	fields = append(fields, "success", code == "", "error_code", code)
 	if message != "" {
@@ -1432,14 +1447,42 @@ func (a *Agent) runCode(ctx context.Context, call llm.ToolCall) (string, []sandb
 		return "", nil, nil, harness.Correctable(fmt.Errorf("agent: could not read the run_code arguments: %w", err))
 	}
 	if err := a.writeSkillFiles(ctx); err != nil {
+		if told := toldOfRun(err); told != nil {
+			return "", nil, nil, told
+		}
 		return "", nil, nil, fmt.Errorf("agent: could not put the skills' files in the sandbox: %w", err)
 	}
 	result, err := a.options.Sandbox.Run(ctx, arguments.Code, arguments.Files)
+	if told := toldOfRun(err); told != nil {
+		return "", nil, nil, told
+	}
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("agent: could not run the code: %w", err)
 	}
 	said, files := harness.HandBack(ctx, a.options.Publish, result, a.logger)
 	return said, files, result.Refused, nil
+}
+
+// toldOfRun is what the model is told of a sandbox that would not run its code, when it may be
+// told more than that the tool failed: the organization runs as many sandboxes as its limits
+// allow, which a sandbox being made or started again for the skills' files meets too, or the
+// code ran past its timeout. It is nil for any other failure.
+func toldOfRun(err error) error {
+	if busy, refused := errors.AsType[*policy.SandboxesBusy](err); refused {
+		// The model is told the limit and nothing else of the organization, since the person it
+		// talks to may be the customer's end user. The developer's log keeps err's own words.
+		if busy.Most == 0 {
+			return harness.Correctable(toldAs{"this organization may not run sandboxes, so the code cannot run. " +
+				"Do not try again", err})
+		}
+		return harness.Correctable(toldAs{"no sandbox is free to run the code: the organization already runs " +
+			sandbox.Count(busy.Most, "sandbox") + " at the same time, which is its limit. Try again when one of them stops", err})
+	}
+	if timeout, stopped := errors.AsType[*sandbox.TimedOut](err); stopped {
+		return harness.Correctable(toldAs{"the code ran longer than " + sandbox.Words(timeout.After) +
+			" and was stopped, so nothing it printed came back. Make it do less in one run", err})
+	}
+	return nil
 }
 
 // writeSkillFiles puts the files of each skill loaded so far that brought scripts into the

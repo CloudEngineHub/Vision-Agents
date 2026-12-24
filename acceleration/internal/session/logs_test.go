@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/publish"
@@ -55,6 +56,62 @@ func (s *SessionSuite) TestARunWhoseConnectionDaytonaRefusedWarnsWithTheHostsItR
 	s.Equal("example.com", row.Details["reachable_hosts"])
 	s.Equal("Code in this sandbox reaches only the hosts in sandbox_options.allowed_domains and its connectors' hosts. To allow a host, add it to "+
 		"sandbox_options.allowed_domains and run `getstream agents sync`.", row.Details["hint"])
+}
+
+func (s *SessionSuite) TestARunWhoseNoNetworkSandboxRefusedItSaysTheSandboxReachesNoNetwork() {
+	row := s.toolRow(sandbox.ToolName, "URLError: <urlopen error [Errno -3] Temporary failure in name resolution>",
+		&sandbox.Refusal{})
+
+	s.Equal("warn", row.Severity)
+	s.Equal(true, row.Details["egress_refused"])
+	s.Equal("", row.Details["reachable_hosts"])
+	s.Equal("Code in this sandbox reaches no network. To allow a host, add it to sandbox_options.allowed_domains "+
+		"and run `getstream agents sync`.", row.Details["hint"])
+}
+
+// TestARunRefusedForTheSandboxLimitIsLoggedWithWhoSetIt: the model is told the limit alone, and
+// the developer reading the agent log also reads who set it and how many sandboxes run.
+func (s *SessionSuite) TestARunRefusedForTheSandboxLimitIsLoggedWithWhoSetIt() {
+	refusal := &policy.SandboxesBusy{Running: 5, Most: 5, Whose: `the sandbox limits of the tier "verified"`}
+	queue := make(chan store.AgentLog, 1)
+	sess := &Session{spec: Spec{Origin: OriginBackend, CustomerID: "customer-1"}}
+
+	queuedLog(queue)(sess).Publish(agent.ToolRan{ID: "call-1", TurnID: "turn-1", Tool: sandbox.ToolName,
+		Err: harness.Correctable(fmt.Errorf("no sandbox is free to run the code: %w", refusal))})
+
+	row := <-queue
+	s.Equal("error", row.Severity)
+	s.Equal(refusal.Error(), row.Details["error_message"])
+}
+
+// finishedRow is the tool_call_finished row of a call to tool that succeeded, its sandbox having
+// refused a connection or not.
+func (s *SessionSuite) finishedRow(tool string, refused bool) store.AgentLog {
+	queue := make(chan store.AgentLog, 1)
+	sess := &Session{spec: Spec{Origin: OriginBackend, CustomerID: "customer-1"}}
+	queuedLog(queue)(sess).Publish(ToolCallChanged{Phase: ToolCallFinished, State: ToolCallState{
+		ID: "call-1", TurnID: "turn-1", Tool: tool, Status: ToolCallSuccess, EgressRefused: refused}})
+	return <-queue
+}
+
+// TestARefusedRunsFinishedRowSaysItCarriesTheRefusal: the call succeeded, but its row does not
+// read as a plain success beside the warning of its tool_finished row.
+func (s *SessionSuite) TestARefusedRunsFinishedRowSaysItCarriesTheRefusal() {
+	row := s.finishedRow(sandbox.ToolName, true)
+
+	s.Equal("tool_call_finished", row.EventType)
+	s.Equal("warn", row.Severity)
+	s.Equal(sandbox.ToolName+" success, but its output suggests the sandbox refused a connection", row.Message)
+	s.Equal(true, row.Details["egress_refused"])
+	s.Equal("success", row.Details["status"])
+}
+
+func (s *SessionSuite) TestARunsFinishedRowWithNoRefusalIsAPlainSuccess() {
+	row := s.finishedRow(sandbox.ToolName, false)
+
+	s.Equal("info", row.Severity)
+	s.Equal(sandbox.ToolName+" success", row.Message)
+	s.NotContains(row.Details, "egress_refused")
 }
 
 func (s *SessionSuite) TestARunTheRoutersProxyRefusedNamesThePortAndAddressRules() {

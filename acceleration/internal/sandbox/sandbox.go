@@ -47,6 +47,51 @@ const MaxCheckTimeout = time.Minute
 // DefaultRunTimeout is how long one run of code may take when its config names no timeout.
 const DefaultRunTimeout = 30 * time.Second
 
+// TimedOut is a run of code that its provider stopped because it ran longer than its timeout.
+// Nothing the code printed comes back with it, because Daytona's toolbox answers a run past its
+// timeout with a 408 that carries no output, and its SDK returns no result with an error.
+type TimedOut struct {
+	// After is the timeout the run went past.
+	After time.Duration
+}
+
+func (e *TimedOut) Error() string {
+	return "sandbox: the code ran longer than " + Words(e.After) + " and was stopped"
+}
+
+// Words is d as a person says it: "30 seconds", "2 minutes", "1 minute 30 seconds", and
+// "500 milliseconds" under a second. A part of a second past that is left out, not rounded up,
+// so "the code ran longer than" it stays true.
+func Words(d time.Duration) string {
+	if d < time.Second {
+		return fmt.Sprintf("%d milliseconds", d.Milliseconds())
+	}
+	d = d.Truncate(time.Second)
+	unit := Count
+	var parts []string
+	if hours := int(d / time.Hour); hours > 0 {
+		parts = append(parts, unit(hours, "hour"))
+	}
+	if minutes := int(d % time.Hour / time.Minute); minutes > 0 {
+		parts = append(parts, unit(minutes, "minute"))
+	}
+	if seconds := int(d % time.Minute / time.Second); seconds > 0 || len(parts) == 0 {
+		parts = append(parts, unit(seconds, "second"))
+	}
+	return strings.Join(parts, " ")
+}
+
+// Count is n of the thing name names, as a person says it: "1 sandbox", "2 sandboxes".
+func Count(n int, name string) string {
+	if n == 1 {
+		return "1 " + name
+	}
+	if strings.HasSuffix(name, "x") || strings.HasSuffix(name, "s") {
+		return fmt.Sprintf("%d %ses", n, name)
+	}
+	return fmt.Sprintf("%d %ss", n, name)
+}
+
 // Result is what running a piece of code produced.
 type Result struct {
 	// Output is everything the code printed. A sandbox runs it the way a shell would, so
@@ -70,15 +115,18 @@ type Result struct {
 	// the session opened on a connection whose revision gives it no access. No run of this
 	// session gets their token, even after the user reconnects it; the next session does.
 	Reconnect []Grant
-	// Refused is set when the code's output suggests its sandbox's proxy answered a CONNECT
-	// with 403. It is for the developer's agent log, never for the model: it names hosts.
+	// Refused is set when the code's output suggests its sandbox refused a connection: its proxy
+	// answered a CONNECT with 403, or, in a sandbox with no network, a host did not resolve or
+	// the network could not be reached. It is for the developer's agent log, never for the
+	// model: it names hosts.
 	Refused *Refusal
 }
 
-// Refusal is what is known of a connection the sandbox's proxy refused. Neither proxy's 403
-// names the host or the port, so neither does this.
+// Refusal is what is known of a connection the sandbox refused, through its proxy or by having
+// no network. Neither proxy's 403 nor a failed lookup is sure to name the host or the port, so
+// this names neither.
 type Refusal struct {
-	// Reachable are the hosts the proxy lets code reach.
+	// Reachable are the hosts the proxy lets code reach; none in a sandbox with no network.
 	Reachable []string
 	// Router is the router's egress proxy refusing, which also refuses a port other than 443 and
 	// an IP address; otherwise it is Daytona's own, which refuses a host outside its allow list.

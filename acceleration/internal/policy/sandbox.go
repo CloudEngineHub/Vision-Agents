@@ -120,10 +120,9 @@ func (e *Enforcer) Sandbox(ctx context.Context, owner routing.Owner, ask Sandbox
 	return &sandboxSlots{
 		enforcer: e, organization: found.organization, app: owner.CustomerID, most: most, lease: sandboxLease,
 		refusal: func(running int) error {
-			return refusedWith(ErrSandboxLimit, "the organization runs %d sandboxes, and %s allow %d sandboxes at the same time: "+
-				"try again when a sandbox stops", running, found.whose(found.overridden(func(l usage.SandboxLimits) bool {
+			return &SandboxesBusy{Running: running, Most: most, Whose: found.whose(found.overridden(func(l usage.SandboxLimits) bool {
 				return l.MaxConcurrent != nil
-			})), most)
+			}))}
 		},
 	}, nil
 }
@@ -351,6 +350,23 @@ func (s *sandboxSlots) renew(ctx context.Context, id string, stop <-chan struct{
 		}
 	}
 }
+
+// SandboxesBusy is the ErrSandboxLimit refusal of a sandbox about to run while its organization
+// runs as many sandboxes as its sandbox limits allow at the same time. Its message names who set
+// the limit and how many sandboxes run, for the developer; Most is the limit alone, for a reader
+// who must not learn more of the organization.
+type SandboxesBusy struct {
+	// Running is how many of the organization's sandboxes run, and Most how many may.
+	Running, Most int
+	// Whose names who set the limit: the organization's own overrides, or its tier.
+	Whose string
+}
+
+func (e *SandboxesBusy) Error() string {
+	return fmt.Sprintf("the organization runs %d sandboxes, and %s allow %d sandboxes at the same time: "+
+		"try again when a sandbox stops", e.Running, e.Whose, e.Most)
+}
+func (e *SandboxesBusy) Unwrap() error { return ErrSandboxLimit }
 
 // refusedOver is an ErrSandboxLimit refusal over the sandbox limit it names (SandboxLimit).
 func refusedOver(limit, format string, args ...any) error {

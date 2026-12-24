@@ -1463,6 +1463,9 @@ func (s *AgentSuite) joinText() {
 	s.model.reply = []string{"Hello there. ", "How are you?"}
 
 	logger := slog.New(slog.DiscardHandler)
+	if s.logs != nil {
+		logger = slog.New(slog.NewJSONHandler(s.logs, &slog.HandlerOptions{Level: slog.LevelDebug, ReplaceAttr: store.RedactJSONLogAttr}))
+	}
 
 	var subagentTarget string
 	if s.subagent != nil {

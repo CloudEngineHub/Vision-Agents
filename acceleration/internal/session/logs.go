@@ -184,6 +184,11 @@ func (p logPublisher) Publish(event Event) {
 		if e.Err != nil {
 			row.Severity = "error"
 			row.Details["error_message"] = e.Err.Error()
+			// The model is told the limit alone; the developer also reads who set it and how many
+			// sandboxes run.
+			if busy, refused := errors.AsType[*policy.SandboxesBusy](e.Err); refused {
+				row.Details["error_message"] = busy.Error()
+			}
 			row.Message = e.Tool + " failed"
 		} else if e.Tool == sandbox.ToolName && e.Refused != nil {
 			// The code ran, so the call succeeded, but a connection it opened was likely
@@ -208,6 +213,12 @@ func (p logPublisher) Publish(event Event) {
 		row.Message = e.State.Tool + " " + string(e.State.Status)
 		if e.State.Status == ToolCallFailed {
 			row.Severity = "error"
+		} else if e.State.EgressRefused {
+			// The call succeeded, as the tool_finished row beside it says, so this row does not
+			// read as a plain success next to that row's warning.
+			row.Severity = "warn"
+			row.Message += ", but its output suggests the sandbox refused a connection"
+			row.Details["egress_refused"] = true
 		}
 		row.Details["tool_call_id"] = e.State.ID
 		row.Details["turn_id"] = e.State.TurnID
@@ -277,6 +288,10 @@ func (p logPublisher) Publish(event Event) {
 // refusalHint tells the developer what the sandbox's proxy lets code reach, and how to allow a
 // host.
 func refusalHint(refused sandbox.Refusal) string {
+	if len(refused.Reachable) == 0 && !refused.Router {
+		return "Code in this sandbox reaches no network. To allow a host, add it to sandbox_options.allowed_domains " +
+			"and run `getstream agents sync`."
+	}
 	reaches := "only the hosts in sandbox_options.allowed_domains and its connectors' hosts"
 	if refused.Router {
 		reaches += ", by name (no IP address), on port 443"

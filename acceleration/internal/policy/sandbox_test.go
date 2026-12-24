@@ -4,6 +4,7 @@ package policy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -267,6 +268,9 @@ func (s *PolicySuite) TestOneSandboxMoreThanTheTierRunsAtOnceIsRefusedOnEveryRou
 	_, err := there.Take(s.ctx, false)
 	s.Require().ErrorIs(err, ErrSandboxLimit, "another router counts this one's")
 	s.Contains(err.Error(), "at the same time")
+	busy, ok := errors.AsType[*SandboxesBusy](err)
+	s.Require().True(ok, "a reader that may learn only the limit can read it")
+	s.Equal(most, busy.Most)
 
 	releases[0]()
 	releases[0]()

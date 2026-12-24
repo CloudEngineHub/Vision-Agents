@@ -11,6 +11,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 	persistent "github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
@@ -58,6 +59,9 @@ type ToolCallState struct {
 	// Custom is the data whoever runs the call last sent with an update, kept once it
 	// finishes. Each update with data replaces it whole, so it is never changed in place.
 	Custom map[string]any
+	// EgressRefused is a run of code that finished, but whose output suggests its sandbox
+	// refused a connection (agent.ToolRan.Refused). Only the agent log reads it.
+	EgressRefused bool
 }
 
 // ToolCallChanged is one change to a tool call's state, sent to every watcher.
@@ -203,8 +207,12 @@ func (t *toolCalls) observe(event agent.Event) (ToolCallChanged, bool) {
 		case typed.Err != nil:
 			return t.finishLocked(id, now, ToolCallFailed, store.SafeLogText(typed.Err.Error()))
 		}
-		if state := t.calls[id]; state != nil && state.Status == ToolCallWaiting {
+		state := t.calls[id]
+		if state != nil && state.Status == ToolCallWaiting {
 			return t.finishLocked(id, now, ToolCallCancelled, "")
+		}
+		if state != nil {
+			state.EgressRefused = typed.Tool == sandbox.ToolName && typed.Refused != nil
 		}
 		return t.finishLocked(id, now, ToolCallSuccess, "")
 	}

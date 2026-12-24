@@ -13,6 +13,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
 )
 
 type ToolCallStateSuite struct {
@@ -367,4 +368,33 @@ func (s *ToolCallStateSuite) TestConcurrentOutOfOrderEventsNeverLeaveStuckCalls(
 	wg.Wait()
 	s.Empty(s.calls.calls, "every concurrently terminated call is cleared from active calls")
 	s.Empty(s.calls.early, "every concurrently terminated call is cleared from early holds")
+}
+
+func (s *ToolCallStateSuite) TestARunWhoseSandboxRefusedAConnectionSucceedsCarryingTheRefusal() {
+	s.start("call-1", sandbox.ToolName)
+
+	finished, ok := s.apply(agent.ToolRan{ID: "call-1", TurnID: "turn-1", Tool: sandbox.ToolName,
+		Result: "Tunnel connection failed: 403 Forbidden", Refused: &sandbox.Refusal{}})
+
+	s.Require().True(ok)
+	s.Equal(ToolCallSuccess, finished.State.Status, "the code ran, so the call is not a failure")
+	s.True(finished.State.EgressRefused)
+}
+
+func (s *ToolCallStateSuite) TestARunNothingRefusedCarriesNoRefusal() {
+	s.start("call-1", sandbox.ToolName)
+
+	finished, ok := s.apply(agent.ToolRan{ID: "call-1", TurnID: "turn-1", Tool: sandbox.ToolName, Result: "42"})
+
+	s.Require().True(ok)
+	s.False(finished.State.EgressRefused)
+}
+
+func (s *ToolCallStateSuite) TestAnotherToolIsNeverTakenForARefusedRun() {
+	s.start("call-1", "search")
+
+	finished, ok := s.apply(agent.ToolRan{ID: "call-1", TurnID: "turn-1", Tool: "search", Refused: &sandbox.Refusal{}})
+
+	s.Require().True(ok)
+	s.False(finished.State.EgressRefused, "only run_code runs code in the sandbox")
 }

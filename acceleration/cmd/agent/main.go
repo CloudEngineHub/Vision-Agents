@@ -105,7 +105,7 @@ func main() {
 	flag.DurationVar(&options.replyHedge, "reply-hedge", config.Defaults().Agent.ReplyHedge,
 		"how long a reply may say nothing before the same request is asked of another candidate as well, 0 asks once")
 	flag.DurationVar(&options.flowHedge, "flow-hedge", config.Defaults().Agent.FlowHedge,
-		"how long a flow decision may say nothing before it is asked of another candidate as well, 0 asks once")
+		"how long a flow decision, or the flow controller's answer to whether a person refuses a warm transfer, may say nothing before it is asked of another candidate as well, 0 asks once")
 	flag.StringVar(&options.floorControl, "floor-control", "",
 		"the model that controls the agent's floor: stream/chorus-asr, which needs ROUTER_CHORUS_ASR_URL, or empty for the default flow controller")
 	verbose := flag.Bool("verbose", false, "log lifecycle events")

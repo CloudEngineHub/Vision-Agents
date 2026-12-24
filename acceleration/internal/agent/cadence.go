@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
 )
@@ -138,6 +139,9 @@ type cadenceSpeaker struct {
 	committedUtterance  int64
 	committedAt         time.Time
 	committedGeneration int64
+	// setAside is the committedGeneration of words that Put let go of. The next words that the agent acts on have
+	// another one, so it then stops matching.
+	setAside int64
 	// repeats is what the words being gathered open with that the agent already acted on,
 	// when the transcriber restated it on the way to more.
 	repeats string
@@ -607,6 +611,43 @@ func (c *cadence) Active() (stt.Participant, time.Time, bool) {
 
 func (c *cadence) Ready() <-chan candidate { return c.ready }
 
+// Unsettled returns the words that nobody has ruled on yet, by who says them. Text is empty for somebody who is
+// speaking now and whose words are not known yet.
+func (c *cadence) Unsettled() []candidate {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	var unsettled []candidate
+	for _, current := range c.speakers {
+		if current.text != "" {
+			unsettled = append(unsettled, candidate{Participant: current.participant, Text: current.text, Answered: current.answered()})
+		}
+		if !current.glimpsedAt.IsZero() && time.Since(current.glimpsedAt) < callerHold {
+			unsettled = append(unsettled, candidate{Participant: current.participant})
+		}
+	}
+	return unsettled
+}
+
+// Put returns the words that nobody has ruled on yet of everybody who is not in known, without waiting for them to
+// hold still. Another reading of the last words of these people is then not new speech (restating).
+func (c *cadence) Put(known map[string]struct{}) []candidate {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var put []candidate
+	for id, current := range c.speakers {
+		if _, skip := known[id]; skip {
+			continue
+		}
+		current.setAside = current.committedGeneration
+		if current.text != "" {
+			current.setAside = current.generation
+			put = append(put, c.putLocked(current))
+		}
+	}
+	return put
+}
+
 // Repeating is what a participant's words being gathered open with that the agent already
 // acted on.
 func (c *cadence) Repeating(participantID string) string {
@@ -730,27 +771,9 @@ func (c *cadence) emit(participantID string, generation int64) {
 		return
 	}
 	waited := time.Since(current.revisedAt)
-	answered := current.answered()
-	current.candidateID = replyPrefix + turnStamp()
 	current.timer = nil
 	c.grace = 0
-	ready := candidate{
-		ID:           current.candidateID,
-		Participant:  current.participant,
-		Utterance:    current.utterance,
-		Speaker:      current.speaker,
-		Text:         strings.TrimSpace(current.text),
-		Answered:     answered,
-		Language:     current.language,
-		Confidence:   current.confidence,
-		STTLatencyMs: current.latencyMs,
-		RevisedAt:    current.revisedAt,
-		ReadyAt:      time.Now(),
-		Ended:        current.ended || !c.marksEnds,
-		Final:        current.ended,
-		Floor:        current.floor,
-	}
-	current.askedEnded = ready.Ended
+	ready := c.putLocked(current)
 	c.mu.Unlock()
 
 	c.logger.Debug("the words held still, asking whether to answer them",
@@ -762,6 +785,29 @@ func (c *cadence) emit(participantID string, generation int64) {
 	case <-c.done:
 		c.logger.Debug("dropped a settled turn, the agent is closing", "candidate", ready.ID)
 	}
+}
+
+// putLocked makes a candidate of the words that a participant is saying. The caller holds the lock.
+func (c *cadence) putLocked(current *cadenceSpeaker) candidate {
+	current.candidateID = cmp.Or(current.candidateID, replyPrefix+turnStamp())
+	ready := candidate{
+		ID:           current.candidateID,
+		Participant:  current.participant,
+		Utterance:    current.utterance,
+		Speaker:      current.speaker,
+		Text:         strings.TrimSpace(current.text),
+		Answered:     current.answered(),
+		Language:     current.language,
+		Confidence:   current.confidence,
+		STTLatencyMs: current.latencyMs,
+		RevisedAt:    current.revisedAt,
+		ReadyAt:      time.Now(),
+		Ended:        current.ended || !c.marksEnds,
+		Final:        current.ended,
+		Floor:        current.floor,
+	}
+	current.askedEnded = ready.Ended
+	return ready
 }
 
 // restating reports whether words matching the last ones answered are the transcriber
@@ -783,6 +829,9 @@ func (c *cadence) restating(current *cadenceSpeaker, transcript stt.Transcript, 
 	if numberedTogether(transcript.Utterance, current.committedUtterance) {
 		if transcript.Utterance != current.committedUtterance {
 			return false
+		}
+		if current.setAside == current.committedGeneration {
+			return readAgain(text, current.committed)
 		}
 		if growsTranscript(current.committed, text) {
 			return false
@@ -819,6 +868,18 @@ func ownWords(text, carried string) string {
 	}
 	// As said, not as compared.
 	return strings.Join(strings.Fields(words(text))[len(before):], " ")
+}
+
+// readAgain reports whether text is another reading of the words in said, with nothing new after them. Another reading
+// can have more words ("I am" for "I'm"), but then it ends with the same word. Japanese has no spaces, so a sentence is
+// one word there, and only its length can show that it has more.
+func readAgain(text, said string) bool {
+	now, before := wordList(text), wordList(said)
+	if len(now) == 1 && len(before) == 1 {
+		return utf8.RuneCountInString(now[0]) <= utf8.RuneCountInString(before[0])
+	}
+	return !saysMore(text, said) ||
+		len(before) > 0 && !opensWith(text, said) && endsWith(text, before[len(before)-1])
 }
 
 // spokenTokens finds the words of a transcript as written, with their punctuation.

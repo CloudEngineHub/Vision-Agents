@@ -95,7 +95,7 @@ func New(options Options) (*openaicompat.LLM, error) {
 			}
 			if params.Temperature == nil {
 				fields["temperature"] = conversationTemperature
-				if params.Purpose == flowPurpose {
+				if params.Purpose == flowPurpose || params.Purpose == llm.PurposeTransfer {
 					fields["temperature"] = 0.0
 				}
 			}

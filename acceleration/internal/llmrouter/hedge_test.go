@@ -488,7 +488,7 @@ func TestARequestIsNotHedgedAtZeroOrWhenNobodyIsWaitingOnIt(t *testing.T) {
 				if name == "at zero" {
 					after = 0
 				}
-				r := newRig(t, after, "alpha", "beta")
+				r := newHedgeRig(t, Options{ReplyHedge: after, FlowHedge: after}, "alpha", "beta")
 				params := r.params()
 				change(&params)
 				asked := r.ask(context.Background(), params)
@@ -572,6 +572,71 @@ func TestALateFlowDecisionIsAskedOfAnotherCandidateSoonerThanAReply(t *testing.T
 		require.NoError(t, asked.err)
 		require.True(t, r.script("alpha").Abandoned(), "the stalled decision was stopped once it lost")
 		require.Equal(t, "beta", r.finish("beta", asked).Provider)
+	})
+}
+
+// refusalQuestion asks whether a person refuses a warm transfer. The people on the call can wait on it in silence.
+func (r *rig) refusalQuestion() llm.ResponseParams {
+	params := r.params()
+	params.Purpose = llm.PurposeTransfer
+	return params
+}
+
+func TestALateRefusalQuestionIsAskedOfAnotherCandidateAsSoonAsAFlowDecision(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newHedgeRig(t, Options{ReplyHedge: lateAfter, FlowHedge: flowLateAfter}, "alpha", "beta")
+		asked := r.ask(context.Background(), r.refusalQuestion())
+
+		pass(flowLateAfter - time.Millisecond)
+		require.Zero(t, r.requests("beta"))
+		pass(time.Millisecond)
+		require.Equal(t, 1, r.requests("beta"))
+
+		const stay = `{"decision":"stay"}`
+		r.say("beta", stay)
+		require.True(t, asked.answered())
+		require.NoError(t, asked.err)
+		require.True(t, r.script("alpha").Abandoned(), "the stalled model still works on the question")
+		require.Equal(t, stay, r.finish("beta", asked).OutputText)
+	})
+}
+
+// The conversation's model answers the question when a judge rules the floor.
+func TestARefusalQuestionToTheConversationsModelIsNotHedgedAtAZeroReplyHedge(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newHedgeRig(t, Options{FlowHedge: flowLateAfter}, "alpha", "beta")
+		params := r.refusalQuestion()
+		params.LateAsReply = true
+		r.ask(context.Background(), params)
+
+		pass(5 * lateAfter)
+		require.Zero(t, r.requests("beta"), "a flow decision's hedge is not the conversation's")
+	})
+}
+
+func TestARefusalQuestionIsNotHedgedAtAZeroFlowHedge(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newHedgeRig(t, Options{ReplyHedge: lateAfter}, "alpha", "beta")
+		r.ask(context.Background(), r.refusalQuestion())
+
+		pass(5 * lateAfter)
+		require.Zero(t, r.requests("beta"), "a reply's hedge is not the flow controller's")
+	})
+}
+
+// The agent cancels a question when the person says more, since only the question about all their words counts.
+func TestACancelledRefusalQuestionStopsBothRequests(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newHedgeRig(t, Options{FlowHedge: flowLateAfter}, "alpha", "beta")
+		ctx, cancel := context.WithCancel(context.Background())
+		asked := r.ask(ctx, r.refusalQuestion())
+		pass(flowLateAfter)
+
+		cancel()
+		synctest.Wait()
+
+		require.ErrorIs(t, asked.err, context.Canceled)
+		require.Equal(t, map[string]string{"alpha": routing.ErrorCancelled, "beta": routing.ErrorCancelled}, r.called())
 	})
 }
 

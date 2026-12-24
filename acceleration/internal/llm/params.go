@@ -22,10 +22,13 @@ type ResponseParams struct {
 	// ID correlates every event belonging to one response. Providers generate one when
 	// it is empty. It is not sent upstream.
 	ID string
-	// Purpose names the model's role in a call: reply (PurposeReply), flow or subagent.
+	// Purpose names the model's role in a call: reply (PurposeReply), flow, subagent or transfer (PurposeTransfer).
 	Purpose string
 	// TurnID is the caller exchange behind this request, including delegated work.
 	TurnID string
+	// LateAsReply has the router wait as long as for a reply before it asks another candidate too. The conversation's
+	// model needs that time for any request, since it can be slower than the flow controller's.
+	LateAsReply bool
 	// OnTiming reports this request when it settles, including failed attempts.
 	OnTiming func(CallTiming)
 	// Attributes are stored with the request's usage row. They are asked for when the row is
@@ -98,6 +101,9 @@ type AnthropicParams struct {
 
 // PurposeReply is the Purpose of the request that writes the agent's answer to a turn.
 const PurposeReply = "reply"
+
+// PurposeTransfer is the Purpose of the request that asks whether a person refuses a warm transfer.
+const PurposeTransfer = "transfer"
 
 // CallTiming is the time spent in one provider attempt.
 type CallTiming struct {

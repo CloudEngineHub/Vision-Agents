@@ -397,6 +397,19 @@ func newConverse(
 	}
 }
 
+// Weighed sets aside what everybody who is not in known has said, since the agent has just decided to stay after a
+// refused transfer. The transcript keeps the words, and the reply that tells the caller about the refusal is the only
+// answer to them. That includes words that the model gave no answer about in time.
+func (c *converse) Weighed(known map[string]struct{}) []Action {
+	var dropped []Action
+	for _, ready := range c.cadence.Put(known) {
+		action := c.spent(ready, "said before the agent decided to stay on the call after a refused transfer, so nothing else answers it")
+		action.Dropped = !overlapNoise(ready.Text)
+		dropped = append(dropped, action)
+	}
+	return dropped
+}
+
 // Observe takes a transcript revision and says what it changed.
 //
 // Two things can come of hearing more words: they may be worth acknowledging out loud,
@@ -575,9 +588,12 @@ func (c *converse) stoppedOn(ready candidate) bool {
 	return ok && stop.utterance == ready.Utterance && ready.Utterance != 0 && !saysMore(ready.Text, stop.words)
 }
 
-// spent sets aside the words a stop over the agent was ruled on: heard, and no turn, as the
-// agent has done what they asked.
-func (c *converse) spent(ready candidate) Action {
+// stopSpent is the reason given when the agent drops words that it already acted on as a stop.
+const stopSpent = "the words a stop over the agent was ruled on as they were said, which it has acted on: there is nothing more in them to answer"
+
+// spent records words that the agent has already acted on as heard. They start no turn, since there
+// is nothing left to answer.
+func (c *converse) spent(ready candidate, reason string) Action {
 	c.mu.Lock()
 	delete(c.candidates, ready.ID)
 	c.mu.Unlock()
@@ -586,7 +602,7 @@ func (c *converse) spent(ready candidate) Action {
 	sendHeard(c.emitter, c.onHeard, Heard{Participant: ready.Participant, Text: shown, Language: ready.Language, LineID: line})
 	return c.decide(Action{
 		Kind:        ActIgnore,
-		Reason:      "the words a stop over the agent was ruled on as they were said, which it has acted on: there is nothing more in them to answer",
+		Reason:      reason,
 		Candidate:   ready,
 		Participant: ready.Participant,
 		Text:        shown,
@@ -815,7 +831,7 @@ func (c *converse) Settled(ready candidate, state floor) Action {
 	if c.stoppedOn(ready) {
 		// Talking again, the agent has moved on from them. Nothing answers words over an introduction.
 		if !state.Quiet || state.Introducing {
-			spent := c.spent(ready)
+			spent := c.spent(ready, stopSpent)
 			spent.Dropped = state.Introducing
 			return spent
 		}

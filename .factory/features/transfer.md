@@ -85,8 +85,23 @@ listening, because they are.
 
 The agent does not stop the summary when somebody speaks. The agent waits up to 5 seconds for the
 person to finish their greeting, says the summary to its end, and leaves. What people say from the
-moment the person joins until then is in the transcript, but the model does not get it and nothing
-answers it. The router can take up to about three seconds to rule on words. If the summary is cut in
+moment the person joins until then is in the transcript, but the model that talks to the caller does
+not get it and nothing answers it.
+
+While the agent says the summary, it asks the flow controller's model whether the person refuses to
+take the caller. When a judge rules the floor, it asks the conversation's model instead. This request
+has only the person's words and no tools, and its answer is only "leave" or "stay". If the flow
+controller's model says nothing for `ROUTER_FLOW_HEDGE` (400 ms by default), or the conversation's
+model for `ROUTER_REPLY_HEDGE` (1.2 s by default), the router asks another candidate too, if there is
+one. The one that answers first counts. If the person refuses, the agent stays after the summary, and
+the model is told that the person did not accept the transfer. If the person is still speaking when
+the summary ends, or the answer is not there yet, the agent waits.
+That wait is at most 5 seconds in total. Without a clear answer the agent leaves. Everybody who is
+first heard after the dial counts as the person, so a caller who was silent until then counts too.
+The agent does not hear a refusal after it has left. A speech-to-speech agent does not ask, and
+leaves.
+
+The router can take up to about three seconds to rule on words. If the summary is cut in
 that time, the agent answers them. Words that the model does not get close a question that the agent
 has asked their speaker before a tool runs, also while the voice is still saying it. The model is
 told why the question closed, so the agent can ask again. A cough or a "hmm" leaves it open. So do
@@ -98,7 +113,8 @@ An interrupt from the API or a pressed key still stops the summary, and then the
 speaks again. A speech-to-speech model hears the caller itself. Such a model can stop the summary on
 its own when it hears the caller, and then the agent stays too. If the person leaves before the
 summary has ended, the agent stays and tells the caller. The agent waits at most one minute for the
-summary to end, and then leaves, so a longer summary is cut.
+summary to end. Then it cuts a longer summary and leaves. If the person refused, it cuts the summary
+and stays.
 
 If the agent is still saying an earlier answer when the person joins, somebody can stop that answer
 by speaking, until the summary starts.
@@ -115,8 +131,8 @@ seconds after that dial.
 After a warm transfer that leaves the agent on the call, somebody has to speak before the model can
 start another one. This can be the caller or a person who joined. After three such transfers in one
 conversation, no other warm transfer starts. It does not matter whether nobody answered, the
-introduction was cut or the person left. The session keeps these limits when the app stops and
-starts voice.
+introduction was cut, the person refused or the person left. The session keeps these limits when the
+app stops and starts voice.
 
 When the agent stops waiting and the person has not joined the call, the router hangs up their phone.
 The router also does this when the session ends, about 10 seconds after the caller hangs up.

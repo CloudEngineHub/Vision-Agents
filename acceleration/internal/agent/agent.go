@@ -2495,6 +2495,7 @@ func (a *Agent) consumeCadence(p *pipeline) {
 				continue
 			}
 			a.logHeard("turn", ready.Participant.ID, "turn", ready.ID)
+			a.weigh(ready)
 			a.act([]Action{a.converse.Settled(ready, a.floor())})
 		case <-p.ctx.Done():
 			return
@@ -2850,7 +2851,7 @@ func (a *Agent) ask(ready candidate) {
 			return
 		}
 		if a.options.Text || strings.TrimSpace(ready.Text) == "" {
-			a.act([]Action{a.converse.spent(ready)})
+			a.act([]Action{a.converse.spent(ready, stopSpent)})
 			return
 		}
 		if a.options.Guardrail != nil {

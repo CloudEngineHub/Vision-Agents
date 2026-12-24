@@ -568,7 +568,9 @@ type Agent struct {
 	// FlowHedge is ReplyHedge for the flow controller's decisions. A decision is a few tokens
 	// the caller is waiting in silence for, and one that has said nothing after this is
 	// stalled rather than thinking, so it is asked of another candidate far sooner than a
-	// reply is. 400ms by default; 0 turns it off.
+	// reply is. The question whether a person refuses a warm transfer is hedged the same way,
+	// but after ReplyHedge when a judge rules the floor, since the conversation's model answers it then.
+	// 400ms by default; 0 turns it off.
 	FlowHedge time.Duration `koanf:"flow_hedge"`
 	// FlowJudge routes the flow controller to a decision model, such as
 	// typesafe/jev-latest, in place of a language model. Empty keeps the language model.

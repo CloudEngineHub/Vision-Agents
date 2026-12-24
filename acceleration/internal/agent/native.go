@@ -874,8 +874,13 @@ func (a *Agent) replyAudio(chunk sts.AudioChunk) {
 	queued := time.Now()
 	var err error
 	var abandoned func() bool
+	took := true
 	if heard != nil {
-		abandoned = heard.abandoned.Load
+		abandoned = func() bool {
+			gone := heard.abandoned.Load()
+			took = !gone
+			return gone
+		}
 	}
 	playoutMarks := a.carried.marked(withUtterance(a.turns.marksFor(chunk.ResponseID), heard))
 	marked, marks := a.options.Edge.(MarkedPlayout)
@@ -896,12 +901,32 @@ func (a *Agent) replyAudio(chunk sts.AudioChunk) {
 	if err != nil {
 		a.fail(err, "edge")
 	}
-	if a.abandonedTurn(chunk.ResponseID) {
+	a.mu.Lock()
+	_, cut := a.abandoned[chunk.ResponseID]
+	var cutAt time.Time
+	if heard != nil {
+		cutAt = heard.cutAt
+	}
+	a.mu.Unlock()
+	counted := chunk.Audio.DurationMs()
+	if cut {
+		// A chunk the edge took while the caller cut in is counted only as far as it could have
+		// played before the cut, since its publish may have waited a long time for the track.
+		if cutAt.IsZero() {
+			cutAt = time.Now()
+		}
+		counted = max(0, min(counted, float64(cutAt.Sub(queued))/float64(time.Millisecond)))
+	}
+	first := took && (err == nil || !cut) && heard.sent(counted)
+	if first && !marks {
+		// An edge without marks cannot say when the track took the first chunk, so it counts as
+		// heard from when it was queued, and history keeps what played before a cut. That instant
+		// may include up to 400 ms of earlier speech that the edge still held ahead of the chunk.
+		heard.FirstAudiblePulled(queued)
+	}
+	if cut {
 		a.dropSpeech()
 		return
-	}
-	if heard.sent(chunk.Audio.DurationMs()) && !marks {
-		heard.FirstAudiblePulled(time.Now())
 	}
 	a.spoke(queued, time.Now(), chunk.Audio)
 	// The wait ends when the participant can hear something, so this is timed after the

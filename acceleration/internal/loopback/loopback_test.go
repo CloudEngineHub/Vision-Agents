@@ -1,6 +1,7 @@
 package loopback
 
 import (
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -115,4 +116,67 @@ func (s *LoopbackSuite) TestAnEdgeThatHasLeftTellsTheAgentTheCallIsOver() {
 	s.False(open, "the channel closing is what says the call ended")
 	// Leaving twice is what a teardown that already happened looks like.
 	s.Require().NoError(edge.Leave())
+}
+
+// gate answers the way the agent's predicate does: abandoned reports whether the caller cut in,
+// and dropped keeps the last answer, which the agent reads as the edge not taking the chunk.
+type gate struct {
+	cut     atomic.Bool
+	dropped bool
+}
+
+func (g *gate) abandoned() bool {
+	g.dropped = g.cut.Load()
+	return g.dropped
+}
+
+func (s *LoopbackSuite) TestAChunkAbandonedAtTheGateIsNotHeard() {
+	var heard int
+	edge := New(Options{PlayoutAhead: time.Second, Published: func(pcm audio.PcmData) { heard += len(pcm.Samples) }})
+	var g gate
+	g.cut.Store(true)
+
+	s.Require().NoError(edge.PublishAudioGated(speech(100), nil, g.abandoned))
+
+	s.True(g.dropped)
+	s.Zero(heard, "the other end heard a chunk whose turn was abandoned")
+	s.False(edge.Talking(), "a dropped chunk moved the playhead")
+}
+
+func (s *LoopbackSuite) TestAChunkThatPassesTheGateIsHeldOntoUntilItWouldHaveBeenHeard() {
+	var heard int
+	edge := New(Options{PlayoutAhead: 100 * time.Millisecond, Published: func(pcm audio.PcmData) { heard += len(pcm.Samples) }})
+	var g gate
+	started := time.Now()
+
+	s.Require().NoError(edge.PublishAudioGated(speech(500), nil, g.abandoned))
+
+	s.Greater(time.Since(started), 300*time.Millisecond)
+	s.False(g.dropped)
+	s.Equal(stt.SampleRate*500/1000, heard)
+}
+
+// The other end was already hearing the chunk when the caller cut in, so the gate's answer from
+// before the wait must stand: the agent counts what of the chunk was heard.
+func (s *LoopbackSuite) TestACutWhileThePublishWaitsLeavesTheChunkTaken() {
+	reached := make(chan struct{})
+	edge := New(Options{PlayoutAhead: 100 * time.Millisecond, Published: func(audio.PcmData) { close(reached) }})
+	var g gate
+	published := make(chan error, 1)
+	go func() { published <- edge.PublishAudioGated(speech(500), nil, g.abandoned) }()
+	select {
+	case <-reached:
+	case <-time.After(5 * time.Second):
+		s.FailNow("the chunk never reached the other end")
+	}
+
+	g.cut.Store(true)
+
+	select {
+	case err := <-published:
+		s.Require().NoError(err)
+	case <-time.After(5 * time.Second):
+		s.FailNow("the publish did not return")
+	}
+	s.False(g.dropped, "the gate was asked again after the cut")
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 	"unicode/utf8"
 
@@ -793,16 +794,21 @@ func TestReplyHeardAndCutShortExcludeMutedPauseDuration(t *testing.T) {
 func (s *AgentSuite) TestAnnounceSkipsSpeakingWhenTurnWasAbandoned() {
 	// If a turn is abandoned before its FirstAudiblePulled goroutine reaches announce(),
 	// announce() must not emit Speaking after Interrupted.
-	s.join(false)
-	s.agent.mu.Lock()
-	s.agent.sendingLocked("turn-gone", "turn-gone", "Hello there.", MessageSpan{Start: 0, End: 12})
-	u := s.agent.heard["turn-gone"]
-	s.agent.markAbandonedLocked("turn-gone")
-	s.agent.mu.Unlock()
+	s.onFakeClock(func() {
+		s.join(false)
+		s.agent.mu.Lock()
+		s.agent.sendingLocked("turn-gone", "turn-gone", "Hello there.", MessageSpan{Start: 0, End: 12})
+		u := s.agent.heard["turn-gone"]
+		s.agent.markAbandonedLocked("turn-gone")
+		s.agent.mu.Unlock()
 
-	s.True(u.abandoned.Load(), "markAbandonedLocked must flip atomic abandoned flag on open utterances")
-	s.agent.announce(u, time.Now(), 0)
-	s.Zero(countOf[Speaking](s.reported()), "abandoned utterance must not emit Speaking")
+		s.True(u.abandoned.Load(), "markAbandonedLocked must flip atomic abandoned flag on open utterances")
+		s.agent.announce(u, time.Now(), 0)
+		// Events reach the test's collector through a buffered channel, so the check waits until
+		// the collector has read every event sent.
+		synctest.Wait()
+		s.Zero(countOf[Speaking](s.reported()), "abandoned utterance must not emit Speaking")
+	})
 }
 
 func TestCutShortAndReplyHeardRemainAccurateDuringPlayoutTailAfterSynthesisComplete(t *testing.T) {

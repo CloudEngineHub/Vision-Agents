@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/suite"
@@ -127,20 +128,46 @@ func (s *VerifierSuite) TestATimestampChangedAfterSigningIsRefused() {
 // Telnyx: «reject webhooks where telnyx-timestamp is more than 5 minutes old»; telnyx.yaml's
 // max_age.
 func (s *VerifierSuite) TestARequestSignedMoreThanFiveMinutesAgoIsRefused() {
-	body := s.event("telnyx.received.json")
+	s.onFakeClock(func() {
+		body := s.event("telnyx.received.json")
 
-	event, err := s.verifier.Verify(s.signed(body, time.Now().Add(-5*time.Minute-time.Second)), body, s.telnyx, s.public)
+		event, err := s.verifier.Verify(s.signed(body, time.Now().Add(-5*time.Minute-time.Second)), body, s.telnyx, s.public)
 
-	s.ErrorIs(err, ed25519header.ErrStale)
-	s.Zero(event)
+		s.ErrorIs(err, ed25519header.ErrStale)
+		s.Zero(event)
+	})
 }
 
 func (s *VerifierSuite) TestARequestSignedMoreThanFiveMinutesAheadIsRefused() {
-	body := s.event("telnyx.received.json")
+	s.onFakeClock(func() {
+		body := s.event("telnyx.received.json")
 
-	_, err := s.verifier.Verify(s.signed(body, time.Now().Add(5*time.Minute+time.Second)), body, s.telnyx, s.public)
+		_, err := s.verifier.Verify(s.signed(body, time.Now().Add(5*time.Minute+time.Second)), body, s.telnyx, s.public)
 
-	s.ErrorIs(err, ed25519header.ErrStale)
+		s.ErrorIs(err, ed25519header.ErrStale)
+	})
+}
+
+func (s *VerifierSuite) TestARequestSignedExactlyFiveMinutesAgoIsTaken() {
+	s.onFakeClock(func() {
+		body := s.event("telnyx.received.json")
+
+		event, err := s.verifier.Verify(s.signed(body, time.Now().Add(-5*time.Minute)), body, s.telnyx, s.public)
+
+		s.Require().NoError(err)
+		s.Len(event.Messages, 1)
+	})
+}
+
+func (s *VerifierSuite) TestARequestSignedExactlyFiveMinutesAheadIsTaken() {
+	s.onFakeClock(func() {
+		body := s.event("telnyx.received.json")
+
+		event, err := s.verifier.Verify(s.signed(body, time.Now().Add(5*time.Minute)), body, s.telnyx, s.public)
+
+		s.Require().NoError(err)
+		s.Len(event.Messages, 1)
+	})
 }
 
 func (s *VerifierSuite) TestARequestSignedWithinFiveMinutesIsTaken() {
@@ -202,6 +229,17 @@ func (s *VerifierSuite) TestAManifestWithAnotherVerifierKindIsRefused() {
 	_, err := s.verifier.Verify(s.signed(body, time.Now()), body, other, s.public)
 
 	s.ErrorContains(err, "has no ed25519 verifier")
+}
+
+// onFakeClock runs body on a clock that starts on a whole second and does not move. The real
+// clock can tick into the next second between signing and verifying.
+func (s *VerifierSuite) onFakeClock(body func()) {
+	outer := s.T()
+	synctest.Test(outer, func(t *testing.T) {
+		s.SetT(t)
+		defer s.SetT(outer)
+		body()
+	})
 }
 
 func (s *VerifierSuite) event(name string) []byte {

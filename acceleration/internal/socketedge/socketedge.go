@@ -149,7 +149,11 @@ func (e *Edge) Audio() <-chan agent.InboundAudio { return e.inbound }
 
 // PublishAudio queues the agent's speech, and waits while more than playoutAhead of it is
 // already waiting to be heard.
-func (e *Edge) PublishAudio(pcm audio.PcmData) error {
+func (e *Edge) PublishAudio(pcm audio.PcmData) error { return e.PublishAudioGated(pcm, nil, nil) }
+
+// PublishAudioGated is PublishAudio that drops the chunk when abandoned reports true under the
+// queue lock, so a chunk on its way here when the caller cut in is never sent.
+func (e *Edge) PublishAudioGated(pcm audio.PcmData, _ agent.PlayoutMarks, abandoned func() bool) error {
 	samples := audio.Resample(pcm, e.rate, 1).Samples
 	ahead := e.rate * int(playoutAhead/time.Millisecond) / 1000
 
@@ -161,6 +165,10 @@ func (e *Edge) PublishAudio(pcm audio.PcmData) error {
 	case stateClosing, stateClosed:
 		e.mu.Unlock()
 		return ErrLeft
+	}
+	if abandoned != nil && abandoned() {
+		e.mu.Unlock()
+		return nil
 	}
 	if e.queueAt > 0 && e.queueAt >= len(e.queue)/2 {
 		e.queue = e.queue[:copy(e.queue, e.queue[e.queueAt:])]

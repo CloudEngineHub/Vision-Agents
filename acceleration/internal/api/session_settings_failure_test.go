@@ -14,6 +14,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
@@ -57,6 +58,18 @@ func TestAModelThatTheRouterCannotReachIsAFailureOfTheRouter(t *testing.T) {
 
 	_, refused := errors.AsType[APIError](answered)
 	require.False(t, refused, "a model that the router cannot reach is a failure of the router, not a 400")
+}
+
+// A provider that refused the test request with a status, such as a key of the app's own that
+// it does not know, refuses the move: it is no failure of the router.
+func TestATestRequestTheProviderRefusedIsARefusalOfTheMove(t *testing.T) {
+	answered := settingsRefused(t.Context(), &agent.CannotAnswerError{Target: "custom/own",
+		Err: &llm.CallFailure{Err: errors.New("401 Unauthorized"), Status: http.StatusUnauthorized, Code: "invalid_api_key", CustomerAccount: true}}, nil, nil)
+
+	refusal, refused := errors.AsType[APIError](answered)
+	require.True(t, refused)
+	require.Equal(t, http.StatusBadRequest, refusal.GetStatus())
+	require.Equal(t, `the model "custom/own" cannot answer`, refusal.Message)
 }
 
 func TestAMoneyRefusalOfTheTestRequestKeepsItsText(t *testing.T) {

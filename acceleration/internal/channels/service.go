@@ -20,6 +20,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/channels/tasks"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dlc"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -708,16 +709,39 @@ func (s *Service) answer(parent context.Context, account store.ChannelAccount, l
 	defer detach()
 
 	sending := make(chan struct{})
+	var sent bool
 	go func() {
 		defer close(sending)
-		s.send(ctx, created, answering(account.CustomerID, identity.UserID), line, provider, message, events)
+		sent = s.send(ctx, created, answering(account.CustomerID, identity.UserID), line, provider, message, events)
 	}()
 	// The provider's own message id is the command id, so the durable conversation refuses a
 	// repeat for the same reason the delivery table does.
-	if _, _, err := created.RespondCommand(ctx, message.ID, message.Text, "", nil, options.LLM{}); err != nil {
+	receipt, _, err := created.RespondCommand(ctx, message.ID, message.Text, "", nil, options.LLM{})
+	if err != nil {
 		logger.Error("the agent could not take a channel message", "session", created.ID(), "error", err)
 	}
 	<-sending
+	// A turn that failed before it wrote anything back is told to the person, rather than left
+	// unanswered. One that wrote back part of its answer, such as its words before a tool ran,
+	// is not: the person has a reply. Why: a provider delivers a message again when it did not
+	// see the first answer in time, and that delivery is answered with the first one's receipt
+	// (Duplicate) without running the turn, so only the delivery that ran it tells them.
+	if state, _, _ := created.FollowUpReply(message.ID); err == nil && !receipt.Duplicate && !sent &&
+		conversation.NoticeOwed(state, created.FollowUpFailure(message.ID)) {
+		s.noticeFailedTurn(ctx, line, provider, message, answering(account.CustomerID, identity.UserID))
+	}
+}
+
+// noticeFailedTurn sends the person conversation.FailedTurnNotice through the gate, as a
+// reply goes (send).
+func (s *Service) noticeFailedTurn(ctx context.Context, line Account, provider Provider, message Message, owner routing.Owner) {
+	if err := s.gate.Allow(ctx, owner.CustomerID, string(line.Kind), message.From); err != nil {
+		s.logGateRefusal("not telling a channel that its turn failed", owner.CustomerID, string(line.Kind), err)
+		return
+	}
+	if s.say(ctx, line, provider, message, Reply{Text: conversation.FailedTurnNotice}, owner) {
+		s.gate.Sent(ctx, owner.CustomerID, string(line.Kind), message.From)
+	}
 }
 
 // recordConversation records the conversation a person's first message opened, and returns
@@ -829,9 +853,10 @@ func (s *Service) identify(ctx context.Context, config store.AgentConfig, accoun
 }
 
 // send writes back what the agent says, as it says it, and returns once the turn has
-// settled: one message can earn several replies, and work it hands off produces files.
+// settled: one message can earn several replies, and work it hands off produces files. It
+// reports whether the provider took any of them.
 func (s *Service) send(ctx context.Context, created *session.Session, owner routing.Owner, line Account,
-	provider Provider, message Message, events <-chan session.Event) {
+	provider Provider, message Message, events <-chan session.Event) (sent bool) {
 	customerID := owner.CustomerID
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
@@ -864,6 +889,7 @@ func (s *Service) send(ctx context.Context, created *session.Session, owner rout
 		// Only a reply the provider took counts against the day: an outage uses none of it.
 		if s.say(ctx, line, provider, message, reply, owner) {
 			s.gate.Sent(ctx, customerID, string(line.Kind), message.From)
+			sent = true
 		}
 	}
 }

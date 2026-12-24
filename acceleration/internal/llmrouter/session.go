@@ -3,12 +3,14 @@ package llmrouter
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -346,7 +348,7 @@ func (s *Session) attempt(ctx context.Context, params llm.ResponseParams, hedge 
 				TurnID: params.TurnID, Provider: s.config.Provider, Model: s.config.Model,
 				DurationMs: durationMs, Success: false, ErrorCode: code, ErrorMessage: store.SafeLogText(message)})
 		}
-		return nil, err
+		return nil, s.callFailure(err)
 	}
 	// The stream's clock starts where its provider says the request was sent, which for one
 	// that waits on headers is before Create returned: what it measures from then is not
@@ -899,6 +901,25 @@ func (s *Session) releaseChild(child *Session) {
 	s.mu.Unlock()
 }
 
+// callFailure is err as llm.CallFailure: the status and error code the provider answered a
+// request that failed before its stream began, and whether the request ran on the customer's
+// own account (their own key or their own model), which only this session knows. A caller is
+// told an account is out of quota or its key refused only on that account (llm.FailureReason).
+func (s *Session) callFailure(err error) error {
+	failure := &llm.CallFailure{Err: err, CustomerAccount: s.config.BYOK || s.config.Provider == routing.CustomProvider}
+	if refused, ok := errors.AsType[*openai.Error](err); ok {
+		failure.Status, failure.Code = refused.StatusCode, cmp.Or(refused.Code, refused.Type)
+	} else if refused, ok := errors.AsType[*anthropic.Error](err); ok {
+		failure.Status, failure.Code = refused.StatusCode, string(refused.Type())
+		// Anthropic answers an account with no credit left as a 400 invalid_request_error that
+		// only its message tells from a bad request (keypool's creditTooLow).
+		if failure.Status == http.StatusBadRequest && strings.HasPrefix(anthropicMessage(refused), "Your credit balance is too low") {
+			failure.Code = llm.CreditTooLow
+		}
+	}
+	return failure
+}
+
 // keyRefused reports whether the vendor refused the key a request was made with: 401 for a key
 // it does not know, 403 for one it does not let at the model. Every vendor whose factory takes a
 // key of the instance's own answers through OpenAI's client or Anthropic's.
@@ -919,4 +940,17 @@ func createErrorCode(ctx context.Context) string {
 		return routing.ErrorCancelled
 	}
 	return "create_failed"
+}
+
+// anthropicMessage is the message of the error object in refused's body, or "".
+func anthropicMessage(refused *anthropic.Error) string {
+	var body struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal([]byte(refused.RawJSON()), &body) != nil {
+		return ""
+	}
+	return body.Error.Message
 }

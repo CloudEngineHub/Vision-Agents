@@ -19,6 +19,10 @@ type ProviderFailure struct {
 	// Transient says the provider named a condition of its own that passes: it was overloaded,
 	// rate limited the request, or failed on its side.
 	Transient bool
+	// Status is the HTTP status the provider answered with, when the adapter knows it, and
+	// Code the error code or type its error object named, as given. FailureReason reads them.
+	Status int
+	Code   string
 }
 
 func (f *ProviderFailure) Error() string { return f.Err.Error() }

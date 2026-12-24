@@ -6,6 +6,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 	persistent "github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/publish"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -246,6 +247,12 @@ func (p logPublisher) Publish(event Event) {
 		}
 		row.Source = "system"
 		row.Message = "Agent runtime failed: " + store.SafeLogText(e.Context)
+		// A model provider's failure says which kind it was in the row's message too, which a
+		// page of logs shows without the details.
+		if reason := vendorReason(e.Err); reason != "" {
+			row.Details["error_code"] = reason
+			row.Message += ": " + llm.FailureReasonText(reason)
+		}
 		row.Details["context"] = e.Context
 	default:
 		return
@@ -282,7 +289,8 @@ func refusalHint(refused sandbox.Refusal) string {
 // the message of an error that carries the HTTP status a caller is answered with (the API's
 // refusals, which the socket frame shows too), the code of a refusal about money, the error's
 // own words when it is a refusal the caller can correct, the prompt injection screen's fixed
-// words for a turn it refused, and otherwise only that something went wrong.
+// words for a turn it refused, a model provider's own words for a failure on the customer's own
+// account, and otherwise only that something went wrong.
 // The agent and the session log err itself where it happened.
 func failureText(err error) string {
 	if errors.Is(err, policy.ErrScreenUnchecked) {
@@ -307,6 +315,23 @@ func failureText(err error) string {
 		return err.Error()
 	case errors.Is(err, policy.ErrPromptInjection):
 		return policy.ErrPromptInjection.Error()
+	case ProviderFailed(err):
+		// The failed requests' own words when every one ran on the customer's own account,
+		// redacted as every row's are (SafeLogText): the customer reads here why its model
+		// failed. What a provider said of the deployment's own account, or what the router says
+		// of its own settings around them, is not theirs to read.
+		if said, own := llm.OnCustomerAccount(err); own {
+			return said
+		}
 	}
 	return "something went wrong"
+}
+
+// vendorReason is the kind of a model provider's failure in err (llm.FailureReason), or "" when
+// err is not a provider's failure.
+func vendorReason(err error) string {
+	if err == nil || !ProviderFailed(err) {
+		return ""
+	}
+	return llm.FailureReason(err)
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/publish"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -151,6 +152,33 @@ func (s *SessionSuite) TestARuntimeErrorRowSaysNothingOfAVendorsFailure() {
 	row := <-queue
 	s.Equal("runtime_error", row.EventType)
 	s.Equal("something went wrong", row.Details["error_message"])
+}
+
+// A request on the customer's own key whose fallback on the deployment's key could not start is
+// joined with the router's words about its own settings: the row keeps neither.
+func (s *SessionSuite) TestARuntimeErrorRowSaysNothingOfAFallbackBesideTheCustomersRequest() {
+	own := &llm.CallFailure{Err: errors.New("401 Unauthorized: invalid_api_key"), Status: 401, Code: "invalid_api_key", CustomerAccount: true}
+	for name, err := range map[string]error{
+		"not started":      errors.Join(own, errors.New("routing: every candidate names its key in OPENAI_API_KEY, which is not set")),
+		"failed in stream": errors.Join(own, &llm.ProviderFailure{Err: errors.New("server_error at https://vendor.example")}),
+	} {
+		sess, queue := s.logged()
+
+		sess.Report(err, "llm")
+
+		row := <-queue
+		s.Equal("something went wrong", row.Details["error_message"], name)
+	}
+}
+
+func (s *SessionSuite) TestARuntimeErrorRowKeepsOnlyTheWordsOfRequestsOnTheCustomersAccount() {
+	sess, queue := s.logged()
+
+	sess.Report(fmt.Errorf("routing: OPENAI_API_KEY: %w", &llm.CallFailure{Err: errors.New("429 insufficient_quota"),
+		Status: 429, Code: "insufficient_quota", CustomerAccount: true}), "llm")
+
+	row := <-queue
+	s.Equal("429 insufficient_quota", row.Details["error_message"])
 }
 
 func (s *SessionSuite) TestARuntimeErrorRowKeepsARefusalTheCallerCanCorrectInItsWords() {

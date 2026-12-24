@@ -107,13 +107,16 @@ func ConnectorEventSecrets(getenv func(string) string) EventSecretLookup {
 // It calls bindings only when it needs the agent's bindings to decide.
 // Hold keeps the reply to a command from being sent, so the caller sends it itself.
 // Send sends a reply on the caller and returns why it did not go out.
-// Replies do not pass here: the conversation on a thread channel hands its finished replies to the
-// bridge itself (conversation.Service.OnFinishedReply).
+// Reply sends a reply in the background, as the bridge sends a finished one. Replies do not pass
+// here: the conversation on a thread channel hands its finished replies to the bridge itself
+// (conversation.Service.OnFinishedReply). Only the notice for a turn that failed does
+// (noticeFailedTurn).
 type ChannelBridge interface {
 	Deliver(ctx context.Context, app store.ConnectorOAuthClient, messages, unread []core.InboundMessage, unanswered *eventforward.Event) (answered bool, err error)
 	Reachable(ctx context.Context, thread store.ChannelThread, bindings func(context.Context) ([]store.ConnectorBinding, error)) (templateOnly bool, err error)
 	Hold(commandID string) (<-chan conversation.FinishedReply, func())
 	Send(reply conversation.FinishedReply) error
+	Reply(reply conversation.FinishedReply)
 }
 
 // droppingBridge is the bridge of a deployment without one: it logs that messages came and
@@ -141,6 +144,8 @@ func (b droppingBridge) Hold(string) (<-chan conversation.FinishedReply, func())
 func (b droppingBridge) Send(conversation.FinishedReply) error {
 	return errors.New("this router has no channel bridge to reply on a thread with")
 }
+
+func (b droppingBridge) Reply(conversation.FinishedReply) {}
 
 // receiveConnectorEvent is the inbound handler for a built-in connector's provider events,
 // verified with the operator's secret. It is unauthenticated: the provider is no customer, and

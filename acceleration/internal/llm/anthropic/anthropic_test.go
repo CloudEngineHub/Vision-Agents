@@ -866,6 +866,7 @@ func (s *AnthropicSuite) TestARateLimitMidStreamIsCountedOnTheKeyItWasSentOn() {
 
 		s.ErrorContains(err, "busy", tc.errorType)
 		s.True(llm.Transient(err), tc.errorType)
+		s.NotEmpty(llm.FailureReason(err), "%s: the error's type says why, not the stream's 200", tc.errorType)
 		s.Equal(tc.counted, keypooltest.Refused(s.T(), keyVar, "429"), tc.errorType)
 		s.Equal(tc.counted, keypooltest.RateLimited(s.T(), keyVar, "0"), tc.errorType)
 	}

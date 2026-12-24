@@ -97,7 +97,7 @@ func FailureCode(err error) (code string) {
 		return errcode.InvalidRequest
 	case errors.Is(err, policy.ErrScreenImages), errors.Is(err, policy.ErrPromptInjection):
 		return errcode.PromptInjection
-	case VendorFailed(err):
+	case VendorFailed(err), ProviderFailed(err):
 		return errcode.ModelFailed
 	case DependencyFailed(err):
 		return errcode.Unavailable
@@ -114,9 +114,22 @@ func DependencyFailed(err error) bool {
 }
 
 // VendorFailed reports whether err is a failure of a model or speech vendor, or a deadline that
-// passed while the router waited for one.
+// passed while the router waited for one. A model request the provider refused with an HTTP
+// status before its stream began (llm.CallFailure) is not one: it can be the caller's model
+// refusing what it was sent, so a model change whose test request it refused stays a 400
+// (settingsRefused). ProviderFailed counts it.
 func VendorFailed(err error) bool {
 	_, vendor := errors.AsType[*llm.ProviderFailure](err)
 	_, speech := errors.AsType[*providerfailure.Error](err)
 	return vendor || speech || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, routing.ErrVendorsFailed)
+}
+
+// ProviderFailed reports whether err is what a model or speech provider answered: what
+// VendorFailed counts but a deadline alone, which can have passed while the router waited for
+// something else, such as Stream Chat, and a model request the provider refused with an HTTP
+// status before its stream began (llm.CallFailure), in any of the models a priority list tried.
+func ProviderFailed(err error) bool {
+	_, vendor := errors.AsType[*llm.ProviderFailure](err)
+	_, speech := errors.AsType[*providerfailure.Error](err)
+	return vendor || speech || llm.Refused(err) || errors.Is(err, routing.ErrVendorsFailed)
 }

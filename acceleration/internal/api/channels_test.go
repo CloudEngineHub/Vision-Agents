@@ -29,6 +29,8 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/appkeys/appkeystest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/channels"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dlc"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox/daytona/daytonatest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -61,6 +63,10 @@ func (s *ChannelsSuite) SetupSuite() {
 	s.daytona = daytonatest.Start(s.T())
 	s.channelAPI = httptest.NewTLSServer(http.HandlerFunc(s.meta.serve))
 	s.T().Cleanup(s.channelAPI.Close)
+	s.llmInstances = []routing.ProviderConfig{{Provider: "halting", Model: "halting-model", Languages: []string{"la"}}}
+	s.llmFactories = func(registry *llmrouter.Registry) {
+		registry.Register("halting", func(routing.Spec) (llmrouter.Provider, error) { return &haltingLLM{}, nil })
+	}
 	s.RouterSuite.SetupSuite()
 }
 

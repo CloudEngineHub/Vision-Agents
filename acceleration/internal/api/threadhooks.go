@@ -259,6 +259,27 @@ func (s *Server) answerHosted(ctx context.Context, origin hookOrigin, cid, custo
 	for found.Busy() && turn.Err() == nil {
 		time.Sleep(threadTurnPoll)
 	}
+	if event.ChannelType == chatlog.ChannelType {
+		s.noticeFailedTurn(found, followUpID)
+	}
+}
+
+// noticeFailedTurn has the bridge send the person in a thread channel's external thread, such as
+// a Slack thread, FailedTurnNotice when the turn answering their message failed (NoticeOwed):
+// the bridge sends only a reply that finished, so they would see nothing. It goes out as the
+// failed reply would have, under its message id, which the bridge claims once, and in the
+// background (channelbridge.Reply), so a slow provider does not hold the thread's turn.
+func (s *Server) noticeFailedTurn(found *session.Session, followUpID string) {
+	state, _, _ := found.FollowUpReply(followUpID)
+	if !conversation.NoticeOwed(state, found.FollowUpFailure(followUpID)) {
+		return
+	}
+	notice := found.FollowUpFinished(followUpID)
+	if notice.MessageID == "" {
+		return
+	}
+	notice.Text, notice.Files = conversation.FailedTurnNotice, nil
+	s.channelBridge.Reply(notice)
 }
 
 // messagePhotos is what a message tells the model: text, which is what was written with it,

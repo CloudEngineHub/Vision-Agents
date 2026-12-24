@@ -15,6 +15,7 @@ package openaicompat
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -388,7 +389,7 @@ func (l *LLM) open(ctx context.Context, params llm.ResponseParams, capped bool) 
 // so a 429 here is one that outlasted that. Every other status is left as the client gave it.
 func rateLimited(err error) error {
 	if refused, ok := errors.AsType[*openai.Error](err); ok && refused.StatusCode == http.StatusTooManyRequests {
-		return &llm.ProviderFailure{Err: err, Transient: true}
+		return &llm.ProviderFailure{Err: err, Transient: true, Status: http.StatusTooManyRequests, Code: refused.Code}
 	}
 	return err
 }
@@ -584,13 +585,14 @@ func named(ctx context.Context, err error) error {
 	if number == http.StatusTooManyRequests || code == "rate_limit_exceeded" {
 		keypool.RateLimitedInStream(ctx)
 	}
+	named := cmp.Or(code, event.Error.Type)
 	switch {
 	case number != 0:
-		return &llm.ProviderFailure{Err: err, Transient: llm.TransientStatus(number)}
+		return &llm.ProviderFailure{Err: err, Transient: llm.TransientStatus(number), Status: number, Code: event.Error.Type}
 	case code == "server_error" || code == "rate_limit_exceeded" || event.Error.Type == "server_error":
-		return &llm.ProviderFailure{Err: err, Transient: true}
+		return &llm.ProviderFailure{Err: err, Transient: true, Code: named}
 	case code != "" || event.Error.Type != "":
-		return &llm.ProviderFailure{Err: err}
+		return &llm.ProviderFailure{Err: err, Code: named}
 	}
 	return err
 }

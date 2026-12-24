@@ -516,7 +516,7 @@ func failure(ctx context.Context, code, message string) error {
 	case responses.ResponseErrorCodeServerError, responses.ResponseErrorCodeVectorStoreTimeout, serverOverloaded:
 		transient = true
 	}
-	return &llm.ProviderFailure{Err: fmt.Errorf("openai: %s: %s", code, message), Transient: transient}
+	return &llm.ProviderFailure{Err: fmt.Errorf("openai: %s: %s", code, message), Transient: transient, Code: code}
 }
 
 // serverOverloaded and slowDown are the codes OpenAI documents for a model temporarily

@@ -22,7 +22,8 @@ import (
 )
 
 // FallbackAnswerSuite is what a caller is told when a model failed and its fallbacks were
-// refused: only a refusal's own text, or that something went wrong.
+// refused: only a refusal's own text, the fixed words for the kind of the model's failure, or
+// that something went wrong.
 type FallbackAnswerSuite struct {
 	suite.Suite
 }
@@ -49,7 +50,7 @@ func (erringSearch) Close() error                { return nil }
 func (erringSearch) Provider() string            { return "stub" }
 func (erringSearch) Model() string               { return "fast" }
 
-func (s *FallbackAnswerSuite) TestATurnWhoseFallbackThePolicyDoesNotAllowAnswersSomethingWentWrong() {
+func (s *FallbackAnswerSuite) TestATurnWhoseFallbackThePolicyDoesNotAllowSaysOnlyThatTheModelIsUnavailable() {
 	vendor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusServiceUnavailable)
@@ -78,7 +79,8 @@ func (s *FallbackAnswerSuite) TestATurnWhoseFallbackThePolicyDoesNotAllowAnswers
 	_, err = session.Create(s.T().Context(), llm.ResponseParams{Input: []llm.Message{{Role: llm.User, Content: "Hello"}}})
 
 	s.Require().Error(err)
-	s.Equal(somethingWentWrong, socketFailure(err).Message)
+	s.Equal(llm.FailureReasonText(llm.ReasonUnavailable), socketFailure(err).Message)
+	s.NotContains(socketFailure(err).Message, "vendor-internal-body")
 }
 
 // searched is the error a search on a priority list of quick/fast and spare/fast answers,

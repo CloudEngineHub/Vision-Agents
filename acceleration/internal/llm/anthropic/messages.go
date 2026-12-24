@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net/http"
 	"net/url"
 	"os"
 	"regexp"
@@ -582,7 +583,13 @@ func named(ctx context.Context, err error) error {
 	case anthropic.ErrorTypeOverloadedError, anthropic.ErrorTypeTimeoutError, anthropic.ErrorTypeAPIError:
 		transient = true
 	}
-	return &llm.ProviderFailure{Err: err, Transient: transient}
+	// An error event arrives on a stream that opened with a 200, which says nothing of why it
+	// failed: only a refusal's own status does.
+	failure := &llm.ProviderFailure{Err: err, Transient: transient, Code: string(refused.Type())}
+	if refused.StatusCode >= http.StatusBadRequest {
+		failure.Status = refused.StatusCode
+	}
+	return failure
 }
 
 // incomplete translates a stop reason into why a response stopped early, returning empty

@@ -1469,6 +1469,10 @@ func (c *converse) update(state floor, participant stt.Participant) []Action {
 // Tick decides whether a long listening or thinking gap needs filling, so an agent that
 // is busy does not sound like a dead line.
 func (c *converse) Tick(state floor) []Action {
+	// The agent can owe a reply between two pieces of work, so this comes before the early returns below.
+	if state.Working == "" {
+		c.duplex.NoWork()
+	}
 	participant, _, hearing := c.cadence.Active()
 	if !hearing {
 		if c.Undecided() {

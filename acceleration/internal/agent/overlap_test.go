@@ -23,12 +23,34 @@ const overlapWarning = "two utterances are being published at once, so they are 
 type logLines struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
+
+	// message and then are set by onceAfter.
+	message string
+	then    func()
+}
+
+// onceAfter runs then once, on the goroutine that logs message, before the logging call returns.
+func (l *logLines) onceAfter(message string, then func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.message, l.then = message, then
 }
 
 func (l *logLines) Write(p []byte) (int, error) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.buf.Write(p)
+	n, err := l.buf.Write(p)
+	then := l.then
+	if then != nil && bytes.Contains(p, []byte(l.message)) {
+		l.then = nil
+	} else {
+		then = nil
+	}
+	l.mu.Unlock()
+
+	if then != nil {
+		then()
+	}
+	return n, err
 }
 
 // records returns every record logged with message.

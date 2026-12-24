@@ -372,9 +372,14 @@ type stubLLM struct {
 	// holdCompose, if set, is waited on before a line is handed back, so a test can let the
 	// moment it was asked for pass first.
 	holdCompose <-chan struct{}
+	// composeTakes is how long the model takes for each line. The n-th request uses the n-th
+	// value, and later requests use the last one.
+	composeTakes []time.Duration
 	// composed are the requests for a line, kept apart from asked so a test counting the
 	// turns the model was asked for is not thrown by them.
 	composed []llm.ResponseParams
+	// composedAt is when each line was asked for.
+	composedAt []time.Time
 
 	// capabilities are what the model says it takes: text alone unless a test says more.
 	capabilities llm.Capabilities
@@ -393,7 +398,7 @@ func (s *stubLLM) Start(context.Context) error { return nil }
 
 func (s *stubLLM) Create(ctx context.Context, params llm.ResponseParams) (*llm.Stream, error) {
 	if strings.HasPrefix(params.ID, composePrefix) {
-		return s.compose(params)
+		return s.compose(ctx, params)
 	}
 	s.mu.Lock()
 	s.asked = append(s.asked, params)
@@ -506,18 +511,30 @@ func screened(stream *llm.Stream, screen func([]llm.Message) error, input []llm.
 	return stream.Screen(context.Background(), verdict)
 }
 
-func (s *stubLLM) compose(params llm.ResponseParams) (*llm.Stream, error) {
+func (s *stubLLM) compose(ctx context.Context, params llm.ResponseParams) (*llm.Stream, error) {
 	s.mu.Lock()
 	s.composed = append(s.composed, params)
+	s.composedAt = append(s.composedAt, time.Now())
 	var line string
 	if len(s.composes) > 0 {
 		line = s.composes[min(len(s.composed), len(s.composes))-1]
+	}
+	var takes time.Duration
+	if len(s.composeTakes) > 0 {
+		takes = s.composeTakes[min(len(s.composed), len(s.composeTakes))-1]
 	}
 	fails, hold, screen := s.composeFails, s.holdCompose, s.screen
 	s.mu.Unlock()
 
 	if hold != nil {
 		<-hold
+	}
+	if takes > 0 {
+		select {
+		case <-time.After(takes):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
 	if fails != nil {
 		return nil, fails

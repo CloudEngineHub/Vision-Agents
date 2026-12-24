@@ -2445,6 +2445,23 @@ func (s *ConverseSuite) TestAnAnswerOwedToTheCallerIsNotTalkedOverWithACheckIn()
 	s.Empty(s.converse.Tick(state))
 }
 
+func (s *ConverseSuite) TestWorkThatFollowsAnOwedReplyDoesNotWaitForTheRetryOfEarlierWork() {
+	s.build(DuplexOptions{})
+
+	state := s.quiet()
+	state.Working = "the render"
+	state.LastSpokeAt = time.Now().Add(-time.Hour)
+	s.Require().Len(s.converse.Tick(state), 1)
+	s.converse.duplex.UpdateUnwritten(time.Now())
+	s.Require().Empty(s.converse.Tick(state))
+
+	owed := s.quiet()
+	owed.Owed = true
+	s.Empty(s.converse.Tick(owed))
+
+	s.Len(s.converse.Tick(state), 1)
+}
+
 func (s *ConverseSuite) TestNoUpdateIsSaidOverTheAgentsOwnReply() {
 	s.build(DuplexOptions{})
 

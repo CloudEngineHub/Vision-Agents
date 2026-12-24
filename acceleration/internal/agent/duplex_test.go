@@ -119,6 +119,44 @@ func (s *DuplexSuite) TestNewWorkIsUpdatedOnFromTheStart() {
 	s.True(listener.Update("the search places lookup", silent))
 }
 
+func (s *DuplexSuite) TestACallerWhoSpokeWhileAnUpdateFailedIsStillToldTwice() {
+	listener := newDuplex(DuplexOptions{})
+	silent := time.Now().Add(-time.Hour)
+
+	s.True(listener.Update("the render", silent))
+	asked := time.Now()
+	listener.Heard(stt.Participant{ID: "alice"}, "is it done yet?", true)
+	listener.UpdateUnwritten(asked)
+
+	s.True(listener.Update("the render", silent), "a late failure delays the caller's next update")
+	s.True(listener.Update("the render", silent))
+	s.False(listener.Update("the render", silent))
+}
+
+func (s *DuplexSuite) TestAnUpdateThatFailsAfterTheWorkChangedGivesTheNewWorkNoExtraOne() {
+	listener := newDuplex(DuplexOptions{})
+	silent := time.Now().Add(-time.Hour)
+
+	s.True(listener.Update("the render", silent))
+	s.False(listener.Update("the search places lookup", time.Now()))
+	listener.UpdateUnwritten(time.Now())
+
+	s.False(listener.Update("the search places lookup", silent), "the failed line is not a try")
+	s.Zero(listener.updates)
+}
+
+func (s *DuplexSuite) TestACallerWhoSpeaksDoesNotWaitForTheRetryOfAnOlderUpdate() {
+	listener := newDuplex(DuplexOptions{})
+	silent := time.Now().Add(-time.Hour)
+
+	s.True(listener.Update("the render", silent))
+	listener.UpdateUnwritten(time.Now())
+	s.False(listener.Update("the render", silent))
+
+	listener.Heard(stt.Participant{ID: "alice"}, "is it done yet?", true)
+	s.True(listener.Update("the render", silent))
+}
+
 func (s *DuplexSuite) TestWorkIsNotUpdatedOnBeforeTheCallerHasWaited() {
 	listener := newDuplex(DuplexOptions{})
 

@@ -5,7 +5,6 @@ package api
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/bearer"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -178,12 +177,7 @@ func (s *ConnectionToolsSuite) racedApprove(id string, change string, args ...an
 		status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/connections/"+id+"/tools/approve", approval)
 		done <- answer{status, failure}
 	}()
-	s.Require().Eventually(func() bool {
-		var waiting int
-		_ = s.store.GlobalDB().QueryRowContext(ctx, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "+
-			"AND wait_event_type = 'Lock' AND query LIKE '%FOR SHARE%'").Scan(&waiting)
-		return waiting > 0
-	}, 10*time.Second, 10*time.Millisecond)
+	s.awaitLockWait("FOR SHARE", id)
 	_, err = tx.ExecContext(ctx, change, args...)
 	s.Require().NoError(err)
 	s.Require().NoError(tx.Commit())

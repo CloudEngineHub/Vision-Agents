@@ -19,6 +19,9 @@ func TestConnectorAuditEventValidate(t *testing.T) {
 	reapproved := valid()
 	reapproved.Action, reapproved.Tools = AuditToolReapproved, []ApprovedTool{{Name: "create_issue", SchemaDigest: "d2"}}
 	require.NoError(t, reapproved.Validate())
+	taken := valid()
+	taken.Action, taken.Tools = AuditToolEditTaken, []ApprovedTool{{Name: "create_issue", SchemaDigest: "d2"}}
+	require.NoError(t, taken.Validate())
 
 	for _, tc := range []struct {
 		field  string
@@ -28,6 +31,7 @@ func TestConnectorAuditEventValidate(t *testing.T) {
 		{"connection_id", func(e *ConnectorAuditEvent) { e.ConnectionID = "" }},
 		{"action", func(e *ConnectorAuditEvent) { e.Action = "grant_lost" }},
 		{"tools", func(e *ConnectorAuditEvent) { e.Action = AuditToolReapproved }},
+		{"tools", func(e *ConnectorAuditEvent) { e.Action = AuditToolEditTaken }},
 		{"tools", func(e *ConnectorAuditEvent) { e.Tools = []ApprovedTool{{Name: "create_issue"}} }},
 	} {
 		event := valid()

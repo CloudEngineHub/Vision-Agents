@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -146,22 +147,63 @@ func (r *ConnectorToolPins) Pin(ctx context.Context, connectionID string, connec
 	return r.store.ConnectorToolPins.Select(ctx, connectionID, connectedAt)
 }
 
-// ErrConnectorToolPinMoved says a re-approval found the connection's grant, or a tool's pin,
-// other than its caller read: another approve, a session's first pin or a consent came first.
+// ErrConnectorToolPinMoved says a pin move (a re-approval or a take) found the connection's
+// grant, or a tool's pin, other than its caller read: another approve, a session's first pin or a
+// consent came first.
 // Nothing was written; reading again and retrying is the remedy.
 var ErrConnectorToolPinMoved = errors.New("store: a connector tool pin moved")
 
-// ApprovedTool is one tool a re-approval pins at SchemaDigest, the digest the provider lists
-// now, for the connection's current grant, in place of PreviousSchemaDigest: the digest it
-// was pinned at for that grant, "" when it was not pinned for it.
+// ErrToolEditsNotTaken says a take found the connection's take_tool_edits off in the row it locked:
+// the app turned it off after the caller read it. Nothing was written.
+var ErrToolEditsNotTaken = errors.New("store: the connection does not take tool edits")
+
+// ApprovedTool is one tool a pin move (a re-approval or a take) pins at SchemaDigest, the digest
+// the provider lists now, for the connection's current grant, in place of PreviousSchemaDigest:
+// the digest it was pinned at for that grant, "" when it was not pinned for it.
 type ApprovedTool struct {
 	Name                 string `json:"name"`
 	SchemaDigest         string `json:"schema_digest"`
 	PreviousSchemaDigest string `json:"previous_schema_digest,omitempty"`
-	// Description and InputSchema are what the pin keeps of the tool listed now. The audit row
-	// records only the digests.
+	// Description and InputSchema are what the pin keeps of the tool listed now. A tool_reapproved
+	// audit row records only the digests.
 	Description string         `json:"-"`
 	InputSchema map[string]any `json:"-"`
+	// Previous and Taken are the text a tool_edit_taken audit row keeps, so the app can see what
+	// changed. Previous is nil when the pin kept no definition.
+	Previous *PinnedDefinition `json:"previous,omitempty"`
+	Taken    *PinnedDefinition `json:"taken,omitempty"`
+}
+
+// maxAuditedToolText is the most text, in bytes, that a tool_edit_taken audit row keeps of one
+// version of one tool: its description and the JSON of its input schema. The audit is never
+// pruned and a server chooses its tools' text, so an edit above the cap keeps its digests alone.
+// Real descriptions are a few hundred bytes.
+const maxAuditedToolText = 64 << 10
+
+// keepTextWithinTheAuditCap leaves the old and the new text out of tool when either version is
+// longer than maxAuditedToolText, since an old text with no new one shows nothing of the edit.
+func keepTextWithinTheAuditCap(tool *ApprovedTool) error {
+	for _, version := range []*PinnedDefinition{tool.Previous, tool.Taken} {
+		if version == nil {
+			continue
+		}
+		size := len(version.Description)
+		if version.InputSchema != nil {
+			// The cap counts what the jsonb column stores, where < > & are one byte each.
+			var schema bytes.Buffer
+			encoder := json.NewEncoder(&schema)
+			encoder.SetEscapeHTML(false)
+			if err := encoder.Encode(version.InputSchema); err != nil {
+				return err
+			}
+			size += schema.Len() - 1 // Encode ends the JSON with a newline.
+		}
+		if size > maxAuditedToolText {
+			tool.Previous, tool.Taken = nil, nil
+			return nil
+		}
+	}
+	return nil
 }
 
 // reapprovePins writes every pin of a re-approval in one statement, in the order given, which
@@ -195,8 +237,20 @@ RETURNING ctp.tool_name, ctp.xmax = 0 AS inserted`
 // or a consent never replaces what that one wrote, nor brings back a pin it replaced. A
 // connection deleted since is ErrNoConnectorConnection.
 func (r *ConnectorToolPins) Reapprove(ctx context.Context, connection ConnectorConnection, requestID string, tools []ApprovedTool) error {
+	return r.move(ctx, connection, requestID, AuditToolReapproved, tools)
+}
+
+// TakeToolEdits pins each of tools at its SchemaDigest with the same compare-and-set as Reapprove.
+// Its audit row is tool_edit_taken: each tool's Previous, and the definition pinned now as Taken.
+// A connection with take_tool_edits off gets ErrToolEditsNotTaken, and nothing is written.
+func (r *ConnectorToolPins) TakeToolEdits(ctx context.Context, connection ConnectorConnection, requestID string, tools []ApprovedTool) error {
+	return r.move(ctx, connection, requestID, AuditToolEditTaken, tools)
+}
+
+// move moves the pins for Reapprove and TakeToolEdits, and records action in the audit row.
+func (r *ConnectorToolPins) move(ctx context.Context, connection ConnectorConnection, requestID, action string, tools []ApprovedTool) error {
 	if connection.CustomerID == "" || connection.ID == "" || len(tools) == 0 {
-		return stack.Wrap(errors.New("store: a re-approval needs a customer, a connection and a tool"))
+		return stack.Wrap(errors.New("store: a pin move needs a customer, a connection and a tool"))
 	}
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	// By name, so two approves of the same tools take the pins' locks in one order, as
@@ -209,27 +263,37 @@ func (r *ConnectorToolPins) Reapprove(ctx context.Context, connection ConnectorC
 		if err := pin.Validate(); err != nil {
 			return stack.Wrap(err)
 		}
-		definition, err := json.Marshal(PinnedDefinition{SchemaDigest: tool.SchemaDigest, Description: tool.Description,
-			InputSchema: tool.InputSchema})
+		pinned := PinnedDefinition{SchemaDigest: tool.SchemaDigest, Description: tool.Description, InputSchema: tool.InputSchema}
+		definition, err := json.Marshal(pinned)
 		if err != nil {
 			return stack.Wrap(err)
+		}
+		if action == AuditToolEditTaken {
+			ordered[i].Taken = &pinned
+			if err := keepTextWithinTheAuditCap(&ordered[i]); err != nil {
+				return stack.Wrap(err)
+			}
 		}
 		names[i], digests[i], previous[i], definitions[i] = tool.Name, tool.SchemaDigest, tool.PreviousSchemaDigest, string(definition)
 	}
 	err := r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// FOR SHARE: a consent or a credentials write that begins a new grant updates this row,
 		// so one that comes later waits for this transaction, and one that came first is seen.
-		var sameGrant bool
+		var sameGrant, takesToolEdits bool
 		err := tx.NewSelect().Model((*ConnectorConnection)(nil)).
 			ColumnExpr("cc.connected_at IS NOT DISTINCT FROM ?", connection.ConnectedAt).
+			Column("cc.take_tool_edits").
 			Where("cc.customer_id = ? AND cc.id = ? AND cc.deleted_at IS NULL", connection.CustomerID, connection.ID).
 			For("SHARE").
-			Scan(ctx, &sameGrant)
+			Scan(ctx, &sameGrant, &takesToolEdits)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: %s", ErrNoConnectorConnection, connection.ID)
 		}
 		if err != nil {
 			return err
+		}
+		if action == AuditToolEditTaken && !takesToolEdits {
+			return ErrToolEditsNotTaken
 		}
 		if !sameGrant {
 			return ErrConnectorToolPinMoved
@@ -258,7 +322,7 @@ func (r *ConnectorToolPins) Reapprove(ctx context.Context, connection ConnectorC
 		}
 		event := ConnectorAuditEvent{ID: newID(), CustomerID: connection.CustomerID,
 			ConnectionID: connection.ID, ConnectorID: connection.ConnectorID, OwnerType: connection.OwnerType,
-			Action: AuditToolReapproved, Revision: connection.Revision, RequestID: requestID,
+			Action: action, Revision: connection.Revision, RequestID: requestID,
 			Tools: ordered, CreatedAt: now}
 		if err := event.Validate(); err != nil {
 			return err
@@ -270,7 +334,7 @@ func (r *ConnectorToolPins) Reapprove(ctx context.Context, connection ConnectorC
 		return stack.Wrap(err)
 	}
 	if err != nil {
-		return stack.Wrap(fmt.Errorf("store: reapprove connector tools: %w", err))
+		return stack.Wrap(fmt.Errorf("store: move connector tool pins: %w", err))
 	}
 	return nil
 }

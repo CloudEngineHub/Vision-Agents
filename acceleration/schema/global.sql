@@ -503,7 +503,7 @@ TABLE connector_audit
     status_code integer
     target text NOT NULL DEFAULT ''::text
     tools jsonb
-    CONSTRAINT connector_audit_action_check CHECK ((action = ANY (ARRAY['grant_created'::text, 'grant_refreshed'::text, 'grant_revoked'::text, 'proxy_call'::text, 'token_export'::text, 'tool_reapproved'::text]))) NOT VALID
+    CONSTRAINT connector_audit_action_check CHECK ((action = ANY (ARRAY['grant_created'::text, 'grant_refreshed'::text, 'grant_revoked'::text, 'proxy_call'::text, 'token_export'::text, 'tool_reapproved'::text, 'tool_edit_taken'::text]))) NOT VALID
     CONSTRAINT connector_audit_pkey PRIMARY KEY (id)
     CREATE INDEX connector_audit_connection_idx ON public.connector_audit USING btree (customer_id, connection_id, created_at DESC, id DESC)
     CREATE INDEX connector_audit_customer_idx ON public.connector_audit USING btree (customer_id, created_at DESC, id DESC)
@@ -579,6 +579,7 @@ TABLE connector_connections
     provider_unit_id text
     revision integer NOT NULL DEFAULT 1
     status text NOT NULL DEFAULT 'pending'::text
+    take_tool_edits boolean NOT NULL DEFAULT false
     tls_scheme text
     tools_checked_at timestamp with time zone
     tools_digest text NOT NULL DEFAULT ''::text

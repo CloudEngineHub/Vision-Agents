@@ -100,6 +100,9 @@ type ConnectorConnection struct {
 	// ConnectedAt is when a consent last stored credentials (core.CredentialState.ConnectedAt).
 	// Nil until one did, and for a connection connected before the column existed.
 	ConnectedAt *time.Time `bun:"connected_at"`
+	// TakeToolEdits lets a validate pin the changed tools of a custom connector at their new
+	// version, so they are not paused until an approval. A built-in connector's connection ignores it.
+	TakeToolEdits bool `bun:"take_tool_edits,notnull"`
 	// Client is the OAuth client the connection's grant was issued to, zero when none is
 	// recorded.
 	Client ConnectorConnectionClient `bun:"embed:client_"`
@@ -598,13 +601,16 @@ func (r *ConnectorConnections) DeleteUser(ctx context.Context, customerID, userI
 			Where("cc.id IN (?)", bun.In(ids)).Exec(ctx); err != nil {
 			return fmt.Errorf("store: delete a user's connector connections: %w", err)
 		}
-		// The audit keeps the connections' rows, which name no user, but its correlation ids
-		// lead back to one: a session id joins agent_sessions.user_id, and a request id and an
-		// attempt id are found in the access log beside the user's requests.
+		// The audit rows name no user, but their ids lead back to one: a session id joins
+		// agent_sessions.user_id, and a request id and an attempt id are found in the access log
+		// beside the user's requests. A taken tool edit loses its text too, since a server can put
+		// the user's data in a tool description.
 		if _, err := tx.NewUpdate().Model((*ConnectorAuditEvent)(nil)).
 			Set("session_id = ''").
 			Set("request_id = ''").
 			Set("attempt_id = ''").
+			Set("tools = CASE WHEN ca.action = ? THEN (SELECT jsonb_agg(t.tool - 'previous' - 'taken' ORDER BY t.n) "+
+				"FROM jsonb_array_elements(ca.tools) WITH ORDINALITY AS t (tool, n)) ELSE ca.tools END", AuditToolEditTaken).
 			Where("ca.customer_id = ?", customerID).
 			Where("ca.connection_id IN (?)", bun.In(ids)).Exec(ctx); err != nil {
 			return fmt.Errorf("store: unlink a user's connector audit: %w", err)

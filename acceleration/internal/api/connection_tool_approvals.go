@@ -46,11 +46,13 @@ type approveConnectionToolsRequest struct {
 	Body ConnectionToolsApproval
 }
 
-// ApprovedConnectionTool is one tool an approve pinned (store.ApprovedTool).
+// ApprovedConnectionTool is one tool an approve or a taken tool edit pinned (store.ApprovedTool).
 type ApprovedConnectionTool struct {
-	Name                 string `json:"name"`
-	SchemaDigest         string `json:"schema_digest" doc:"The digest at which the tool is pinned now."`
-	PreviousSchemaDigest string `json:"previous_schema_digest,omitempty" doc:"The digest at which the tool was pinned before. It is absent if the tool had no pin for the current grant of the connection."`
+	Name                 string                 `json:"name"`
+	SchemaDigest         string                 `json:"schema_digest" doc:"The digest at which the tool is pinned now."`
+	PreviousSchemaDigest string                 `json:"previous_schema_digest,omitempty" doc:"The digest at which the tool was pinned before. It is absent if the tool had no pin for the current grant of the connection."`
+	Previous             *ConnectionToolVersion `json:"previous,omitempty" doc:"For tool_edit_taken, the tool as it was pinned before the edit. It is absent if the router did not keep the old text of the tool. It is also absent if the description and the input schema of the old or the new version together are longer than 64 KiB: then the record keeps the digests and no text. For (instructions), description is the text of the instructions."`
+	Taken                *ConnectionToolVersion `json:"taken,omitempty" doc:"For tool_edit_taken, the tool as the provider listed it. The router pinned this version. It is absent if the description and the input schema of the old or the new version together are longer than 64 KiB: then the record keeps the digests and no text. For (instructions), description is the text of the instructions."`
 }
 
 // ApprovedConnectionTools is what an approve pinned.
@@ -156,7 +158,16 @@ func approvedTools(tools []store.ApprovedTool) []ApprovedConnectionTool {
 	shown := make([]ApprovedConnectionTool, 0, len(tools))
 	for _, tool := range tools {
 		shown = append(shown, ApprovedConnectionTool{Name: tool.Name, SchemaDigest: tool.SchemaDigest,
-			PreviousSchemaDigest: tool.PreviousSchemaDigest})
+			PreviousSchemaDigest: tool.PreviousSchemaDigest, Previous: toolVersion(tool.Previous), Taken: toolVersion(tool.Taken)})
 	}
 	return shown
+}
+
+// toolVersion returns definition as the API shows it, or nil when there is none.
+func toolVersion(definition *store.PinnedDefinition) *ConnectionToolVersion {
+	if definition == nil {
+		return nil
+	}
+	return &ConnectionToolVersion{Description: &definition.Description, InputSchema: definition.InputSchema,
+		SchemaDigest: definition.SchemaDigest}
 }

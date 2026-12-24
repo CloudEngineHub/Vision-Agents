@@ -24,6 +24,9 @@ const (
 	// AuditToolReapproved: the app's backend approved tools at the schema the provider lists
 	// now (ConnectorToolPins.Reapprove).
 	AuditToolReapproved = "tool_reapproved"
+	// AuditToolEditTaken: a validate pinned a custom connector's changed tools at the version
+	// listed now, without an approval (ConnectorToolPins.TakeToolEdits).
+	AuditToolEditTaken = "tool_edit_taken"
 )
 
 // Why a grant was created or revoked (ConnectorAuditEvent.Reason). A revocation the resolver
@@ -72,21 +75,23 @@ type ConnectorAuditEvent struct {
 	LatencyMs  *int64    `bun:"latency_ms"`
 	Target     string    `bun:"target,notnull"`
 	CreatedAt  time.Time `bun:"created_at,notnull"`
-	// Tools are a tool_reapproved row's tools, nil for every other action.
+	// Tools are a tool_reapproved or tool_edit_taken row's tools, nil for every other action.
 	Tools []ApprovedTool `bun:"tools,type:jsonb,nullzero"`
 	// Credential names the tokens the event left, by fingerprint, nil when its scheme does not
 	// name them or the event touched no token (a proxy call, an export, a delete).
 	Credential *ConnectorAuditCredential `bun:"credential,type:jsonb"`
 }
 
-// Validate refuses a row the table refuses (connector_audit_action_check), one no list could tie
-// to its connection, and a tool_reapproved row without the tools it approved, or tools on any other.
+// Validate refuses a row that connector_audit_action_check refuses or that no list could tie to its connection.
+// It also refuses a row that has tools and is not a tool_reapproved or tool_edit_taken row, and the reverse.
 func (e *ConnectorAuditEvent) Validate() error {
+	movedPins := e.Action == AuditToolReapproved || e.Action == AuditToolEditTaken
 	return validate("connector audit event").
 		required("customer_id", e.CustomerID).
 		required("connection_id", e.ConnectionID).
-		oneOf("action", e.Action, AuditGrantCreated, AuditGrantRefreshed, AuditGrantRevoked, AuditProxyCall, AuditTokenExport, AuditToolReapproved).
-		check((e.Action == AuditToolReapproved) == (len(e.Tools) > 0), "tools", "are a tool_reapproved row's, and only its").
+		oneOf("action", e.Action, AuditGrantCreated, AuditGrantRefreshed, AuditGrantRevoked, AuditProxyCall, AuditTokenExport,
+			AuditToolReapproved, AuditToolEditTaken).
+		check(movedPins == (len(e.Tools) > 0), "tools", "must be set on a tool_reapproved or tool_edit_taken row and on no other").
 		done()
 }
 

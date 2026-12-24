@@ -186,11 +186,21 @@ type ConnectionToolChange struct {
 	Listed ConnectionToolVersion `json:"listed" doc:"The tool as the provider lists it now. POST .../tools/approve pins this version."`
 }
 
+func (*ConnectionToolChange) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
+	schema.Description = "A tool that the provider changed: the version that is pinned and the version that the provider lists now."
+	return schema
+}
+
 // ConnectionToolVersion is one version of a tool.
 type ConnectionToolVersion struct {
 	Description  *string        `json:"description,omitempty" doc:"The description of the tool. It is absent in pinned if the router did not keep the old text of the tool."`
 	InputSchema  map[string]any `json:"input_schema,omitempty" doc:"The JSON Schema of the arguments. It is absent if the tool has no input schema, and in pinned if the router did not keep the old text of the tool."`
 	SchemaDigest string         `json:"schema_digest" doc:"The SHA-256 digest of the tool definition."`
+}
+
+func (*ConnectionToolVersion) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
+	schema.Description = "One version of a tool: its description, its input schema and the digest of its definition."
+	return schema
 }
 
 // ConnectionInstructionsChange is the server instructions that sessions leave out of the prompt
@@ -200,10 +210,20 @@ type ConnectionInstructionsChange struct {
 	Listed ConnectionInstructionsVersion `json:"listed" doc:"The instructions that the server sends now. POST .../tools/approve pins this version."`
 }
 
+func (*ConnectionInstructionsChange) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
+	schema.Description = "The instructions of an MCP server after the server changed them: the version that is pinned and the version that the server sends now."
+	return schema
+}
+
 // ConnectionInstructionsVersion is one version of a server's instructions.
 type ConnectionInstructionsVersion struct {
 	Text   *string `json:"text,omitempty" doc:"The text of the instructions. It is absent in pinned if the router did not keep the old text."`
 	Digest string  `json:"digest" doc:"The digest of the instructions."`
+}
+
+func (*ConnectionInstructionsVersion) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
+	schema.Description = "One version of the instructions of an MCP server: its text and its digest."
+	return schema
 }
 
 // ConnectionTool is one tool a connection offered when it was last validated.
@@ -732,8 +752,9 @@ func (s *Server) checkConnection(ctx context.Context, connection store.Connector
 			return nil, err
 		}
 	}
-	// Read only: a session pins a tool (session.pinGrants), a validate never does, so a tool
-	// whose schema moved stays left out until it is approved again.
+	// A session pins a tool (session.pinGrants). A validate pins a changed tool only for a custom
+	// connection that takes its server's tool edits. Any other changed tool stays left out until it
+	// is approved again.
 	pins, err := s.store.ConnectorToolPins.SelectPins(ctx, connection.ID, resolved.ConnectedAt)
 	if err != nil {
 		return nil, err
@@ -742,15 +763,41 @@ func (s *Server) checkConnection(ctx context.Context, connection store.Connector
 		specs = append(specs, core.ToolSpec{Name: instructions.Name, Description: instructions.Description,
 			SchemaDigest: instructions.SchemaDigest})
 	}
-	digests := make(map[string]string, len(pins))
-	for name, pin := range pins {
-		digests[name] = pin.SchemaDigest
-	}
-	changed := changedTools(specs, digests, func(spec core.ToolSpec) bool {
+	approved := func(spec core.ToolSpec) bool {
 		_, approved := latest.ApprovedSpec(mcpListed, spec.Name, resolved.Metadata)
 		return approved
-	})
+	}
+	changed := changedTools(specs, pinDigests(pins), approved)
 	toolchanges.Count(definition.Manifest, changed)
+	takes := resolved.TakeToolEdits && strings.HasPrefix(resolved.ConnectorID, core.CustomPrefix)
+	// An approve or another validate can move a pin between the read and the write. The take
+	// then writes nothing, so the pins are read again and what is still changed is taken once more.
+	for attempt := 0; takes && attempt < 2 && len(changed) > 0; attempt++ {
+		taking := takenTools(changed, specs, pins)
+		if len(taking) == 0 {
+			// Every changed name is a tool the server lists twice, and the copy listed last is pinned already.
+			changed = nil
+			break
+		}
+		err := s.store.ConnectorToolPins.TakeToolEdits(ctx, resolved, core.CorrelationOf(ctx).RequestID, taking)
+		switch {
+		case err == nil:
+			changed = nil
+		case errors.Is(err, store.ErrConnectorToolPinMoved):
+			pins, err = s.store.ConnectorToolPins.SelectPins(ctx, connection.ID, resolved.ConnectedAt)
+			if err != nil {
+				return nil, err
+			}
+			changed = changedTools(specs, pinDigests(pins), approved)
+		case errors.Is(err, store.ErrToolEditsNotTaken):
+			// The app turned the setting off after the row was read: answer as with it off.
+			takes = false
+		case errors.Is(err, store.ErrNoConnectorConnection):
+			return nil, connectionNotFound(connection.ID)
+		default:
+			return nil, err
+		}
+	}
 	validation := ConnectionValidation{ConnectionID: connection.ID, Status: validationConnected,
 		ToolsDigest: digest, CheckedAt: &listedAt}
 	if len(missing) > 0 {
@@ -842,13 +889,50 @@ func changedTools(specs []core.ToolSpec, pins map[string]string, approved func(c
 	return changed
 }
 
-// toolChanges returns the pinned and the listed version of each tool in changed, in that order. It
-// returns the instructions separately, if changed has the name (instructions).
-func toolChanges(changed []string, specs []core.ToolSpec, pins map[string]store.ConnectorToolPin) ([]ConnectionToolChange, *ConnectionInstructionsChange) {
+// pinDigests is the digest of each pin, by tool name.
+func pinDigests(pins map[string]store.ConnectorToolPin) map[string]string {
+	digests := make(map[string]string, len(pins))
+	for name, pin := range pins {
+		digests[name] = pin.SchemaDigest
+	}
+	return digests
+}
+
+// specsByName is specs by tool name.
+func specsByName(specs []core.ToolSpec) map[string]core.ToolSpec {
 	listed := make(map[string]core.ToolSpec, len(specs))
 	for _, spec := range specs {
 		listed[spec.Name] = spec
 	}
+	return listed
+}
+
+// takenTools is each changed tool at the version listed now, with the definition its pin kept.
+// A server can list one name twice, and the pin move writes one pin for a name, so each name is
+// taken once, at the copy listed last. A name whose last copy is pinned already is not taken.
+// It leaves changed as it is, since the answer still reads it.
+func takenTools(changed []string, specs []core.ToolSpec, pins map[string]store.ConnectorToolPin) []store.ApprovedTool {
+	listed := specsByName(specs)
+	tools := make([]store.ApprovedTool, 0, len(changed))
+	for _, name := range slices.Compact(slices.Clone(changed)) {
+		spec, pin := listed[name], pins[name]
+		if spec.SchemaDigest == pin.SchemaDigest {
+			continue
+		}
+		tool := store.ApprovedTool{Name: name, SchemaDigest: spec.SchemaDigest, PreviousSchemaDigest: pin.SchemaDigest,
+			Description: spec.Description, InputSchema: spec.InputSchema}
+		if kept, found := pin.KeptDefinition(); found {
+			tool.Previous = &kept
+		}
+		tools = append(tools, tool)
+	}
+	return tools
+}
+
+// toolChanges returns the pinned and the listed version of each tool in changed, in that order. It
+// returns the instructions separately, if changed has the name (instructions).
+func toolChanges(changed []string, specs []core.ToolSpec, pins map[string]store.ConnectorToolPin) ([]ConnectionToolChange, *ConnectionInstructionsChange) {
+	listed := specsByName(specs)
 	var tools []ConnectionToolChange
 	var instructions *ConnectionInstructionsChange
 	for _, name := range changed {

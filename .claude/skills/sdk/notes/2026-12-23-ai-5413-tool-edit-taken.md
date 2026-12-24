@@ -1,0 +1,1 @@
+`ConnectorAuditAction` gains `tool_edit_taken`, and `ApprovedConnectionTool` gains the optional `previous` and `taken` (`ConnectionToolVersion`). Regenerate every server-side SDK from the spec. An SDK that decodes the action as a closed enum fails on such a row until it is regenerated.

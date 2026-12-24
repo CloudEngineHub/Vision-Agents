@@ -934,6 +934,50 @@ func (s *StoreSuite) TestDeletingAUsersConnectionsUnlinksTheirAuditFromTheUser()
 	s.Equal("session", others[0].SessionID)
 }
 
+// TestDeletingAUsersConnectionsDropsTheTextOfTheirTakenToolEdits: a tool description can hold the
+// user's data, so only the names and digests stay. Bob's row and Alice's approve row keep theirs.
+func (s *StoreSuite) TestDeletingAUsersConnectionsDropsTheTextOfTheirTakenToolEdits() {
+	hers := s.consented(s.connection("acme-app", userOwned("alice")))
+	his := s.consented(s.connection("acme-app", userOwned("bob")))
+	text := &PinnedDefinition{SchemaDigest: digestOf("a"), Description: "Lists the tickets of alice@example.com."}
+	for _, connection := range []ConnectorConnection{hers, his} {
+		s.Require().NoError(s.store.ConnectorAuditEvents.Insert(s.ctx, &ConnectorAuditEvent{
+			CustomerID: "acme-app", ConnectionID: connection.ID, ConnectorID: "custom_acme", OwnerType: OwnerUser,
+			Action: AuditToolEditTaken, Tools: []ApprovedTool{
+				{Name: "tickets", SchemaDigest: digestOf("b"), PreviousSchemaDigest: digestOf("a"), Previous: text, Taken: text},
+				{Name: "search", SchemaDigest: digestOf("c"), PreviousSchemaDigest: digestOf("a"), Taken: text},
+			},
+		}))
+	}
+	approved := []ApprovedTool{{Name: "tickets", SchemaDigest: digestOf("b"), PreviousSchemaDigest: digestOf("a")}}
+	s.Require().NoError(s.store.ConnectorAuditEvents.Insert(s.ctx, &ConnectorAuditEvent{
+		CustomerID: "acme-app", ConnectionID: hers.ID, ConnectorID: "custom_acme", OwnerType: OwnerUser,
+		Action: AuditToolReapproved, Tools: approved,
+	}))
+
+	_, err := s.store.ConnectorConnections.DeleteUser(s.ctx, "acme-app", "alice")
+
+	s.Require().NoError(err)
+	kept, err := s.store.ConnectorAuditEvents.Select(s.ctx, "acme-app", AuditFilter{ConnectionID: hers.ID})
+	s.Require().NoError(err)
+	tools := map[string][]ApprovedTool{}
+	for _, event := range kept {
+		tools[event.Action] = event.Tools
+	}
+	s.Equal(map[string][]ApprovedTool{
+		AuditToolEditTaken: {
+			{Name: "tickets", SchemaDigest: digestOf("b"), PreviousSchemaDigest: digestOf("a")},
+			{Name: "search", SchemaDigest: digestOf("c"), PreviousSchemaDigest: digestOf("a")},
+		},
+		AuditToolReapproved: approved,
+	}, tools)
+	others, err := s.store.ConnectorAuditEvents.Select(s.ctx, "acme-app", AuditFilter{ConnectionID: his.ID})
+	s.Require().NoError(err)
+	s.Require().Len(others, 1)
+	s.Equal(text, others[0].Tools[0].Previous)
+	s.Equal(text, others[0].Tools[1].Taken)
+}
+
 func (s *StoreSuite) TestDeletingTheConnectionsOfAUserWithNoneDeletesNothing() {
 	s.connection("acme-app", userOwned("bob"))
 

@@ -58,12 +58,7 @@ func (s *RouterSuite) stallTheRecordWriter() (release func()) {
 	_, err = tx.ExecContext(ctx, "SELECT 1 FROM agent_sessions WHERE id = ? FOR UPDATE", earlier.Id)
 	s.Require().NoError(err)
 	s.client.updateSession(earlier.Id, UpdateSessionRequest{Title: pointerTo("Stalls the writer")})
-	s.Require().Eventually(func() bool {
-		var waiting int
-		_ = s.store.GlobalDB().QueryRowContext(ctx, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "+
-			"AND wait_event_type = 'Lock' AND query LIKE 'UPDATE \"agent_sessions\"%'").Scan(&waiting)
-		return waiting > 0
-	}, 10*time.Second, 10*time.Millisecond)
+	s.awaitLockWait(`UPDATE "agent_sessions"`, earlier.Id)
 	return func() { s.Require().NoError(tx.Commit()) }
 }
 

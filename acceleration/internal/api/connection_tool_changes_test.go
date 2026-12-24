@@ -22,6 +22,9 @@ const baseToolsDigest = "32500f3fae086f0dc7a845b2474495444f39ba84bb098425255d470
 // instructionsToQuoteIDs is what the fake server says in its instructions in these tests.
 const instructionsToQuoteIDs = "Quote ticket ids whole."
 
+// datesAreUTC is the instructions that a connection is pinned at in these tests, before the fake changes them.
+const datesAreUTC = "Dates are UTC."
+
 // The digests that echo and fail are pinned at in these tests.
 const (
 	pinnedEchoDigest = "pinned-echo"
@@ -103,18 +106,47 @@ func (s *ConnectionToolsSuite) TestAValidateShowsThePinnedAndTheListedInstructio
 	s.T().Cleanup(func() { s.provider.InstructMCP("") })
 	id := s.connected(bearer.Name)
 	_, err := s.store.ConnectorToolPins.Pin(context.Background(), id, s.connectedAt(id), map[string]store.PinnedDefinition{
-		core.InstructionsPin: {SchemaDigest: core.InstructionsDigest("Dates are UTC."), Description: "Dates are UTC."},
+		core.InstructionsPin: {SchemaDigest: core.InstructionsDigest(datesAreUTC), Description: datesAreUTC},
 	})
 	s.Require().NoError(err)
 
 	answer := s.validateAnswer(id)
 
 	s.Equal(map[string]any{
-		"pinned": map[string]any{"text": "Dates are UTC.", "digest": core.InstructionsDigest("Dates are UTC.")},
+		"pinned": map[string]any{"text": datesAreUTC, "digest": core.InstructionsDigest(datesAreUTC)},
 		"listed": map[string]any{"text": instructionsToQuoteIDs, "digest": core.InstructionsDigest(instructionsToQuoteIDs)}},
 		answer["instructions_change"])
 	s.NotContains(answer, "tool_changes")
 	s.Equal([]any{core.InstructionsPin}, answer["changed_tools"])
+}
+
+// TestAValidateShowsChangedToolsAndChangedInstructionsInOneAnswer: tool_changes has the tools and
+// instructions_change has the instructions, and changed_tools names all three.
+func (s *ConnectionToolsSuite) TestAValidateShowsChangedToolsAndChangedInstructionsInOneAnswer() {
+	s.provider.InstructMCP(instructionsToQuoteIDs)
+	s.T().Cleanup(func() { s.provider.InstructMCP("") })
+	id := s.connected(bearer.Name)
+	s.validate(id)
+	echo, fail := s.listedTool(id, "echo"), s.listedTool(id, "fail")
+	pinned := s.pinDefinitions(id)
+	_, err := s.store.ConnectorToolPins.Pin(context.Background(), id, s.connectedAt(id), map[string]store.PinnedDefinition{
+		core.InstructionsPin: {SchemaDigest: core.InstructionsDigest(datesAreUTC), Description: datesAreUTC},
+	})
+	s.Require().NoError(err)
+
+	answer := s.validateAnswer(id)
+
+	s.Equal([]any{core.InstructionsPin, "echo", "fail"}, answer["changed_tools"])
+	s.Equal([]any{
+		map[string]any{"name": "echo", "pinned": shown(pinned["echo"]),
+			"listed": map[string]any{"description": echo.Description, "input_schema": echo.InputSchema, "schema_digest": echo.SchemaDigest}},
+		map[string]any{"name": "fail", "pinned": shown(pinned["fail"]),
+			"listed": map[string]any{"description": fail.Description, "input_schema": fail.InputSchema, "schema_digest": fail.SchemaDigest}},
+	}, answer["tool_changes"])
+	s.Equal(map[string]any{
+		"pinned": map[string]any{"text": datesAreUTC, "digest": core.InstructionsDigest(datesAreUTC)},
+		"listed": map[string]any{"text": instructionsToQuoteIDs, "digest": core.InstructionsDigest(instructionsToQuoteIDs)}},
+		answer["instructions_change"])
 }
 
 // TestAValidateShowsOnlyTheDigestOfInstructionsPinnedWithoutText: a router of an earlier release
@@ -221,7 +253,7 @@ func (s *ConnectionToolsSuite) pinKeepingNothing(id string, digests map[string]s
 // validateAnswer is the body of a validate of id, decoded as a client reads it, with the
 // connection id, the time and the duration taken out.
 func (s *ConnectionToolsSuite) validateAnswer(id string) map[string]any {
-	status, body := s.serverClient.call(http.MethodPost, "/v1/agents/connections/"+id+"/validate", nil)
+	status, body := s.serverClient.call(http.MethodPost, validatePath(id), nil)
 	s.Require().Equal(http.StatusOK, status)
 	var answer map[string]any
 	s.Require().NoError(json.Unmarshal(body, &answer))

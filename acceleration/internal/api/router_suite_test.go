@@ -3459,3 +3459,18 @@ func (s *RouterSuite) boundRevoke(wait time.Duration) {
 	s.router.revokeTimeout = wait
 	s.T().Cleanup(func() { s.router.revokeTimeout = revokeTimeout })
 }
+
+// awaitLockWait waits until a statement whose text contains query and id waits on a lock. The id
+// is a row of this test, so a statement of a suite that runs beside it does not end the wait.
+func (s *RouterSuite) awaitLockWait(query, id string) {
+	s.Require().Eventually(func() bool { return s.lockWaiting(query, id) }, 10*time.Second, 10*time.Millisecond)
+}
+
+// lockWaiting says whether a statement whose text contains query and id waits on a lock now.
+func (s *RouterSuite) lockWaiting(query, id string) bool {
+	var waiting int
+	_ = s.store.GlobalDB().QueryRowContext(context.Background(), "SELECT count(*) FROM pg_stat_activity "+
+		"WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE ? AND query LIKE ?",
+		"%"+query+"%", "%"+id+"%").Scan(&waiting)
+	return waiting > 0
+}

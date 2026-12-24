@@ -93,8 +93,8 @@ type ConnectorAuditEvent struct {
 	LatencyMs    *int64                    `json:"latency_ms,omitempty" doc:"For proxy_call, the time in milliseconds until the response of the provider."`
 	Target       string                    `json:"target,omitempty" doc:"For proxy_call, the host that the call went to."`
 	CreatedAt    time.Time                 `json:"created_at"`
-	Tools        []ApprovedConnectionTool  `json:"tools,omitempty" doc:"For tool_reapproved, the approved tools, sorted by name. Each tool has the approved schema digest and the digest from before the approval."`
-	Credential   *ConnectorAuditCredential `json:"credential,omitempty" doc:"The token fingerprints of a grant event. For grant_revoked, the tokens that ended. It is absent for proxy_call, token_export, a delete of the connections of a user, a delete of a connector, and an auth scheme that has no token fingerprints."`
+	Tools        []ApprovedConnectionTool  `json:"tools,omitempty" doc:"For tool_reapproved, the approved tools, sorted by name. Each tool has the approved schema digest and the digest from before the approval. For tool_edit_taken, the tools that a validate pinned without an approval, sorted by name. Each tool also has its text before and after the edit."`
+	Credential   *ConnectorAuditCredential `json:"credential,omitempty" doc:"The token fingerprints of a grant event. For grant_revoked, the tokens that ended. It is absent for proxy_call, token_export, tool_reapproved, tool_edit_taken, a delete of the connections of a user, a delete of a connector, and an auth scheme that has no token fingerprints."`
 }
 
 // ConnectorAuditCredential is a grant row's tokens by fingerprint (store.ConnectorAuditCredential).
@@ -116,7 +116,7 @@ func (*ConnectorAuditCredential) TransformSchema(_ huma.Registry, schema *huma.S
 
 func (*ConnectorAuditEvent) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
 	schema.Description = "An event in the connector audit: a grant of a connection, a token export, a direct " +
-		"call to the provider or a tool approval. It does not contain a user ID or a provider account ID."
+		"call to the provider, a tool approval or a tool edit that a validate took. It does not contain a user ID or a provider account ID."
 	return schema
 }
 
@@ -132,9 +132,12 @@ func (ConnectorAuditAction) Schema(registry huma.Registry) *huma.Schema {
 			"With token_export, your backend exported the access credential. "+
 			"With proxy_call, a direct call went to the provider through the connection. "+
 			"With tool_reapproved, your backend approved tools with their current schemas (approveConnectionTools). "+
-			"The tools field has these tools.",
+			"The tools field has these tools. "+
+			"With tool_edit_taken, a validate pinned the changed tools of a custom connector at their new schema "+
+			"without an approval. The tools field has these tools, with their text before and after the edit. "+
+			"A tool whose text is longer than 64 KiB has its digests only.",
 		store.AuditGrantCreated, store.AuditGrantRefreshed, store.AuditGrantRevoked, store.AuditTokenExport, store.AuditProxyCall,
-		store.AuditToolReapproved)
+		store.AuditToolReapproved, store.AuditToolEditTaken)
 }
 
 // ConnectorAuditPage is a page of audit rows.
@@ -190,7 +193,7 @@ func (s *Server) registerConnectionRecords(route *apirouting.Router) {
 		OperationID: "listConnectorAudit",
 		Summary:     "List the connector audit",
 		Description: "Lists the connector audit events of the app, newest first: grants, token exports, direct " +
-			"calls to providers and tool approvals. The router does not delete the events of a deleted connection from the audit. " +
+			"calls to providers, tool approvals and tool edits that a validate took. The router does not delete the events of a deleted connection from the audit. " +
 			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{"200": {Description: "A page of audit rows"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
@@ -203,7 +206,8 @@ func (s *Server) registerConnectionRecords(route *apirouting.Router) {
 			"The delete includes connections that were deleted before, their credentials, their pending consents " +
 			"and their tool call records. If the connector sets revoke_on_delete, the router also asks the " +
 			"provider to revoke the grant. For each connection with a grant, the router adds a grant_revoked " +
-			"event to the audit. The audit events of these connections lose their request, session and attempt IDs. " +
+			"event to the audit. The audit events of these connections lose their request, session and attempt IDs, " +
+			"and the text of the tool edits that a validate took. " +
 			"The operation does not delete sessions. The tool calls and audit events of the connections of the app " +
 			"still contain the IDs of the sessions of the user. If the user has no connections, the response is a 204. " +
 			"A client device cannot call it.",

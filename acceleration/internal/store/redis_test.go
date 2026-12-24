@@ -902,12 +902,19 @@ func (s *StoreSuite) TestCloseLetsAPendingRetryRun() {
 
 // runningTransaction is the id of a transaction that stays open until the test ends.
 func (s *StoreSuite) runningTransaction() int64 {
+	_, xid := s.beginRunningTransaction()
+	return xid
+}
+
+// beginRunningTransaction is runningTransaction that also returns the transaction, for a test that
+// ends it before it returns.
+func (s *StoreSuite) beginRunningTransaction() (bun.Tx, int64) {
 	open, err := s.store.global.BeginTx(s.ctx, nil)
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = open.Rollback() })
 	var xid int64
 	s.Require().NoError(open.NewSelect().ColumnExpr("pg_current_xact_id()").Scan(s.ctx, &xid))
-	return xid
+	return open, xid
 }
 
 // logStoreTo directs one store's background cache logs to out without touching the process-wide

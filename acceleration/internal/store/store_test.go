@@ -40,7 +40,7 @@ type StoreSuite struct {
 	base time.Time
 	// queries and roundTrips count what the store sends Postgres and Redis, for countQueries
 	// and countRedis.
-	queries    queryCount
+	queries    testQueries
 	roundTrips roundTrips
 	// redisPrefix isolates this suite's Redis keys on database 0 from parallel suites and
 	// packages, and dirtyTracked uses _test_meta.dirty instead of deleting every table.
@@ -302,7 +302,11 @@ var metricsMu sync.RWMutex
 
 // BeforeTest takes metricsMu once per test method. It is not in SetupTest because some tests call
 // SetupTest again inside a subtest, and a second read lock can deadlock behind a waiting writer.
+// It also gives the test a context of its own, so the query budgets count only what this test sends.
 func (s *StoreSuite) BeforeTest(_, method string) {
+	run := &testRun{name: method}
+	s.ctx = context.WithValue(context.Background(), testRunKey{}, run)
+	s.queries.test.Store(run)
 	if countsMetrics[method] {
 		metricsMu.Lock()
 		s.T().Cleanup(metricsMu.Unlock)

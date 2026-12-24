@@ -593,6 +593,24 @@ func (s *GuestsSuite) TestClaimingAGuestMovesTheirConversationsOntoTheAccount() 
 		"the conversation is the account's now")
 }
 
+// A session this process still holds is listed as the account's once the guest is claimed, as its
+// row is, rather than as the guest's it was opened by.
+func (s *GuestsSuite) TestAClaimedGuestsHeldSessionIsListedAsTheAccounts() {
+	guest, account := s.recordGuest(), s.data.createUser()
+	held := s.data.signedInAs(guest).createSession(textSession(nil))
+	s.Require().Eventually(func() bool {
+		return slices.Contains(ids(s.serverClient.querySessions(SessionQuery{}).Items), held.Id)
+	}, settleFor, 20*time.Millisecond, "the conversation was never written down")
+
+	s.claim(guest, account.userID)
+
+	listed := s.serverClient.querySessions(SessionQuery{}).Items
+	at := slices.IndexFunc(listed, func(one Session) bool { return one.Id == held.Id })
+	s.Require().NotEqual(-1, at, "the session is listed")
+	s.Equal(account.userID, value(listed[at].OwnerUserId))
+	s.Equal(held.UserId, listed[at].UserId, "the agent's user does not move")
+}
+
 func (s *GuestsSuite) TestTheGuestNoLongerOwnsWhatTheyTalkedAbout() {
 	guest := s.recordGuest()
 	talked := s.talked(guest)

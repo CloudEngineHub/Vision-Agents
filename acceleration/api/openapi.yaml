@@ -10124,6 +10124,10 @@ components:
           $ref: '#/components/schemas/SessionMode'
         model_overwrites:
           $ref: '#/components/schemas/ModelOverwrites'
+        owner_user_id:
+          description: The ID of the user that owns the session. It is absent if no user owns the session.
+          readOnly: true
+          type: string
         pinned_at:
           description: The time when the session was pinned. It is absent if the session is not pinned.
           format: date-time
@@ -10170,7 +10174,7 @@ components:
           $ref: '#/components/schemas/CallUsage'
           description: The usage of all models of the conversation, for text and speech, after the conversation ends. Only a server-side caller gets it.
         user_id:
-          description: The user ID that the agent used to join the call. This user does not own the session.
+          description: 'The user ID that the agent used to join the call. This user does not own the session: owner_user_id is the owner. It is empty if the router did not record this user for the session.'
           type: string
         video:
           $ref: '#/components/schemas/SessionVideo'

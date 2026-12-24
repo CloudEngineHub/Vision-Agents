@@ -3,12 +3,15 @@
 package api
 
 import (
+	"context"
+	"net/http"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
 // SessionGetSuite covers reading one session back, running or ended, held by this process or
@@ -56,6 +59,30 @@ func (s *SessionGetSuite) TestOnlyItsUserReadsAConversationThatEndedUnwatched() 
 
 	s.Equal(Ended, alice.getSession(opened.Id).State)
 	s.assertDoesNotReach(s.data.createUser(), opened.Id)
+}
+
+// A backend that reads or resumes a guest's ended conversation, still held here, after the guest
+// was claimed is told it is the account's, as its row and the list say.
+func (s *SessionGetSuite) TestAClaimedGuestsHeldSessionIsReadAndResumedAsTheAccounts() {
+	guestID, account := guestPrefix+s.utils.uuid(), s.data.createUser()
+	s.Require().NoError(s.store.Users.InsertGuest(context.Background(), &store.User{
+		ID: guestID, CustomerID: s.customerID(), Name: "Guest",
+	}))
+	opened := s.endedUnwatched(s.signedIn(auth.KindGuest, guestID, guest))
+	s.Require().Eventually(func() bool {
+		return slices.Contains(ids(s.serverClient.querySessions(SessionQuery{}).Items), opened.Id)
+	}, settleFor, 20*time.Millisecond, "the conversation was never written down")
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/guests/claim",
+		ClaimGuestRequest{GuestId: guestID, UserId: account.userID}, nil))
+
+	read := s.serverClient.getSession(opened.Id)
+	s.Equal(account.userID, value(read.OwnerUserId), "read")
+	s.Equal(opened.UserId, read.UserId, "read")
+	var resumed Session
+	s.Require().Equal(http.StatusOK,
+		s.serverClient.do(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/resume", map[string]any{}, &resumed))
+	s.Equal(account.userID, value(resumed.OwnerUserId), "resumed")
+	s.Equal(opened.UserId, resumed.UserId, "resumed")
 }
 
 // endedUnwatched is a text conversation of caller's that was watched, let go and ended by its

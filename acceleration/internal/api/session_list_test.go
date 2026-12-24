@@ -9,6 +9,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 )
 
 type SessionListSuite struct {
@@ -218,6 +220,68 @@ func (s *SessionListSuite) TestAStoppedSessionIsListedWithWhenItEnded() {
 		}
 		return false
 	}, 5*time.Second, 20*time.Millisecond, "the closed session was never listed as closed")
+}
+
+// A session a backend opened for a user reports the user the agent joined as in user_id and the
+// user it belongs to in owner_user_id, on every read, whether the process that answers still holds
+// it or reads it from its row.
+func (s *SessionListSuite) TestASessionReportsTheAgentsUserAndItsOwnerWhileLiveAndAfterItEnds() {
+	owner := s.data.createUser()
+	backend := s.serverClient.actingFor(owner)
+	joined := "support-bot-" + s.utils.uuid()
+	name := "support-" + s.utils.uuid()
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/configs",
+		map[string]any{"name": name, "identity": map[string]any{"user_id": joined}}, nil))
+	request := textSession(nil)
+	request.Agent = &name
+	opened := backend.createSession(request)
+	s.Equal(joined, opened.UserId, "created")
+	s.Equal(owner.userID, value(opened.OwnerUserId), "created")
+
+	s.assertReports(opened.Id, joined, owner.userID, backend, owner)
+	backend.stopSession(opened.Id)
+	s.Require().Eventually(func() bool {
+		return slices.Equal([]string{opened.Id}, s.listed(map[string]any{"state": "ended"}))
+	}, settleFor, 20*time.Millisecond, "the stopped session was never listed as ended")
+	s.assertReports(opened.Id, joined, owner.userID, backend, owner, s.serverClient)
+
+	var resumed Session
+	s.Require().Equal(http.StatusOK,
+		backend.do(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/resume", map[string]any{}, &resumed))
+	s.Equal(joined, resumed.UserId, "resumed")
+	s.Equal(owner.userID, value(resumed.OwnerUserId), "resumed")
+	s.assertReports(opened.Id, joined, owner.userID, backend, owner)
+}
+
+// A session no user owns has no owner_user_id, and still reports the user the agent joined as.
+func (s *SessionListSuite) TestASessionNoUserOwnsHasNoOwner() {
+	opened := s.serverClient.createSession(textSession(nil))
+
+	s.Nil(opened.OwnerUserId, "created")
+	s.assertReports(opened.Id, session.DefaultUserID, "", s.serverClient)
+	s.serverClient.stopSession(opened.Id)
+	s.Require().Eventually(func() bool {
+		return slices.Equal([]string{opened.Id}, s.listed(map[string]any{"state": "ended"}))
+	}, settleFor, 20*time.Millisecond, "the stopped session was never listed as ended")
+	s.assertReports(opened.Id, session.DefaultUserID, "", s.serverClient)
+}
+
+// assertReports checks, more than once, that each reader lists, reads and updates session id with
+// joined as its user_id and owner as its owner_user_id.
+func (s *SessionListSuite) assertReports(id, joined, owner string, readers ...*testClient) {
+	title := "Renamed " + s.utils.uuid()
+	for range 3 {
+		for _, reader := range readers {
+			listed := reader.querySessions(SessionQuery{}).Items
+			s.Require().Equal([]string{id}, ids(listed))
+			read := reader.getSession(id)
+			updated := reader.updateSession(id, UpdateSessionRequest{Title: &title})
+			for kind, rendered := range map[string]Session{"listed": listed[0], "read": read, "updated": updated} {
+				s.Equal(joined, rendered.UserId, kind)
+				s.Equal(owner, value(rendered.OwnerUserId), kind)
+			}
+		}
+	}
 }
 
 func (s *SessionListSuite) TestTheDocumentedQueriesAnswer() {

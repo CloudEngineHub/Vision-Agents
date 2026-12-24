@@ -264,6 +264,9 @@ func (s *Server) getSession(ctx context.Context, request *getSessionRequest) (*g
 		}
 		row = &written
 	}
+	// The row's owner wins over the held spec's, as mergeStored says, and a backend has read the
+	// row by now. A device reaches a held session only as the spec's owner.
+	rendered.OwnerUserId = optional(row.UserID)
 	call, err := s.latestCall(ctx, *row)
 	if err != nil {
 		s.logger.Warn("could not read a session's latest call", "session", request.Id, "error", err)
@@ -1141,7 +1144,7 @@ func renderStoredSession(row store.AgentSession, call store.Call) Session {
 		Id:        row.ID,
 		CallId:    call.CallID,
 		CallType:  call.CallType,
-		UserId:    row.UserID,
+		UserId:    call.AgentUserID,
 		AgentId:   row.AgentID,
 		State:     Live,
 		CreatedAt: row.CreatedAt,
@@ -1169,6 +1172,9 @@ func mergeStored(rendered *Session, row *store.AgentSession) {
 	if rendered.Modality == "" {
 		rendered.Modality = SessionModality(row.Modality)
 	}
+	// The row's owner wins over the held spec's, since claiming a guest moves the row and not the
+	// session a process holds.
+	rendered.OwnerUserId = optional(row.UserID)
 	if row.AgentName != "" {
 		rendered.Agent = &row.AgentName
 	}

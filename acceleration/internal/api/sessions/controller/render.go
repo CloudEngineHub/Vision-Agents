@@ -27,6 +27,7 @@ func RenderSession(serverSide bool, found *session.Session) payload.Session {
 		Modality:  payload.SessionModality(found.Modality()),
 		CreatedAt: found.CreatedAt(),
 	}
+	rendered.OwnerUserId = schema.Optional(spec.Caller.UserID)
 	if found.CapturesVideo() {
 		rendered.Video = &schema.SessionVideo{Source: &spec.VideoSource, MaxFrames: &spec.VideoMaxFrames}
 	}

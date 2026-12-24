@@ -3,6 +3,8 @@
 package store
 
 import (
+	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"strings"
@@ -354,12 +356,148 @@ func (s *StoreSuite) TestACustomerClientNeitherReplacesNorDeletesTheOperatorsOne
 // managedClient puts the app the router created for the customer at the connector, with its
 // provider app and a sealed signing secret, and returns it as stored.
 func (s *StoreSuite) managedClient(customerID, connectorID, providerAppID string) ConnectorOAuthClient {
+	return s.eventsClient(customerID, connectorID, providerAppID, "")
+}
+
+// eventsClient is managedClient for a record put with an events id; eventsID may be empty.
+func (s *StoreSuite) eventsClient(customerID, connectorID, providerAppID, eventsID string) ConnectorOAuthClient {
 	return s.oauthClient(customerID, connectorID, func(c *ConnectorOAuthClient) {
 		c.Registration = core.ClientManaged
 		c.ProviderAppID = providerAppID
 		c.SigningSecretSealed = []byte("sealed signing secret of " + providerAppID)
 		c.SigningKEKVersion = 1
+		c.EventsID = eventsID
 	})
+}
+
+func (s *StoreSuite) TestARecordIsFoundByItsEventsIDAtItsConnectorOnly() {
+	acme := s.eventsClient("acme-app", "acme_chat", "A012ABCD0A0", rand.Text())
+	globex := s.eventsClient("globex-app", "acme_chat", "A0GLOBEX", rand.Text())
+
+	found, err := s.store.ConnectorOAuthClients.GetByEventsID(s.ctx, "acme_chat", acme.EventsID)
+	s.Require().NoError(err)
+	s.Equal("acme-app", found.CustomerID)
+	s.Equal(acme.EventsID, found.EventsID)
+	s.Equal([]byte("sealed signing secret of A012ABCD0A0"), found.SigningSecretSealed)
+	found, err = s.store.ConnectorOAuthClients.GetByEventsID(s.ctx, "acme_chat", globex.EventsID)
+	s.Require().NoError(err)
+	s.Equal("globex-app", found.CustomerID)
+	_, err = s.store.ConnectorOAuthClients.GetByEventsID(s.ctx, "acme_other", acme.EventsID)
+	s.ErrorIs(err, ErrNoConnectorOAuthClient, "an events id is the connector's")
+	_, err = s.store.ConnectorOAuthClients.GetByEventsID(s.ctx, "acme_chat", rand.Text())
+	s.ErrorIs(err, ErrNoConnectorOAuthClient)
+}
+
+func (s *StoreSuite) TestAFailedReadByEventsIDIsNotARecord() {
+	acme := s.eventsClient("acme-app", "acme_chat", "A012ABCD0A0", rand.Text())
+	ctx, cancel := context.WithCancel(s.ctx)
+	cancel()
+
+	_, err := s.store.ConnectorOAuthClients.GetByEventsID(ctx, "acme_chat", acme.EventsID)
+
+	s.Require().Error(err)
+	s.NotErrorIs(err, ErrNoConnectorOAuthClient, "a failed read is not a missing record")
+}
+
+// A record with an events id is found only by that id. The provider app's old URL finds the one
+// record that has none.
+func (s *StoreSuite) TestARecordWithAnEventsIDIsNotFoundByItsProviderApp() {
+	s.eventsClient("acme-app", "acme_chat", "A012ABCD0A0", rand.Text())
+
+	_, err := s.store.ConnectorOAuthClients.GetByProviderApp(s.ctx, "acme_chat", "A012ABCD0A0")
+	s.ErrorIs(err, ErrNoConnectorOAuthClient)
+
+	s.eventsClient("globex-app", "acme_chat", "A012ABCD0A0", "")
+	found, err := s.store.ConnectorOAuthClients.GetByProviderApp(s.ctx, "acme_chat", "A012ABCD0A0")
+	s.Require().NoError(err)
+	s.Equal("globex-app", found.CustomerID)
+	s.Empty(found.EventsID)
+}
+
+func (s *StoreSuite) TestRecordsWithEventsIDsMayNameTheSameProviderApp() {
+	acme := s.eventsClient("acme-app", "acme_chat", "A012ABCD0A0", rand.Text())
+	globex := s.eventsClient("globex-app", "acme_chat", "A012ABCD0A0", rand.Text())
+
+	for customer, record := range map[string]ConnectorOAuthClient{"acme-app": acme, "globex-app": globex} {
+		found, err := s.store.ConnectorOAuthClients.GetByEventsID(s.ctx, "acme_chat", record.EventsID)
+		s.Require().NoError(err)
+		s.Equal(customer, found.CustomerID)
+		s.Equal("A012ABCD0A0", found.ProviderAppID)
+	}
+}
+
+// An events id finds one record, so a second record cannot be put with it.
+func (s *StoreSuite) TestTwoRecordsCannotShareAnEventsID() {
+	acme := s.eventsClient("acme-app", "acme_chat", "A012ABCD0A0", rand.Text())
+	s.oauthConnector("acme_chat", everyPreregistration)
+
+	_, err := s.store.ConnectorOAuthClients.Upsert(s.ctx, &ConnectorOAuthClient{
+		CustomerID: "globex-app", ConnectorID: "acme_chat", Registration: core.ClientCustomer, ClientID: "globex-client",
+		ProviderAppID: "A0GLOBEX", EventsID: acme.EventsID,
+	})
+
+	s.Require().Error(err)
+	_, err = s.store.ConnectorOAuthClients.Get(s.ctx, "globex-app", "acme_chat")
+	s.ErrorIs(err, ErrNoConnectorOAuthClient, "nothing was stored")
+	found, err := s.store.ConnectorOAuthClients.GetByEventsID(s.ctx, "acme_chat", acme.EventsID)
+	s.Require().NoError(err)
+	s.Equal("acme-app", found.CustomerID)
+}
+
+func (s *StoreSuite) TestAPutNeverChangesAStoredEventsID() {
+	stored := s.eventsClient("acme-app", "acme_chat", "A012ABCD0A0", rand.Text())
+
+	for _, put := range []struct{ providerAppID, eventsID string }{
+		{"A012ABCD0A0", rand.Text()}, {"A012ABCD0A0", ""}, {"A0MOVED", rand.Text()}, {"A0AGAIN", ""},
+	} {
+		again := s.eventsClient("acme-app", "acme_chat", put.providerAppID, put.eventsID)
+		s.Equal(stored.EventsID, again.EventsID, "the put hands back the id the record has")
+		found, err := s.store.ConnectorOAuthClients.Get(s.ctx, "acme-app", "acme_chat")
+		s.Require().NoError(err)
+		s.Equal(stored.EventsID, found.EventsID)
+		s.Equal(put.providerAppID, found.ProviderAppID)
+	}
+}
+
+// A secret rotated on a record without an events id leaves it at the URL set up at the
+// provider, even when the put brings an events id.
+func (s *StoreSuite) TestAPutOfTheSameProviderAppKeepsARecordWithoutAnEventsID() {
+	s.eventsClient("acme-app", "acme_chat", "A012ABCD0A0", "")
+
+	again := s.eventsClient("acme-app", "acme_chat", "A012ABCD0A0", rand.Text())
+
+	s.Empty(again.EventsID, "the put hands back the id the record has")
+	found, err := s.store.ConnectorOAuthClients.GetByProviderApp(s.ctx, "acme_chat", "A012ABCD0A0")
+	s.Require().NoError(err)
+	s.Equal("acme-app", found.CustomerID)
+	s.Empty(found.EventsID)
+}
+
+func (s *StoreSuite) TestAPutOfAnotherProviderAppWithAnEventsIDMovesARecordWithoutOne() {
+	s.eventsClient("acme-app", "acme_chat", "A012ABCD0A0", "")
+	eventsID := rand.Text()
+
+	moved := s.eventsClient("acme-app", "acme_chat", "A0MOVED", eventsID)
+
+	s.Equal(eventsID, moved.EventsID)
+	found, err := s.store.ConnectorOAuthClients.GetByEventsID(s.ctx, "acme_chat", eventsID)
+	s.Require().NoError(err)
+	s.Equal("acme-app", found.CustomerID)
+	s.Equal("A0MOVED", found.ProviderAppID)
+	_, err = s.store.ConnectorOAuthClients.GetByProviderApp(s.ctx, "acme_chat", "A0MOVED")
+	s.ErrorIs(err, ErrNoConnectorOAuthClient)
+}
+
+func (s *StoreSuite) TestAPutOfAnotherProviderAppWithoutAnEventsIDLeavesARecordWithoutOne() {
+	s.eventsClient("acme-app", "acme_chat", "A012ABCD0A0", "")
+
+	moved := s.eventsClient("acme-app", "acme_chat", "A0MOVED", "")
+
+	s.Empty(moved.EventsID)
+	found, err := s.store.ConnectorOAuthClients.GetByProviderApp(s.ctx, "acme_chat", "A0MOVED")
+	s.Require().NoError(err)
+	s.Equal("acme-app", found.CustomerID)
+	s.Empty(found.EventsID)
 }
 
 func (s *StoreSuite) TestAManagedClientKeepsItsProviderAppAndSigningSecret() {
@@ -619,14 +757,24 @@ func (s *StoreSuite) TestARecordWithNeitherAClientIDNorASigningSecretIsRefused()
 	s.ErrorIs(err, ErrNoConnectorOAuthClient, "nothing was stored")
 }
 
-// The CHECK holds what the store checks for a writer that skips it, such as a later
-// migration's backfill.
-func (s *StoreSuite) TestTheTableRefusesARowWithNeitherAClientIDNorASigningSecret() {
+// The CHECK refuses a row that has nothing to find or sign it by, for a writer that skips the
+// store, such as a later migration's backfill.
+func (s *StoreSuite) TestTheTableRefusesARowWithNoClientIDSigningSecretOrProviderApp() {
+	_, err := s.store.GlobalDB().ExecContext(s.ctx, `INSERT INTO connector_oauth_clients
+    (customer_id, connector_id, registration, client_id, provider_app_id) VALUES (?, 'acme_line', 'customer', '', '')`,
+		"acme-"+newID())
+
+	s.ErrorContains(err, "connector_oauth_clients_client_or_signing_secret")
+}
+
+// Some providers give the signing secret only after the events URL is set at them, so the
+// table takes a row that names only its provider app.
+func (s *StoreSuite) TestTheTableTakesARowWithOnlyAProviderApp() {
 	_, err := s.store.GlobalDB().ExecContext(s.ctx, `INSERT INTO connector_oauth_clients
     (customer_id, connector_id, registration, client_id, provider_app_id) VALUES (?, 'acme_line', 'customer', '', ?)`,
 		"acme-"+newID(), "line-"+newID())
 
-	s.ErrorContains(err, "connector_oauth_clients_client_or_signing_secret")
+	s.NoError(err)
 }
 
 func (s *StoreSuite) TestConnectorOAuthClientQueryBudgets() {
@@ -642,6 +790,21 @@ func (s *StoreSuite) TestConnectorOAuthClientQueryBudgets() {
 		_, err := s.store.ConnectorOAuthClients.GetByProviderApp(s.ctx, "acme_chat", "A012ABCD0A0")
 		s.Require().NoError(err)
 	}), "GetByProviderApp")
+	withEventsID := s.eventsClient("globex-app", "acme_chat", "A012ABCD0A0", rand.Text())
+	s.Equal(1, s.countQueries(func() {
+		_, err := s.store.ConnectorOAuthClients.GetByEventsID(s.ctx, "acme_chat", withEventsID.EventsID)
+		s.Require().NoError(err)
+	}), "GetByEventsID")
+	s.Zero(s.countQueries(func() {
+		_, err := s.store.ConnectorOAuthClients.GetByEventsID(s.ctx, "acme_chat", "")
+		s.Require().Error(err)
+		s.NotErrorIs(err, ErrNoConnectorOAuthClient, "an empty events id is the caller's mistake, not a missing record")
+	}), "GetByEventsID without an events id")
+	s.Zero(s.countQueries(func() {
+		_, err := s.store.ConnectorOAuthClients.GetByEventsID(s.ctx, "", withEventsID.EventsID)
+		s.Require().Error(err)
+		s.NotErrorIs(err, ErrNoConnectorOAuthClient, "an empty connector id is the caller's mistake, not a missing record")
+	}), "GetByEventsID without a connector id")
 	s.Equal(1, s.countQueries(func() {
 		_, err := s.store.ConnectorOAuthClients.RewrapSecret(s.ctx, "acme-app", "acme_chat", managed.SecretSealed, []byte("rewrapped"), 2, nil)
 		s.Require().NoError(err)

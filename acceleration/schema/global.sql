@@ -670,6 +670,7 @@ TABLE connector_oauth_clients
     connector_id text NOT NULL
     created_at timestamp with time zone NOT NULL DEFAULT now()
     customer_id text NOT NULL
+    events_id text
     kek_version integer NOT NULL DEFAULT 0
     provider_app_id text NOT NULL DEFAULT ''::text
     registration text NOT NULL
@@ -680,12 +681,13 @@ TABLE connector_oauth_clients
     signing_secret_sealed bytea NOT NULL DEFAULT '\x'::bytea
     stream_app_pk bigint
     updated_at timestamp with time zone NOT NULL DEFAULT now()
-    CONSTRAINT connector_oauth_clients_client_or_signing_secret CHECK (((client_id <> ''::text) OR (signing_secret_sealed <> '\x'::bytea)))
+    CONSTRAINT connector_oauth_clients_client_or_signing_secret CHECK (((client_id <> ''::text) OR (signing_secret_sealed <> '\x'::bytea) OR (provider_app_id <> ''::text)))
     CONSTRAINT connector_oauth_clients_pkey PRIMARY KEY (customer_id, connector_id)
     CONSTRAINT connector_oauth_clients_secret CHECK ((((secret_sealed = '\x'::bytea) AND (kek_version = 0)) OR ((secret_sealed <> '\x'::bytea) AND (kek_version >= 1))))
     CONSTRAINT connector_oauth_clients_signing_secret CHECK ((((signing_secret_sealed = '\x'::bytea) AND (signing_kek_version = 0)) OR ((signing_secret_sealed <> '\x'::bytea) AND (signing_kek_version >= 1))))
     CONSTRAINT connector_oauth_clients_signing_secret_app CHECK (((signing_secret_sealed = '\x'::bytea) OR (provider_app_id <> ''::text)))
-    CREATE UNIQUE INDEX connector_oauth_clients_provider_app ON public.connector_oauth_clients USING btree (connector_id, provider_app_id) WHERE (provider_app_id <> ''::text)
+    CREATE UNIQUE INDEX connector_oauth_clients_events_id ON public.connector_oauth_clients USING btree (events_id) WHERE (events_id IS NOT NULL)
+    CREATE UNIQUE INDEX connector_oauth_clients_provider_app ON public.connector_oauth_clients USING btree (connector_id, provider_app_id) WHERE ((provider_app_id <> ''::text) AND (events_id IS NULL))
 
 TABLE connector_scope_subsets
     connector_id text NOT NULL

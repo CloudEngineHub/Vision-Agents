@@ -164,6 +164,55 @@ func (s *MigrateSuite) TestTheSessionLogAndCampaignAttemptIndexesStepBackAndForw
 	s.True(attempts)
 }
 
+// Rows stored before this migration keep every value and get no events id. Stepping back restores
+// the provider app index and the CHECK they had.
+func (s *MigrateSuite) TestTheEventsIDMigrationKeepsStoredRecordsAndStepsBack() {
+	const before, eventsID = int64(20270301010530), int64(20270301010900)
+	opened, err := Open(s.emptyDatabase("events_id"))
+	s.Require().NoError(err)
+	defer opened.Close()
+	s.upTo(opened, globalSet, before)
+	_, err = opened.global.ExecContext(s.ctx, `INSERT INTO connector_oauth_clients
+		(customer_id, connector_id, registration, client_id, secret_sealed, kek_version, provider_app_id,
+		 signing_secret_sealed, signing_kek_version, stream_app_pk, created_at, updated_at) VALUES
+		('acme-app', 'slack_bot', 'managed', 'acme-client', 'sealed', 1, 'A012ABCD0A0', 'signing', 1, 4242, '2026-11-02 10:00:00Z', '2026-11-03 10:00:00Z'),
+		('globex-app', 'github', 'customer', 'globex-client', '', 0, '', '', 0, NULL, '2026-11-04 10:00:00Z', '2026-11-04 10:00:00Z'),
+		('initech-app', 'linq', 'customer', '', '', 0, 'initech-line', 'signing', 2, NULL, '2026-11-05 10:00:00Z', '2026-11-06 10:00:00Z')`)
+	s.Require().NoError(err)
+	rows := func(columns string) string {
+		var stored string
+		s.Require().NoError(opened.global.QueryRowContext(s.ctx, `SELECT jsonb_agg(`+columns+` ORDER BY customer_id)::text
+			FROM connector_oauth_clients c`).Scan(&stored))
+		return stored
+	}
+	definitions := func() (index, check string) {
+		s.Require().NoError(opened.global.QueryRowContext(s.ctx, `SELECT pg_get_indexdef('connector_oauth_clients_provider_app'::regclass),
+			(SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'connector_oauth_clients_client_or_signing_secret')`).
+			Scan(&index, &check))
+		return index, check
+	}
+	stored := rows("to_jsonb(c)")
+	oldIndex, oldCheck := definitions()
+
+	s.upTo(opened, globalSet, eventsID)
+	s.JSONEq(stored, rows("to_jsonb(c) - 'events_id'"), "no stored value changes")
+	s.JSONEq(`[null, null, null]`, rows("c.events_id"), "no stored record gets an events id")
+	index, check := definitions()
+	s.Equal(`CREATE UNIQUE INDEX connector_oauth_clients_provider_app ON public.connector_oauth_clients USING btree (connector_id, provider_app_id) WHERE ((provider_app_id <> ''::text) AND (events_id IS NULL))`, index)
+	s.Equal(`CHECK (((client_id <> ''::text) OR (signing_secret_sealed <> '\x'::bytea) OR (provider_app_id <> ''::text)))`, check)
+
+	versions, err := database.NewStore(database.DialectPostgres, globalSet.table)
+	s.Require().NoError(err)
+	provider, err := goose.NewProvider("", opened.global.DB, globalSet.files, goose.WithStore(versions))
+	s.Require().NoError(err)
+	_, err = provider.ApplyVersion(s.ctx, eventsID, false)
+	s.Require().NoError(err)
+	index, check = definitions()
+	s.Equal(oldIndex, index)
+	s.Equal(oldCheck, check)
+	s.JSONEq(stored, rows("to_jsonb(c)"), "stepping back leaves the rows as they were")
+}
+
 // Every database deployed before the squash ran the whole history, so it holds the initial
 // migration's schema and starts as it is.
 func (s *MigrateSuite) TestADatabaseThatRanTheSquashedHistoryStartsAsItIs() {

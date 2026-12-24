@@ -4,14 +4,21 @@
 --
 -- KEYS[1] is the hash and ARGV[1] the calling router's id; then pairs of usage id and value:
 -- "<micros>:<ttl ms>" puts this router's field for that id, to expire ttl from now, and an
--- empty value drops it.
+-- empty value drops it. KEYS[2], when given, is the hash of the routers' totals under the same
+-- key (totals.lua, which runs before this file): ARGV[2] is then this router's total there, and
+-- the pairs start at ARGV[3].
 --
 -- It drops the expired fields, applies the changes, keeps the hash until its last field
 -- expires, and returns what the other routers hold and how many fields are live.
 local time = redis.call('TIME')
 local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 local me = ARGV[1]
-for i = 2, #ARGV, 2 do
+local first = 2
+if KEYS[2] then
+	writeTotal(KEYS[2], me, ARGV[2], now)
+	first = 3
+end
+for i = first, #ARGV, 2 do
 	local field, value = ARGV[i] .. ':' .. me, ARGV[i + 1]
 	if value == '' then
 		redis.call('HDEL', KEYS[1], field)

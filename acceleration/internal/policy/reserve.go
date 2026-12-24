@@ -18,7 +18,10 @@ import (
 //go:embed reserve.lua
 var reserveSource string
 
-var reserveScript = redisscript.New(reserveSource)
+// reserveLua is the script a reservation runs. totals.lua comes first, as in holdsLua.
+var reserveLua = totalsSource + reserveSource
+
+var reserveScript = redisscript.New(reserveLua)
 
 // reserveTimeout bounds a reservation's round trip to the shared Redis. It is half of
 // flushTimeout because a call waits on it before its work starts. A variable only so a timing test

@@ -35,6 +35,11 @@ var errUnshared = uncheckedWith(ErrSpendCheckUnavailable, "the router cannot che
 // counters: hold:{<organization>}:<subject>:<ids>.
 const holdPrefix = "hold"
 
+// holdTotalsPrefix starts the key of the routers' totals of a subject's shared holds.
+// The key ends like the hold key, so both keys of one script call are in the same cluster slot:
+// holdtotal:{<organization>}:<subject>:<ids>.
+const holdTotalsPrefix = "holdtotal"
+
 // flushTimeout bounds one round trip of the flush, and of the refresh, each of at most
 // flushChunk keys, so a router in use by many organizations never sends one unbounded pipeline.
 const (
@@ -52,7 +57,14 @@ const reasonUnshared = "holds_unshared"
 //go:embed holds.lua
 var holdsSource string
 
-var holdsScript = redisscript.New(holdsSource)
+//go:embed totals.lua
+var totalsSource string
+
+// holdsLua is the script the flush runs. totals.lua comes first, since it defines writeTotal,
+// which holds.lua calls.
+var holdsLua = totalsSource + holdsSource
+
+var holdsScript = redisscript.New(holdsLua)
 
 var (
 	holdsFlushed = promauto.NewCounter(prometheus.CounterOpts{
@@ -211,6 +223,16 @@ func HoldKey(ref usage.SubjectRef) string {
 // holdKey is the key of a subject's shared holds, from the key of its counters.
 func holdKey(counter string) string {
 	return holdPrefix + strings.TrimPrefix(counter, usage.CounterPrefix)
+}
+
+// HoldTotalsKey is the key of the routers' totals of a subject's shared holds.
+func HoldTotalsKey(ref usage.SubjectRef) string {
+	return totalsKey(HoldKey(ref))
+}
+
+// totalsKey is the key of the routers' totals beside a key of shared holds.
+func totalsKey(hold string) string {
+	return holdTotalsPrefix + strings.TrimPrefix(hold, holdPrefix)
 }
 
 // grantKey is the key of a grant's shared holds, in its organization's slot.

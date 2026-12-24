@@ -214,3 +214,12 @@ func TestPastWhatTheProcessRemembersAFoldedIDIsHeldUntilItsFoldsTimer(t *testing
 	spendAs(e, id, 5)
 	require.EqualValues(t, 10, acct.held, "recorded again it is held twice: more refused, never less")
 }
+
+func TestATotalsKeyIsInTheSlotOfItsHolds(t *testing.T) {
+	user := usage.SubjectRef{OrganizationID: heldOrg, Subject: usage.SubjectUser, AppID: "app-1", UserID: "u-1"}
+
+	require.Equal(t, "holdtotal:{org-1}:user:app-1|u-1", HoldTotalsKey(user))
+	require.Equal(t, "holdtotal:{org-1}:user:app-1|u-1", totalsKey(holdKey(user.Key(usage.CounterPrefix))),
+		"the key from a counter's hold key is the subject's")
+	require.Equal(t, "holdtotal:{org-1}:grant:7", totalsKey(grantKey(heldOrg, 7)))
+}

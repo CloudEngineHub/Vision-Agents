@@ -718,7 +718,7 @@ func (s *PolicySuite) TestAGrantHeldOnOneRouterIsHeldOnEvery() {
 // NOSCRIPT, so the write the test waits for never lands.
 func (s *PolicySuite) loadScripts() {
 	client := s.direct()
-	for _, source := range []string{holdsSource, reserveSource} {
+	for _, source := range []string{holdsLua, reserveLua} {
 		s.Require().NoError(client.Do(s.ctx, client.B().ScriptLoad().Script(source).Build()).Error())
 	}
 }

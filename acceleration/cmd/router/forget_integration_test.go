@@ -250,11 +250,11 @@ func (s *ForgetUserSuite) spendOf(app string) [4]int64 {
 	return spend
 }
 
-// userKeys are app's user's holds and every day's quota buckets in the routers' Redis, written
-// here, and their counter in the usage service's, which shipping their rows mirrored.
+// userKeys writes the user's holds, the routers' totals of those holds and every day's quota buckets into the routers' Redis.
+// It returns those keys and the key of the user's counter in the usage service's Redis, which this function does not write: shipping the user's rows creates it.
 func (s *ForgetUserSuite) userKeys(app, user string) (routers, counters []string) {
 	ref := usageservice.SubjectRef{OrganizationID: s.organization, Subject: usageservice.SubjectUser, AppID: app, UserID: user}
-	routers = append([]string{policy.HoldKey(ref)}, quota.UserKeys(app, user, time.Now())...)
+	routers = append([]string{policy.HoldKey(ref), policy.HoldTotalsKey(ref)}, quota.UserKeys(app, user, time.Now())...)
 	for _, key := range routers {
 		s.Require().NoError(s.routers.Do(s.ctx, s.routers.B().Hset().Key(key).FieldValue().FieldValue("messages", "3").Build()).Error())
 	}
@@ -484,7 +484,7 @@ func (s *ForgetUserSuite) TestForgettingAUserClearsTheirCountersPolicyAndLimits(
 	replacement := s.forgottenAs(out)
 	s.Zero(s.present(s.routers, routers), "their holds and quota buckets")
 	s.Zero(s.present(s.counters, counters), "their spend counter")
-	s.Contains(out, "redis: 11 keys deleted")
+	s.Contains(out, "redis: 12 keys deleted")
 	s.Equal(userRows{appLimits: 1, resetUsers: []string{replacement}, grantUsers: []string{replacement},
 		campaignUser: []string{replacement}}, s.userRows(s.app, person), "the app's limit for every user is what applies now")
 	s.Contains(out, "shared database: 1 policies and 1 limits deleted; 1 resets, 1 grants and 1 campaigns rewritten")
@@ -554,7 +554,7 @@ func (s *ForgetUserSuite) TestADryRunChangesNothing() {
 	out := s.forget(s.app, person, "--dry-run")
 
 	s.Equal("dry run, nothing is changed\nscheduled tasks: 1 to delete, 0 recorded changes to redact\nrequests: 2 rows\ncall legs: 0 rows\n"+
-		"branch snapshots: 0 messages to delete\nagent logs: 0 to delete\nusage service: 2 events, 4 windows\nredis: 11 keys\n"+
+		"branch snapshots: 0 messages to delete\nagent logs: 0 to delete\nusage service: 2 events, 4 windows\nredis: 12 keys\n"+
 		"shared database: 1 policies and 1 limits to delete; 1 resets, 1 grants and 1 campaigns to rewrite\n"+
 		"links: 0 phone links, 0 channel link codes and 0 profiles to delete; 0 contacts to unlink; 0 claimed guests to rewrite\n", out)
 	s.Equal(person, s.requests()[id].UserID)
@@ -629,7 +629,7 @@ func (s *ForgetUserSuite) TestARunWhoseRedisDialStallsIsRunAgain() {
 	out := s.forget(s.app, person, "--dry-run")
 
 	s.Contains(out, "requests: 2 rows\n")
-	s.Contains(out, "redis: 11 keys\n", "the Redis was reached on the second run")
+	s.Contains(out, "redis: 12 keys\n", "the Redis was reached on the second run")
 }
 
 func (s *ForgetUserSuite) TestARunWhoseUsageServiceIsGoneFailsAtOnce() {

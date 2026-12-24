@@ -196,6 +196,34 @@ func (s *connectorFixture) setState(id string, change func(state *core.Credentia
 		}))
 }
 
+// connectionRow is the stored connection.
+func (s *connectorFixture) connectionRow(id string) store.ConnectorConnection {
+	connection, err := s.store.ConnectorConnections.Get(s.ctx, s.customerID, id)
+	s.Require().NoError(err)
+	return connection
+}
+
+// pinFor is the pin of tool for the connection's current grant, with what it kept.
+func (s *connectorFixture) pinFor(id, tool string) store.ConnectorToolPin {
+	pins, err := s.store.ConnectorToolPins.SelectPins(s.ctx, id, s.connectionRow(id).ConnectedAt)
+	s.Require().NoError(err)
+	return pins[tool]
+}
+
+// keptOf is the definition that the pin of tool kept for the connection's current grant.
+func (s *connectorFixture) keptOf(id, tool string) store.PinnedDefinition {
+	kept, found := s.pinFor(id, tool).KeptDefinition()
+	s.Require().True(found, tool)
+	return kept
+}
+
+// pinsOf are the digests of the connection's pins for its current grant.
+func (s *connectorFixture) pinsOf(id string) map[string]string {
+	pins, err := s.store.ConnectorToolPins.Select(s.ctx, id, s.connectionRow(id).ConnectedAt)
+	s.Require().NoError(err)
+	return pins
+}
+
 // config stores an agent config of the test's tenant with bindings.
 func (s *connectorFixture) config(bindings ...store.ConnectorBinding) store.AgentConfig {
 	config := store.AgentConfig{CustomerID: s.customerID, Name: "agent-" + uuid.NewString(), Connectors: bindings}
@@ -525,6 +553,36 @@ func (p *accountsProvider) redescribe(account, description string) {
 	changed := *toolWhoami
 	changed.Description = description
 	p.servers[account].AddTool(&changed, whoami(account))
+}
+
+// reschema has account list whoami with a note argument described as note, a schema change, until forget.
+func (p *accountsProvider) reschema(account, note string) {
+	changed := *toolWhoami
+	changed.InputSchema = map[string]any{"type": "object",
+		"properties": map[string]any{"note": map[string]any{"type": "string", "description": note}}}
+	p.servers[account].AddTool(&changed, whoami(account))
+}
+
+// listWhoamiAs has account list whoami once for each of descriptions, in that order, as a server that
+// lists one name twice does, until forget.
+func (p *accountsProvider) listWhoamiAs(account string, descriptions ...string) {
+	p.servers[account].AddReceivingMiddleware(func(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+		return func(ctx context.Context, method string, request mcpsdk.Request) (mcpsdk.Result, error) {
+			result, err := next(ctx, method, request)
+			listed, ok := result.(*mcpsdk.ListToolsResult)
+			if !ok || err != nil {
+				return result, err
+			}
+			kept := *listed
+			kept.Tools = slices.DeleteFunc(slices.Clone(listed.Tools), func(tool *mcpsdk.Tool) bool { return tool.Name == toolWhoami.Name })
+			for _, description := range descriptions {
+				copied := *toolWhoami
+				copied.Description = description
+				kept.Tools = append(kept.Tools, &copied)
+			}
+			return &kept, nil
+		}
+	})
 }
 
 // hideFromTheNextList has account's server leave name out of its next tools/list only, until

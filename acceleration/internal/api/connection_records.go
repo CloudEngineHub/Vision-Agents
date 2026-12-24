@@ -87,13 +87,13 @@ type ConnectorAuditEvent struct {
 	Reason       string                    `json:"reason,omitempty" doc:"The reason for the event. For grant_created, the reason is consent or credentials. For a delete, it is deleted or user_deleted. For a grant that the provider ended, it is the reason from the provider, for example invalid_grant or revoked."`
 	Revision     int                       `json:"revision,omitempty" doc:"The revision of the credentials after the change. It is absent if the change has no revision, for example a delete."`
 	RequestID    string                    `json:"request_id,omitempty" doc:"The X-Request-Id of the API request that caused the event. For an event from a tool call of a session, it is the request that created the session. It is absent for an incognito session, and after a delete of the connections of the user."`
-	SessionID    string                    `json:"session_id,omitempty" doc:"The ID of the session whose tool call caused the event. It is absent for an incognito session, and after a delete of the connections of the user."`
+	SessionID    string                    `json:"session_id,omitempty" doc:"The ID of the session whose tool call caused the event. For tool_edit_taken, it is the session that took the edit when it opened, and it is absent for a validate. It is absent for an incognito session, and after a delete of the connections of the user."`
 	AttemptID    string                    `json:"attempt_id,omitempty" doc:"The ID of the authorization attempt of the consent. It is absent after a delete of the connections of the user."`
 	StatusCode   *int                      `json:"status_code,omitempty" doc:"For proxy_call, the HTTP status of the response of the provider. It is absent if the provider did not answer."`
 	LatencyMs    *int64                    `json:"latency_ms,omitempty" doc:"For proxy_call, the time in milliseconds until the response of the provider."`
 	Target       string                    `json:"target,omitempty" doc:"For proxy_call, the host that the call went to."`
 	CreatedAt    time.Time                 `json:"created_at"`
-	Tools        []ApprovedConnectionTool  `json:"tools,omitempty" doc:"For tool_reapproved, the approved tools, sorted by name. Each tool has the approved schema digest and the digest from before the approval. For tool_edit_taken, the tools that a validate pinned without an approval, sorted by name. Each tool also has its text before and after the edit."`
+	Tools        []ApprovedConnectionTool  `json:"tools,omitempty" doc:"For tool_reapproved, the approved tools, sorted by name. Each tool has the approved schema digest and the digest from before the approval. For tool_edit_taken, the tools that a validate or a session pinned without an approval, sorted by name. Each tool also has its text before and after the edit."`
 	Credential   *ConnectorAuditCredential `json:"credential,omitempty" doc:"The token fingerprints of a grant event. For grant_revoked, the tokens that ended. It is absent for proxy_call, token_export, tool_reapproved, tool_edit_taken, a delete of the connections of a user, a delete of a connector, and an auth scheme that has no token fingerprints."`
 }
 
@@ -116,7 +116,7 @@ func (*ConnectorAuditCredential) TransformSchema(_ huma.Registry, schema *huma.S
 
 func (*ConnectorAuditEvent) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
 	schema.Description = "An event in the connector audit: a grant of a connection, a token export, a direct " +
-		"call to the provider, a tool approval or a tool edit that a validate took. It does not contain a user ID or a provider account ID."
+		"call to the provider, a tool approval or a tool edit that a validate or a session took. It does not contain a user ID or a provider account ID."
 	return schema
 }
 
@@ -133,7 +133,7 @@ func (ConnectorAuditAction) Schema(registry huma.Registry) *huma.Schema {
 			"With proxy_call, a direct call went to the provider through the connection. "+
 			"With tool_reapproved, your backend approved tools with their current schemas (approveConnectionTools). "+
 			"The tools field has these tools. "+
-			"With tool_edit_taken, a validate pinned the changed tools of a custom connector at their new schema "+
+			"With tool_edit_taken, a validate or a session pinned the changed tools of a custom connector at their new schema "+
 			"without an approval. The tools field has these tools, with their text before and after the edit. "+
 			"A tool whose text is longer than 64 KiB has its digests only.",
 		store.AuditGrantCreated, store.AuditGrantRefreshed, store.AuditGrantRevoked, store.AuditTokenExport, store.AuditProxyCall,
@@ -193,7 +193,7 @@ func (s *Server) registerConnectionRecords(route *apirouting.Router) {
 		OperationID: "listConnectorAudit",
 		Summary:     "List the connector audit",
 		Description: "Lists the connector audit events of the app, newest first: grants, token exports, direct " +
-			"calls to providers, tool approvals and tool edits that a validate took. The router does not delete the events of a deleted connection from the audit. " +
+			"calls to providers, tool approvals and tool edits that a validate or a session took. The router does not delete the events of a deleted connection from the audit. " +
 			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{"200": {Description: "A page of audit rows"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
@@ -207,7 +207,7 @@ func (s *Server) registerConnectionRecords(route *apirouting.Router) {
 			"and their tool call records. If the connector sets revoke_on_delete, the router also asks the " +
 			"provider to revoke the grant. For each connection with a grant, the router adds a grant_revoked " +
 			"event to the audit. The audit events of these connections lose their request, session and attempt IDs, " +
-			"and the text of the tool edits that a validate took. " +
+			"and the text of the tool edits that a validate or a session took. " +
 			"The operation does not delete sessions. The tool calls and audit events of the connections of the app " +
 			"still contain the IDs of the sessions of the user. If the user has no connections, the response is a 204. " +
 			"A client device cannot call it.",

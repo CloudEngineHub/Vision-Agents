@@ -752,9 +752,9 @@ func (s *Server) checkConnection(ctx context.Context, connection store.Connector
 			return nil, err
 		}
 	}
-	// A session pins a tool (session.pinGrants). A validate pins a changed tool only for a custom
-	// connection that takes its server's tool edits. Any other changed tool stays left out until it
-	// is approved again.
+	// A session pins a tool when it first sees it (session.pinGrants). A changed tool is pinned
+	// again, by a validate or a session, only for a custom connection that takes its server's tool
+	// edits. Any other changed tool stays left out until it is approved again.
 	pins, err := s.store.ConnectorToolPins.SelectPins(ctx, connection.ID, resolved.ConnectedAt)
 	if err != nil {
 		return nil, err
@@ -769,17 +769,17 @@ func (s *Server) checkConnection(ctx context.Context, connection store.Connector
 	}
 	changed := changedTools(specs, pinDigests(pins), approved)
 	toolchanges.Count(definition.Manifest, changed)
-	takes := resolved.TakeToolEdits && strings.HasPrefix(resolved.ConnectorID, core.CustomPrefix)
+	takes := resolved.TakesToolEdits()
 	// An approve or another validate can move a pin between the read and the write. The take
 	// then writes nothing, so the pins are read again and what is still changed is taken once more.
 	for attempt := 0; takes && attempt < 2 && len(changed) > 0; attempt++ {
-		taking := takenTools(changed, specs, pins)
+		taking := store.TakenTools(changed, specs, pins)
 		if len(taking) == 0 {
 			// Every changed name is a tool the server lists twice, and the copy listed last is pinned already.
 			changed = nil
 			break
 		}
-		err := s.store.ConnectorToolPins.TakeToolEdits(ctx, resolved, core.CorrelationOf(ctx).RequestID, taking)
+		err := s.store.ConnectorToolPins.TakeToolEdits(ctx, resolved, core.Correlation{RequestID: core.CorrelationOf(ctx).RequestID}, taking)
 		switch {
 		case err == nil:
 			changed = nil
@@ -905,28 +905,6 @@ func specsByName(specs []core.ToolSpec) map[string]core.ToolSpec {
 		listed[spec.Name] = spec
 	}
 	return listed
-}
-
-// takenTools is each changed tool at the version listed now, with the definition its pin kept.
-// A server can list one name twice, and the pin move writes one pin for a name, so each name is
-// taken once, at the copy listed last. A name whose last copy is pinned already is not taken.
-// It leaves changed as it is, since the answer still reads it.
-func takenTools(changed []string, specs []core.ToolSpec, pins map[string]store.ConnectorToolPin) []store.ApprovedTool {
-	listed := specsByName(specs)
-	tools := make([]store.ApprovedTool, 0, len(changed))
-	for _, name := range slices.Compact(slices.Clone(changed)) {
-		spec, pin := listed[name], pins[name]
-		if spec.SchemaDigest == pin.SchemaDigest {
-			continue
-		}
-		tool := store.ApprovedTool{Name: name, SchemaDigest: spec.SchemaDigest, PreviousSchemaDigest: pin.SchemaDigest,
-			Description: spec.Description, InputSchema: spec.InputSchema}
-		if kept, found := pin.KeptDefinition(); found {
-			tool.Previous = &kept
-		}
-		tools = append(tools, tool)
-	}
-	return tools
 }
 
 // toolChanges returns the pinned and the listed version of each tool in changed, in that order. It

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 )
 
 // digestOf is a synthetic schema digest, 64 hex characters of c.
@@ -551,7 +553,7 @@ func (s *StoreSuite) TestATakenToolEditMovesThePinsAndKeepsTheTextInItsAuditRow(
 	schema := map[string]any{"type": "object"}
 	previous := &PinnedDefinition{SchemaDigest: digestOf("a"), Description: "Searches the docs.", InputSchema: schema}
 
-	err = s.store.ConnectorToolPins.TakeToolEdits(s.ctx, connection, "request-1", []ApprovedTool{
+	err = s.store.ConnectorToolPins.TakeToolEdits(s.ctx, connection, core.Correlation{RequestID: "request-1", SessionID: "session-1"}, []ApprovedTool{
 		{Name: "search", SchemaDigest: digestOf("b"), PreviousSchemaDigest: digestOf("a"),
 			Description: "Searches the docs and the wiki.", InputSchema: schema, Previous: previous},
 		{Name: "fetch", SchemaDigest: digestOf("c"), PreviousSchemaDigest: digestOf("a"), Description: "Fetches a page."},
@@ -568,6 +570,7 @@ func (s *StoreSuite) TestATakenToolEditMovesThePinsAndKeepsTheTextInItsAuditRow(
 	s.Require().Len(events, 1)
 	s.Equal(AuditToolEditTaken, events[0].Action)
 	s.Equal("request-1", events[0].RequestID)
+	s.Equal("session-1", events[0].SessionID)
 	s.Equal([]ApprovedTool{
 		{Name: "fetch", SchemaDigest: digestOf("c"), PreviousSchemaDigest: digestOf("a"),
 			Taken: &PinnedDefinition{SchemaDigest: digestOf("c"), Description: "Fetches a page."}},
@@ -584,7 +587,7 @@ func (s *StoreSuite) TestATakenToolEditOfAPinThatMovedWritesNothing() {
 	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt, atDigests(map[string]string{"search": digestOf("c")}))
 	s.Require().NoError(err)
 
-	err = s.store.ConnectorToolPins.TakeToolEdits(s.ctx, connection, "", []ApprovedTool{
+	err = s.store.ConnectorToolPins.TakeToolEdits(s.ctx, connection, core.Correlation{}, []ApprovedTool{
 		{Name: "search", SchemaDigest: digestOf("b"), PreviousSchemaDigest: digestOf("a")},
 	})
 
@@ -612,7 +615,7 @@ func (s *StoreSuite) TestATakenToolEditOfAConnectionThatDoesNotTakeThemWritesNot
 	s.Require().NoError(err)
 	tools := []ApprovedTool{{Name: "search", SchemaDigest: digestOf("b"), PreviousSchemaDigest: digestOf("a")}}
 
-	err = s.store.ConnectorToolPins.TakeToolEdits(s.ctx, connection, "", tools)
+	err = s.store.ConnectorToolPins.TakeToolEdits(s.ctx, connection, core.Correlation{}, tools)
 
 	s.Require().ErrorIs(err, ErrToolEditsNotTaken)
 	pins, err := s.store.ConnectorToolPins.Select(s.ctx, connection.ID, connection.ConnectedAt)
@@ -643,7 +646,7 @@ func (s *StoreSuite) takenWithText(tools ...takenText) []ApprovedTool {
 	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt, atDigests(pinned))
 	s.Require().NoError(err)
 
-	s.Require().NoError(s.store.ConnectorToolPins.TakeToolEdits(s.ctx, connection, "", taking))
+	s.Require().NoError(s.store.ConnectorToolPins.TakeToolEdits(s.ctx, connection, core.Correlation{}, taking))
 
 	events, err := s.store.ConnectorAuditEvents.Select(s.ctx, connection.CustomerID, AuditFilter{ConnectionID: connection.ID})
 	s.Require().NoError(err)
@@ -728,6 +731,49 @@ func (s *StoreSuite) TestATakenToolEditCountsTheHTMLCharactersOfTheInputSchemaAs
 	s.Nil(tools[1].Previous)
 }
 
+// TestATakenToolEditCountsANulCharacterAsTheSixBytesTheRowStores: a NUL is stored as the text \u0000,
+// so 10922 of them and 4 bytes make 65536 stored bytes, kept, and 5 bytes make 65537, left out.
+func (s *StoreSuite) TestATakenToolEditCountsANulCharacterAsTheSixBytesTheRowStores() {
+	nuls := strings.Repeat("\x00", 10922)
+	atCap, overCap := nuls+"aaaa", nuls+"aaaaa"
+
+	tools := s.takenWithText(
+		takenText{name: "at", previous: "Searches.", taken: atCap},
+		takenText{name: "over", previous: "Searches.", taken: overCap},
+		takenText{name: "previous", previous: overCap, taken: "Searches."})
+
+	s.Require().Len(tools, 3)
+	s.Require().NotNil(tools[0].Taken)
+	s.Equal(strings.Repeat(`\u0000`, 10922)+"aaaa", tools[0].Taken.Description)
+	s.Equal("Searches.", tools[0].Previous.Description)
+	s.Nil(tools[1].Taken)
+	s.Nil(tools[1].Previous)
+	s.Nil(tools[2].Taken)
+	s.Nil(tools[2].Previous)
+}
+
+// TestATakenToolEditOfATextWithAnApostropheStoresTheApostrophe: the move writes ' as it is, since
+// the array literal doubles it once, and a pin read back holds the text the server listed.
+func (s *StoreSuite) TestATakenToolEditOfATextWithAnApostropheStoresTheApostrophe() {
+	connection := s.consented(s.connection("acme-wiki", takingToolEdits))
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt,
+		map[string]PinnedDefinition{"search": {SchemaDigest: digestOf("a"), Description: "Searches."}})
+	s.Require().NoError(err)
+	previous, found := s.kept(connection.ID, connection.ConnectedAt, "search")
+	s.Require().True(found)
+
+	err = s.store.ConnectorToolPins.TakeToolEdits(s.ctx, connection, core.Correlation{}, []ApprovedTool{
+		{Name: "search", SchemaDigest: digestOf("b"), PreviousSchemaDigest: digestOf("a"),
+			Description: "It's the wiki.", InputSchema: map[string]any{"description": "The user's words."}, Previous: &previous},
+	})
+
+	s.Require().NoError(err)
+	got, found := s.kept(connection.ID, connection.ConnectedAt, "search")
+	s.Require().True(found)
+	s.Equal("It's the wiki.", got.Description)
+	s.Equal("The user's words.", got.InputSchema["description"])
+}
+
 // TestATakenToolEditLeavesOutOnlyTheTextOfTheToolThatIsOverTheCap: one row has a tool over the cap and
 // tools under it, before and after the long one by name.
 func (s *StoreSuite) TestATakenToolEditLeavesOutOnlyTheTextOfTheToolThatIsOverTheCap() {
@@ -761,4 +807,54 @@ func (s *StoreSuite) TestSelectReadsNoDefinition() {
 	s.Require().NoError(err)
 	s.Equal(map[string]string{"search": digestOf("a"), "fetch": digestOf("a")}, digests)
 	s.Error(pinsErr, "the definition is read by SelectPins")
+}
+
+// TestATakenToolEditWithANulCharacterStoresWhatAFirstPinStores: a custom server chooses its tools' text,
+// and Postgres keeps no NUL in jsonb, so the take writes the text \u0000 as the first pin of the same tool does.
+func (s *StoreSuite) TestATakenToolEditWithANulCharacterStoresWhatAFirstPinStores() {
+	listed := PinnedDefinition{SchemaDigest: digestOf("b"), Description: "Searches\x00 the wiki.",
+		InputSchema: map[string]any{"type": "object", "properties": map[string]any{"query": map[string]any{"description": "The\x00 words."}}}}
+	first := s.consented(s.connection("acme-app", userOwned("alice")))
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, first.ID, first.ConnectedAt, map[string]PinnedDefinition{"search": listed})
+	s.Require().NoError(err)
+	taker := s.consented(s.connection("acme-wiki", takingToolEdits))
+	_, err = s.store.ConnectorToolPins.Pin(s.ctx, taker.ID, taker.ConnectedAt,
+		map[string]PinnedDefinition{"search": {SchemaDigest: digestOf("a"), Description: "Searches the docs."}})
+	s.Require().NoError(err)
+	previous, found := s.kept(taker.ID, taker.ConnectedAt, "search")
+	s.Require().True(found)
+
+	err = s.store.ConnectorToolPins.TakeToolEdits(s.ctx, taker, core.Correlation{}, []ApprovedTool{
+		{Name: "search", SchemaDigest: listed.SchemaDigest, PreviousSchemaDigest: digestOf("a"),
+			Description: listed.Description, InputSchema: listed.InputSchema, Previous: &previous},
+	})
+
+	s.Require().NoError(err)
+	want, found := s.kept(first.ID, first.ConnectedAt, "search")
+	s.Require().True(found)
+	got, found := s.kept(taker.ID, taker.ConnectedAt, "search")
+	s.Require().True(found)
+	s.Equal(want, got)
+	s.Equal(`Searches\u0000 the wiki.`, got.Description)
+	s.Equal(`The\u0000 words.`, got.InputSchema["properties"].(map[string]any)["query"].(map[string]any)["description"])
+	events, err := s.store.ConnectorAuditEvents.Select(s.ctx, taker.CustomerID, AuditFilter{ConnectionID: taker.ID})
+	s.Require().NoError(err)
+	s.Require().Len(events, 1, "the take recorded its audit row")
+}
+
+// TestAReapprovalOfAToolWithANulCharacterStoresWhatAFirstPinStores: an approve writes the same text
+// as a take, since both go through the same move.
+func (s *StoreSuite) TestAReapprovalOfAToolWithANulCharacterStoresWhatAFirstPinStores() {
+	connection := s.consented(s.connection("acme-app", userOwned("alice")))
+	_, err := s.store.ConnectorToolPins.Pin(s.ctx, connection.ID, connection.ConnectedAt, atDigests(map[string]string{"search": digestOf("a")}))
+	s.Require().NoError(err)
+
+	err = s.store.ConnectorToolPins.Reapprove(s.ctx, connection, "request-1", []ApprovedTool{
+		{Name: "search", SchemaDigest: digestOf("b"), PreviousSchemaDigest: digestOf("a"), Description: "Searches\x00 the wiki."},
+	})
+
+	s.Require().NoError(err)
+	got, found := s.kept(connection.ID, connection.ConnectedAt, "search")
+	s.Require().True(found)
+	s.Equal(`Searches\u0000 the wiki.`, got.Description)
 }

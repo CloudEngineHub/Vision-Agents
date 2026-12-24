@@ -24,7 +24,7 @@ const (
 	// AuditToolReapproved: the app's backend approved tools at the schema the provider lists
 	// now (ConnectorToolPins.Reapprove).
 	AuditToolReapproved = "tool_reapproved"
-	// AuditToolEditTaken: a validate pinned a custom connector's changed tools at the version
+	// AuditToolEditTaken: a validate or a session pinned a custom connector's changed tools at the version
 	// listed now, without an approval (ConnectorToolPins.TakeToolEdits).
 	AuditToolEditTaken = "tool_edit_taken"
 )

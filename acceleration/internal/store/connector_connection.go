@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -100,7 +101,7 @@ type ConnectorConnection struct {
 	// ConnectedAt is when a consent last stored credentials (core.CredentialState.ConnectedAt).
 	// Nil until one did, and for a connection connected before the column existed.
 	ConnectedAt *time.Time `bun:"connected_at"`
-	// TakeToolEdits lets a validate pin the changed tools of a custom connector at their new
+	// TakeToolEdits lets a validate or a session pin the changed tools of a custom connector at their new
 	// version, so they are not paused until an approval. A built-in connector's connection ignores it.
 	TakeToolEdits bool `bun:"take_tool_edits,notnull"`
 	// Client is the OAuth client the connection's grant was issued to, zero when none is
@@ -108,6 +109,12 @@ type ConnectorConnection struct {
 	Client ConnectorConnectionClient `bun:"embed:client_"`
 	// Validation is the connection's last validate, zero before the first.
 	Validation ConnectorConnectionValidation `bun:"embed:validation_"`
+}
+
+// TakesToolEdits reports whether a validate or a session pins this connection's changed tools at the
+// version that the provider lists now. Only a custom connector's connection can.
+func (c *ConnectorConnection) TakesToolEdits() bool {
+	return c.TakeToolEdits && strings.HasPrefix(c.ConnectorID, CustomPrefix)
 }
 
 // Validate refuses a connection the table refuses (connector_connections_owner and the

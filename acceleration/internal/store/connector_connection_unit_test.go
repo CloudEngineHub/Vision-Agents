@@ -130,3 +130,12 @@ func TestEveryUsersConnectionsNameNoOwner(t *testing.T) {
 		require.ErrorContains(t, err, "every user's connections are owner", "%+v", filter)
 	}
 }
+
+func TestOnlyACustomConnectorsConnectionWithTheSettingOnTakesToolEdits(t *testing.T) {
+	custom, builtIn := CustomPrefix+"crm", "github"
+
+	require.True(t, (&ConnectorConnection{ConnectorID: custom, TakeToolEdits: true}).TakesToolEdits())
+	require.False(t, (&ConnectorConnection{ConnectorID: custom}).TakesToolEdits(), "the setting is off")
+	require.False(t, (&ConnectorConnection{ConnectorID: builtIn, TakeToolEdits: true}).TakesToolEdits(), "a built-in connector ignores the column")
+	require.False(t, (&ConnectorConnection{ConnectorID: builtIn}).TakesToolEdits())
+}

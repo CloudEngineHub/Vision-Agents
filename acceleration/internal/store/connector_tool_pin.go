@@ -15,6 +15,7 @@ import (
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -53,6 +54,42 @@ func (p ConnectorToolPin) KeptDefinition() (PinnedDefinition, bool) {
 		return PinnedDefinition{}, false
 	}
 	return *p.Definition, true
+}
+
+// EditTo is the pin move that takes spec, the tool as the provider lists it now, in place of p.
+func (p ConnectorToolPin) EditTo(spec core.ToolSpec) ApprovedTool {
+	tool := ApprovedTool{Name: spec.Name, SchemaDigest: spec.SchemaDigest, PreviousSchemaDigest: p.SchemaDigest,
+		Description: spec.Description, InputSchema: spec.InputSchema}
+	if kept, found := p.KeptDefinition(); found {
+		tool.Previous = &kept
+	}
+	return tool
+}
+
+// TakenTools is the pin move of each of names that specs list at another digest than its pin in pins.
+// A server can list one name twice, and a pin move writes one pin for a name, so each name is taken
+// once, at the copy listed last. A name that is not listed, or not pinned, or whose last copy is at its
+// pin, is not taken. It leaves names as it is.
+func TakenTools(names []string, specs []core.ToolSpec, pins map[string]ConnectorToolPin) []ApprovedTool {
+	listed := make(map[string]core.ToolSpec, len(specs))
+	for _, spec := range specs {
+		listed[spec.Name] = spec
+	}
+	tools := make([]ApprovedTool, 0, len(names))
+	done := make(map[string]bool, len(names))
+	for _, name := range names {
+		if done[name] {
+			continue
+		}
+		done[name] = true
+		spec, found := listed[name]
+		pin, pinned := pins[name]
+		if !found || !pinned || spec.SchemaDigest == pin.SchemaDigest {
+			continue
+		}
+		tools = append(tools, pin.EditTo(spec))
+	}
+	return tools
 }
 
 // Validate refuses a pin with no tool or no digest to compare a later listing with.
@@ -187,7 +224,8 @@ func keepTextWithinTheAuditCap(tool *ApprovedTool) error {
 		if version == nil {
 			continue
 		}
-		size := len(version.Description)
+		// The cap counts what the row stores, where each NUL is the 6 bytes of \u0000 (see jsonbText).
+		size := len(version.Description) + 5*strings.Count(version.Description, "\x00")
 		if version.InputSchema != nil {
 			// The cap counts what the jsonb column stores, where < > & are one byte each.
 			var schema bytes.Buffer
@@ -237,18 +275,18 @@ RETURNING ctp.tool_name, ctp.xmax = 0 AS inserted`
 // or a consent never replaces what that one wrote, nor brings back a pin it replaced. A
 // connection deleted since is ErrNoConnectorConnection.
 func (r *ConnectorToolPins) Reapprove(ctx context.Context, connection ConnectorConnection, requestID string, tools []ApprovedTool) error {
-	return r.move(ctx, connection, requestID, AuditToolReapproved, tools)
+	return r.move(ctx, connection, core.Correlation{RequestID: requestID}, AuditToolReapproved, tools)
 }
 
-// TakeToolEdits pins each of tools at its SchemaDigest with the same compare-and-set as Reapprove.
-// Its audit row is tool_edit_taken: each tool's Previous, and the definition pinned now as Taken.
-// A connection with take_tool_edits off gets ErrToolEditsNotTaken, and nothing is written.
-func (r *ConnectorToolPins) TakeToolEdits(ctx context.Context, connection ConnectorConnection, requestID string, tools []ApprovedTool) error {
-	return r.move(ctx, connection, requestID, AuditToolEditTaken, tools)
+// TakeToolEdits pins each of tools at its SchemaDigest, with the same compare-and-set as Reapprove.
+// It records one tool_edit_taken audit row with each tool's previous and new definition, and the
+// request id and session id. It returns ErrToolEditsNotTaken and writes nothing when take_tool_edits is off.
+func (r *ConnectorToolPins) TakeToolEdits(ctx context.Context, connection ConnectorConnection, correlation core.Correlation, tools []ApprovedTool) error {
+	return r.move(ctx, connection, correlation, AuditToolEditTaken, tools)
 }
 
 // move moves the pins for Reapprove and TakeToolEdits, and records action in the audit row.
-func (r *ConnectorToolPins) move(ctx context.Context, connection ConnectorConnection, requestID, action string, tools []ApprovedTool) error {
+func (r *ConnectorToolPins) move(ctx context.Context, connection ConnectorConnection, correlation core.Correlation, action string, tools []ApprovedTool) error {
 	if connection.CustomerID == "" || connection.ID == "" || len(tools) == 0 {
 		return stack.Wrap(errors.New("store: a pin move needs a customer, a connection and a tool"))
 	}
@@ -274,7 +312,7 @@ func (r *ConnectorToolPins) move(ctx context.Context, connection ConnectorConnec
 				return stack.Wrap(err)
 			}
 		}
-		names[i], digests[i], previous[i], definitions[i] = tool.Name, tool.SchemaDigest, tool.PreviousSchemaDigest, string(definition)
+		names[i], digests[i], previous[i], definitions[i] = tool.Name, tool.SchemaDigest, tool.PreviousSchemaDigest, jsonbText(definition)
 	}
 	err := r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// FOR SHARE: a consent or a credentials write that begins a new grant updates this row,
@@ -322,7 +360,7 @@ func (r *ConnectorToolPins) move(ctx context.Context, connection ConnectorConnec
 		}
 		event := ConnectorAuditEvent{ID: newID(), CustomerID: connection.CustomerID,
 			ConnectionID: connection.ID, ConnectorID: connection.ConnectorID, OwnerType: connection.OwnerType,
-			Action: action, Revision: connection.Revision, RequestID: requestID,
+			Action: action, Revision: connection.Revision, RequestID: correlation.RequestID, SessionID: correlation.SessionID,
 			Tools: ordered, CreatedAt: now}
 		if err := event.Validate(); err != nil {
 			return err
@@ -337,4 +375,25 @@ func (r *ConnectorToolPins) move(ctx context.Context, connection ConnectorConnec
 		return stack.Wrap(fmt.Errorf("store: move connector tool pins: %w", err))
 	}
 	return nil
+}
+
+// jsonbText is raw with each escaped NUL written as the text \u0000, as bun writes a jsonb value:
+// Postgres refuses the escape in jsonb, and a custom server can put a NUL in a tool's text.
+func jsonbText(raw []byte) string {
+	const nulEscape = "u0000"
+	var b strings.Builder
+	for i := 0; i < len(raw); i++ {
+		if raw[i] != '\\' || i+1 == len(raw) {
+			b.WriteByte(raw[i])
+			continue
+		}
+		if bytes.HasPrefix(raw[i+1:], []byte(nulEscape)) {
+			b.WriteString(`\\u0000`)
+			i += len(nulEscape)
+			continue
+		}
+		b.WriteString(string(raw[i : i+2]))
+		i++
+	}
+	return b.String()
 }

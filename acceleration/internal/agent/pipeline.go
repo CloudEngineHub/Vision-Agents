@@ -421,6 +421,7 @@ func (a *Agent) quiesce(ctx context.Context, toolsDone bool) error {
 			(!toolsDone || len(a.toolsRunning) == 0 && len(a.nativeResponses) == 0) {
 			a.toolsChanging = toolsDone
 			a.switching.Store(true)
+			a.dropUpdateLocked()
 			stale := a.takePrefetchesLocked()
 			a.mu.Unlock()
 			for _, spec := range stale {

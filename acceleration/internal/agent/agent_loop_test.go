@@ -471,7 +471,7 @@ func (s *AgentSuite) TestSpeakWholeAndCloseUtteranceHandleTTSInterruptedWithoutF
 	s.agent.mu.Unlock()
 
 	// 3. sayComposed
-	s.agent.sayComposed(p, "Still checking on that.", idlePurpose, time.Now().Add(time.Second))
+	s.agent.sayComposed(s.ctx, p, "Still checking on that.", idlePurpose, time.Now().Add(time.Second))
 	s.agent.mu.Lock()
 	s.Empty(s.agent.history, "interrupted sayComposed must not remain in history")
 	s.Empty(s.agent.speakingTurn)

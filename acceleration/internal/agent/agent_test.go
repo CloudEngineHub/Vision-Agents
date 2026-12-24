@@ -375,6 +375,8 @@ type stubLLM struct {
 	// composeTakes is how long the model takes for each line. The n-th request uses the n-th
 	// value, and later requests use the last one.
 	composeTakes []time.Duration
+	// composeCut is how many requests for a line ended before the model answered.
+	composeCut int
 	// composed are the requests for a line, kept apart from asked so a test counting the
 	// turns the model was asked for is not thrown by them.
 	composed []llm.ResponseParams
@@ -533,6 +535,9 @@ func (s *stubLLM) compose(ctx context.Context, params llm.ResponseParams) (*llm.
 		select {
 		case <-time.After(takes):
 		case <-ctx.Done():
+			s.mu.Lock()
+			s.composeCut++
+			s.mu.Unlock()
 			return nil, ctx.Err()
 		}
 	}

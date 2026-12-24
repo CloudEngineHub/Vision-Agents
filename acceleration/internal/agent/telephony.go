@@ -846,6 +846,7 @@ func (a *Agent) executeTool(ctx context.Context, cancel context.CancelFunc, requ
 	a.mu.Lock()
 	delete(a.toolsRunning, requested.Call.ID)
 	delete(a.toolUpdates, requested.Call.ID)
+	a.hurryUpdateLocked()
 	charged := a.chargedLocked(ctx, a.toolScheduled[requested.Call.ID])
 	current := a.harness
 	a.mu.Unlock()

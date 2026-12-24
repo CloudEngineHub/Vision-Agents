@@ -15,9 +15,13 @@ import (
 // gated on it: the line, if it is said at all, is said under a turn of its own.
 const composePrefix = "compose-"
 
-// composeTimeout is how long a composed line may take. One said late is worse than none:
+// composeTimeout is how long a composed line other than an update may take. One said late is worse than none:
 // by then the moment it was written for has usually passed.
 const composeTimeout = 3 * time.Second
+
+// updateTimeout is how long the model may take to write an update line. It is longer than composeTimeout, since a late
+// line is still useful while the caller waits for the same work.
+const updateTimeout = 10 * time.Second
 
 // composeNote asks for the line and nothing else. It ends the conversation for that one
 // request and is never kept.
@@ -67,7 +71,11 @@ func (a *Agent) compose(ctx context.Context, purpose, aside string) (string, err
 	model, overwrites := a.llm, a.options.Overwrites
 	a.mu.Unlock()
 
-	ctx, cancel := context.WithTimeout(ctx, composeTimeout)
+	timeout := composeTimeout
+	if purpose == updatePurpose {
+		timeout = updateTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	stream, err := model.Create(ctx, llm.ResponseParams{
 		ID:              composePrefix + turnStamp(),
@@ -92,6 +100,56 @@ func (a *Agent) compose(ctx context.Context, purpose, aside string) (string, err
 		return "", fmt.Errorf("agent: a composed line carried markup: %q", line)
 	}
 	return line, nil
+}
+
+// updateRequest is a request for an update line that is not said or dropped yet.
+type updateRequest struct {
+	asked  time.Time
+	cancel context.CancelFunc
+}
+
+// composingLocked reports whether a line the agent chose to say is pending. While one is, the agent asks for
+// no other line and Busy is true. An update counts as pending for composeTimeout only, although the model may take
+// updateTimeout to write it. Agent.mu must be held.
+func (a *Agent) composingLocked() bool {
+	return a.composing || a.update != nil && time.Since(a.update.asked) < composeTimeout
+}
+
+// dropUpdateLocked cancels the request for an update line, so the line is never said. Agent.mu must be held.
+func (a *Agent) dropUpdateLocked() {
+	if a.update != nil {
+		a.update.cancel()
+		a.update = nil
+	}
+}
+
+// dropUpdate is dropUpdateLocked for a caller that does not hold Agent.mu.
+func (a *Agent) dropUpdate() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.dropUpdateLocked()
+}
+
+// hurryUpdateLocked drops an update line that is not said composeTimeout after it was asked for. It is called when
+// the work changes, since the caller must not hear old news about it. Agent.mu must be held.
+func (a *Agent) hurryUpdateLocked() {
+	update := a.update
+	if update == nil {
+		return
+	}
+	left := composeTimeout - time.Since(update.asked)
+	if left <= 0 {
+		// A timer would first have to take the lock, and a line that is already written could take it before that.
+		a.dropUpdateLocked()
+		return
+	}
+	time.AfterFunc(left, func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.update == update {
+			a.dropUpdateLocked()
+		}
+	})
 }
 
 // withOpenCallsAnswered answers the calls history ends on that are still running, for a

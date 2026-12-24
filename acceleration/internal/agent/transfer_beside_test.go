@@ -206,7 +206,7 @@ func (s *AgentSuite) TestALineIsNotSaidOverAReplyThatCanStart() {
 		s.agent.mu.Unlock()
 
 		s.True(s.agent.floor().Owed)
-		s.agent.sayComposed(alice, "Still at it.", updatePurpose, time.Now())
+		s.agent.sayComposed(s.ctx, alice, "Still at it.", updatePurpose, time.Now())
 
 		s.Equal([]string{"I will try both."}, s.heard())
 	})
@@ -256,7 +256,7 @@ func (s *AgentSuite) TestALineIsNotSaidWhenTheOwedReplyComesDueAsItIsSaid() {
 	said := make(chan struct{})
 	go func() {
 		defer close(said)
-		s.agent.sayComposed(alice, "Still at it.", updatePurpose, time.Now())
+		s.agent.sayComposed(s.ctx, alice, "Still at it.", updatePurpose, time.Now())
 	}()
 	time.Sleep(100 * time.Millisecond)
 	s.agent.mu.Lock()

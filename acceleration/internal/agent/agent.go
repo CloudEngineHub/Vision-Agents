@@ -608,9 +608,12 @@ type Agent struct {
 	// the session about it with a Responded event. Finish waits for it. A session that closes
 	// the agent in that gap never gets the reply, so it records the answered turn as cancelled.
 	reporting bool
-	// composing is true from asking for a line the agent chose to say (compose) until it
-	// is said or dropped.
+	// composing is true from asking for a line the agent chose to say (compose) until it is said or dropped. For an
+	// update it is true only from the model's answer, and the update field covers the time before that.
 	composing bool
+	// update is the request for an update line that is not said or dropped yet, or nil. composing stays false until
+	// the model answers, so composingLocked decides how long this request holds up other lines.
+	update *updateRequest
 	// toolReply is set when a tool returned and the caller has not been told yet. A
 	// second tool in the same turn must not start a competing generate: it would steal
 	// speakingTurn and drop the first result unspoken.
@@ -1718,6 +1721,8 @@ func (a *Agent) Finish(ctx context.Context) error {
 func (a *Agent) finishUnless(ctx context.Context, cut func() bool) error {
 	ticker := time.NewTicker(20 * time.Millisecond)
 	defer ticker.Stop()
+	// An update that is not said yet is cancelled whenever Finish returns, also when the agent is not quiet yet.
+	defer a.dropUpdate()
 
 	counter, counted := a.options.Edge.(PlayoutCounter)
 	const sampleInterval = playoutWaitCeiling / 4
@@ -1729,6 +1734,12 @@ func (a *Agent) finishUnless(ctx context.Context, cut func() bool) error {
 			return nil
 		}
 		busy := a.Busy() || a.reportingReply()
+		if !busy {
+			// Finish does not wait for an update the model is still writing. The voice can get the line just before
+			// the cancel, so Finish checks Busy again.
+			a.dropUpdate()
+			busy = a.Busy()
+		}
 		if !busy {
 			if !a.speechPending() {
 				return nil
@@ -1778,6 +1789,7 @@ func (a *Agent) close() error {
 	a.playoutMu.Lock()
 	a.mu.Lock()
 	a.closed = true
+	a.dropUpdateLocked()
 	cancel := a.cancel
 	a.stopReleasingLocked()
 	paused, _ := a.clearPlayoutPauseLocked(time.Now())
@@ -2569,7 +2581,7 @@ func (a *Agent) turnPhaseLocked() turnPhase {
 		return turnPendingTools
 	case a.toolReply:
 		return turnToolReply
-	case a.composing:
+	case a.composingLocked():
 		return turnComposing
 	default:
 		return turnIdle
@@ -2589,7 +2601,7 @@ func (a *Agent) floor() floor {
 		Recovering:      a.recoveringVoice != nil,
 		Interrupting:    a.interrupting,
 		Owed:            a.owesReplyLocked(),
-		Composing:       a.composing,
+		Composing:       a.composingLocked(),
 		Speaking:        a.speakingTurn,
 		LastSpokeAt:     a.lastSpokeAt,
 		LastHeardAt:     a.lastHeardAt,
@@ -3464,11 +3476,24 @@ func (a *Agent) checkIn(participant stt.Participant, purpose string) {
 		a.mu.Unlock()
 		return
 	}
-	if a.switching.Load() || a.composing || a.tts == nil {
+	if a.switching.Load() || a.composingLocked() || a.tts == nil {
+		// A hold line for new work is not said while this update is fresh, and the agent does not ask for it again.
+		// So the update gets no time past composeTimeout, and the next update is asked for soon.
+		a.hurryUpdateLocked()
 		a.mu.Unlock()
 		if purpose == updatePurpose {
 			a.duplex.UpdateUnwritten(asked)
 		}
+		return
+	}
+	a.dropUpdateLocked()
+	if purpose == updatePurpose {
+		ctx, cancel := context.WithCancel(a.ctx)
+		update := &updateRequest{asked: asked, cancel: cancel}
+		a.update = update
+		a.mu.Unlock()
+		a.duplex.UpdateAsked(asked)
+		goroutine.Go(a.ctx, func() { a.writeUpdate(ctx, participant, update) })
 		return
 	}
 	a.composing = true
@@ -3476,21 +3501,57 @@ func (a *Agent) checkIn(participant stt.Participant, purpose string) {
 	a.mu.Unlock()
 
 	goroutine.Go(a.ctx, func() {
-		defer func() {
-			a.mu.Lock()
-			a.composing = false
-			a.mu.Unlock()
-		}()
+		defer a.composed()
 		line, err := a.compose(ctx, purpose, a.converse.peekAside(participant.ID))
-		if line == "" && purpose == updatePurpose && !errors.Is(err, policy.ErrPromptInjection) {
-			a.duplex.UpdateUnwritten(asked)
-		}
 		if err != nil {
-			a.logger.Warn("could not write a line to say", append(a.replyModel(), "kind", kind, "error", err)...)
+			a.logUnwritten(kind, err)
 			return
 		}
-		a.sayComposed(participant, line, purpose, asked)
+		a.sayComposed(ctx, participant, line, purpose, asked)
 	})
+}
+
+// logUnwritten logs that the model wrote no line of the given kind.
+func (a *Agent) logUnwritten(kind string, err error) {
+	a.logger.Warn("could not write a line to say", append(a.replyModel(), "kind", kind, "error", err)...)
+}
+
+// composed clears composing and update once a line the agent chose to say was said or dropped, so the next line can be
+// asked for.
+func (a *Agent) composed() {
+	a.mu.Lock()
+	a.composing, a.update = false, nil
+	a.mu.Unlock()
+}
+
+// writeUpdate has the model write an update line, and says it unless the request was dropped meanwhile. If the caller
+// got the line, the agent does not ask for it again.
+func (a *Agent) writeUpdate(ctx context.Context, participant stt.Participant, update *updateRequest) {
+	defer update.cancel()
+	line, err := a.compose(ctx, updatePurpose, a.converse.peekAside(participant.ID))
+	late := time.Since(update.asked) >= composeTimeout
+	a.mu.Lock()
+	dropped := a.update != update
+	if !dropped {
+		// a.update stays set until the line is said, so the line can still be dropped.
+		a.composing = true
+		defer a.composed()
+	}
+	a.mu.Unlock()
+
+	if err != nil && !dropped {
+		a.logUnwritten(kindUpdate, err)
+	}
+	counts := errors.Is(err, policy.ErrPromptInjection)
+	if line != "" {
+		// A line that came within composeTimeout counts even if it was not said, unless it was dropped. A later one
+		// that was not said is asked for again, since the caller still needs an update.
+		counts = a.sayComposed(ctx, participant, line, updatePurpose, update.asked) || !late && ctx.Err() == nil
+	}
+	a.duplex.UpdateEnded(update.asked)
+	if !counts {
+		a.duplex.UpdateUnwritten(update.asked)
+	}
 }
 
 // sayComposed says a line compose wrote for purpose, asked for at asked, unless the moment
@@ -3501,9 +3562,11 @@ func (a *Agent) checkIn(participant stt.Participant, purpose string) {
 // reported as speech: without that, the "no, that was everything" that comes back
 // answers a question the model cannot see it asked. Said between a call and its result,
 // it joins the history after the result, which a provider insists comes first.
-func (a *Agent) sayComposed(participant stt.Participant, line, purpose string, asked time.Time) {
+//
+// It reports whether the line was given to the voice. Once ctx is cancelled, the line is not said.
+func (a *Agent) sayComposed(ctx context.Context, participant stt.Participant, line, purpose string, asked time.Time) bool {
 	if line == "" {
-		return
+		return false
 	}
 	state := a.floor()
 	passed := state.Talking || state.Owed || state.LastHeardAt.After(asked) ||
@@ -3516,7 +3579,7 @@ func (a *Agent) sayComposed(participant stt.Participant, line, purpose string, a
 	}
 	if passed {
 		a.logger.Debug("not saying a line written for a moment that passed", "line", line)
-		return
+		return false
 	}
 
 	// Acting on chorus-asr, the line is a turn of the agent's own, which a caller talking
@@ -3529,11 +3592,11 @@ func (a *Agent) sayComposed(participant stt.Participant, line, purpose string, a
 	a.mu.Lock()
 	// Re-check under a.mu so a reply started after a.floor() cannot have its speakingTurn
 	// clobbered (which would drop its deltas and leave a.generating wedged true).
-	if a.closed || a.switching.Load() || a.tts == nil ||
+	if ctx.Err() != nil || a.closed || a.switching.Load() || a.tts == nil ||
 		a.turnPhaseLocked().talking() || a.owesReplyLocked() ||
 		a.lastHeardAt.After(asked) || a.lastSpokeAt.After(asked) {
 		a.mu.Unlock()
-		return
+		return false
 	}
 	a.speakingTurn, a.keptReply = turnID, turnID
 	a.clearTailHeardLocked()
@@ -3556,9 +3619,10 @@ func (a *Agent) sayComposed(participant stt.Participant, line, purpose string, a
 		if !errors.Is(err, ttsrouter.ErrInterrupted) {
 			a.fail(err, "tts")
 		}
-		return
+		return true
 	}
 	a.emitter.Send(Responded{TurnID: turnID, Text: line, Purpose: composedFor(purpose)})
+	return true
 }
 
 // keepLineLocked keeps a line the agent said for the model, after the results of any call still open.
@@ -4882,6 +4946,7 @@ func (a *Agent) consumeHarness(current *harness.Harness, drained chan struct{}) 
 
 		case harness.Settled:
 			a.mu.Lock()
+			a.hurryUpdateLocked()
 			a.contextVersion++
 			a.mu.Unlock()
 			a.dropPrefetches()
@@ -5103,7 +5168,7 @@ func (a *Agent) Busy() bool {
 	phase := a.turnPhaseLocked()
 	// A transfer or end_call finishes the call from inside itself, so counting it would have
 	// it wait on its own end.
-	working := phase.talking() || a.composing || a.ordinaryToolRunsLocked()
+	working := phase.talking() || a.composingLocked() || a.ordinaryToolRunsLocked()
 	owed := a.owesReplyLocked()
 	current := a.harness
 	a.mu.Unlock()

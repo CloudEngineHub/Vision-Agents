@@ -289,7 +289,7 @@ func (s *AgentSuite) TestSwitchingBlocksNewSpeechCompositionAndGreetingHolds() {
 		s.False(s.agent.floor().Composing, "checkIn must not start composing while switching")
 		s.Empty(s.model.composeRequests(), "checkIn must not call the model while switching")
 
-		s.agent.sayComposed(nash, "Still there?", idlePurpose, time.Now())
+		s.agent.sayComposed(s.ctx, nash, "Still there?", idlePurpose, time.Now())
 		s.Empty(s.voice.spoken(), "sayComposed must not speak while switching")
 
 		s.agent.sayToolUpdate()

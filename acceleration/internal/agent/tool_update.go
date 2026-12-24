@@ -26,7 +26,7 @@ type toolUpdate struct {
 
 // ToolUpdate takes something whoever runs a call says about it while it runs: a status for
 // the agent to say in its own words, or verbatim words to say as written. It is reported
-// either way. On a call it is said once nobody is talking and nothing is being written, a
+// either way. On a call it is said once nobody is talking and no line is pending (composingLocked), a
 // newer update for the same call replacing it and the call's result dropping it, since the
 // result says more. In writing a status is only reported, and words are posted as Say posts
 // them. custom, the call's data for the people in the conversation, is only reported, and an
@@ -82,27 +82,24 @@ func (a *Agent) sayToolUpdate() {
 		id, update = queued, waiting
 		break
 	}
-	if id == "" || a.closed || a.switching.Load() || a.composing || a.tts == nil {
+	if id == "" || a.closed || a.switching.Load() || a.composingLocked() || a.tts == nil {
 		a.mu.Unlock()
 		return
 	}
 	delete(a.toolUpdates, id)
+	a.dropUpdateLocked()
 	participant, ctx := a.lastParticipant, a.ctx
 	asked := time.Now()
 	if update.verbatim {
 		a.mu.Unlock()
-		a.sayComposed(participant, update.text, toolSaidPurpose, asked)
+		a.sayComposed(ctx, participant, update.text, toolSaidPurpose, asked)
 		return
 	}
 	a.composing = true
 	a.mu.Unlock()
 
 	goroutine.Go(a.ctx, func() {
-		defer func() {
-			a.mu.Lock()
-			a.composing = false
-			a.mu.Unlock()
-		}()
+		defer a.composed()
 		line, err := a.compose(ctx, fmt.Sprintf(statusPurpose, update.text), "")
 		if err != nil {
 			a.logger.Warn("could not write a tool's status to say", append(a.replyModel(), "error", err)...)
@@ -114,7 +111,7 @@ func (a *Agent) sayToolUpdate() {
 		if !running {
 			return
 		}
-		a.sayComposed(participant, line, statusPurpose, asked)
+		a.sayComposed(ctx, participant, line, statusPurpose, asked)
 	})
 }
 

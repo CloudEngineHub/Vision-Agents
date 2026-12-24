@@ -428,7 +428,7 @@ func (s *AgentSuite) TestBackchannelAndSayComposedDoNotClobberActiveGeneratingRe
 	s.agent.mu.Unlock()
 
 	s.agent.backchannel(stt.Participant{ID: "alice"}, "mm-hmm")
-	s.agent.sayComposed(stt.Participant{ID: "alice"}, "Still there?", idlePurpose, time.Now().Add(-time.Second))
+	s.agent.sayComposed(s.ctx, stt.Participant{ID: "alice"}, "Still there?", idlePurpose, time.Now().Add(-time.Second))
 
 	s.agent.mu.Lock()
 	speakingTurn := s.agent.speakingTurn

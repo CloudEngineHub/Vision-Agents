@@ -419,7 +419,7 @@ func (s *AgentSuite) TestResultsAreScreenedAfterALineSaidAsTheLastOneComesIn() {
 		s.agent.toolsRunning = map[string]string{"older": slowParcel.Name}
 		s.agent.mu.Unlock()
 
-		s.agent.sayComposed(alice, "Still going.", updatePurpose, time.Now())
+		s.agent.sayComposed(s.ctx, alice, "Still going.", updatePurpose, time.Now())
 
 		s.Equal([]string{"Still going."}, s.heard())
 		s.Equal([]string{orderShips, parcelInUtrecht, "Still going."}, contentsOf(unread(s.history())))

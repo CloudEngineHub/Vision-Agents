@@ -10,8 +10,8 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 )
 
-// tooSlow is longer than the agent waits for a line.
-const tooSlow = composeTimeout + time.Second
+// tooSlow is longer than the agent waits for any line.
+const tooSlow = updateTimeout + time.Second
 
 // willLook is what the agent says before it starts to look for the parcel.
 const willLook = "One second."
@@ -51,6 +51,16 @@ func (s *AgentSuite) askedAfter(start time.Time) []int {
 	return seconds
 }
 
+// askedAbout checks when the model was asked for each line, in seconds after start, with one tick of drift allowed per
+// line. A request that ran for updateTimeout can end on the agent's tick, and then later requests are a tick late.
+func (s *AgentSuite) askedAbout(start time.Time, want ...int) {
+	asked := s.askedAfter(start)
+	s.Require().Len(asked, len(want), "%v", asked)
+	for i := range want {
+		s.InDelta(want[i], asked[i], float64(i+1)*presenceTick.Seconds(), "%v", asked)
+	}
+}
+
 func (s *AgentSuite) TestACallerHearsAnUpdateOnceTheModelStopsBeingTooSlow() {
 	s.onFakeClock(func() {
 		start := time.Now()
@@ -59,7 +69,7 @@ func (s *AgentSuite) TestACallerHearsAnUpdateOnceTheModelStopsBeingTooSlow() {
 		time.Sleep(59 * time.Second)
 
 		s.Equal([]string{willLook, "Nearly there.", "One more depot."}, s.heard())
-		s.Equal([]int{10, 15, 20, 35}, s.askedAfter(start))
+		s.askedAbout(start, 10, 20, 30, 45)
 	})
 }
 
@@ -71,18 +81,18 @@ func (s *AgentSuite) TestAnUpdateTheModelIsTooSlowForLeavesTheCallerBothUpdates(
 		time.Sleep(59 * time.Second)
 
 		s.Equal([]string{willLook, "Looking further.", "Nearly there."}, s.heard())
-		s.Equal([]int{10, 15, 30}, s.askedAfter(start))
+		s.askedAbout(start, 10, 20, 35)
 	})
 }
 
-func (s *AgentSuite) TestAModelThatIsAlwaysTooSlowIsAskedForAnUpdateEveryFiveSeconds() {
+func (s *AgentSuite) TestAModelThatIsAlwaysTooSlowIsAskedForAnUpdateEveryTenSeconds() {
 	s.onFakeClock(func() {
 		start := time.Now()
 		s.waitsForTheParcel([]string{willLook}, arrivalTimeout, tooSlow)
 
 		time.Sleep(arrivalTimeout)
 
-		s.Equal([]int{10, 15, 20, 25, 30, 35, 40}, s.askedAfter(start))
+		s.askedAbout(start, 10, 20, 30, 40)
 	})
 }
 
@@ -271,6 +281,8 @@ func (s *AgentSuite) TestAnAgentThatClosesWhileAnUpdateIsWrittenAsksForNoOther()
 		s.Require().Equal([]int{10}, s.askedAfter(start))
 
 		s.Require().NoError(s.agent.Close())
+		time.Sleep(time.Second)
+		s.Equal(1, s.cutLines(), "the model still writes the update")
 		time.Sleep(time.Minute)
 
 		s.Equal([]int{10}, s.askedAfter(start))
@@ -327,7 +339,7 @@ func (s *AgentSuite) TestAFailedUpdateDoesNotGiveARefusedOneAnotherTry() {
 		s.nobodyAnswers()
 
 		// The hold line, a refused update, one the model was too slow for, and its retry, which is refused too.
-		s.Equal([]int{0, 10, 15, 20}, s.askedAfter(start))
+		s.askedAbout(start, 0, 10, 15, 25)
 		s.False(s.spokenText("Still ringing."))
 	})
 }
@@ -340,7 +352,7 @@ func (s *AgentSuite) TestASecondUpdateThatFailsLeavesTheCallerOneMore() {
 		time.Sleep(119 * time.Second)
 
 		s.Equal([]string{willLook, "Still looking.", "Nearly there."}, s.heard())
-		s.Equal([]int{10, 25, 30}, s.askedAfter(start))
+		s.askedAbout(start, 10, 25, 35)
 	})
 }
 
@@ -370,7 +382,7 @@ func (s *AgentSuite) TestAModelThatNeverWritesAnUpdateIsAskedForItNineTimes() {
 
 		time.Sleep(10*time.Minute - time.Second)
 
-		s.Equal([]int{10, 15, 20, 25, 30, 35, 40, 45, 50}, s.askedAfter(start))
+		s.askedAbout(start, 10, 20, 30, 40, 50, 60, 70, 80, 90)
 	})
 }
 
@@ -382,7 +394,7 @@ func (s *AgentSuite) TestAModelThatRecoversBeforeTheLimitStillWritesBothUpdates(
 
 		time.Sleep(119 * time.Second)
 
-		s.Equal([]int{10, 15, 20, 25, 30, 35, 40, 45, 50, 65}, s.askedAfter(start))
+		s.askedAbout(start, 10, 20, 30, 40, 50, 60, 70, 80, 90, 105)
 		s.Len(s.heard(), 3)
 	})
 }
@@ -390,8 +402,13 @@ func (s *AgentSuite) TestAModelThatRecoversBeforeTheLimitStillWritesBothUpdates(
 // waitsForTwoTools has alice wait for an order lookup and a parcel lookup at once. The agent names the order lookup
 // as its work first, and the parcel lookup after the order lookup ends.
 func (s *AgentSuite) waitsForTwoTools(order, parcel time.Duration, takes ...time.Duration) {
+	s.waitsForBothTools(callsLast(map[string]time.Duration{quickLookup.ID: order, slowParcel.ID: parcel}), takes...)
+}
+
+// waitsForBothTools is waitsForTwoTools with runner running the two lookups.
+func (s *AgentSuite) waitsForBothTools(runner *stubToolRunner, takes ...time.Duration) {
 	s.tracksParcels([]string{willLook}, 0, takes...)
-	s.agent.options.ToolRunner = callsLast(map[string]time.Duration{quickLookup.ID: order, slowParcel.ID: parcel})
+	s.agent.options.ToolRunner = runner
 	s.model.calls = []llm.ToolCall{{ID: quickLookup.ID, Name: quickLookup.Name, Arguments: slowParcel.Arguments}, slowParcel}
 	s.asksForTheParcel()
 }
@@ -444,7 +461,8 @@ func (s *AgentSuite) TestALineThatFailsAfterOneOfTwoToolsEndedIsOneOfTheNineTrie
 
 		time.Sleep(10*time.Minute - time.Second)
 
-		s.Equal([]int{10, 15, 20, 25, 30, 35, 40, 45, 50}, s.askedAfter(start))
+		s.askedAbout(start, 10, 15, 25, 35, 45, 55, 65, 75, 85)
+		s.Equal(15, s.askedAfter(start)[1])
 	})
 }
 

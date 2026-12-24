@@ -12,7 +12,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -512,27 +511,29 @@ func (s *linqLine) deliver(body []byte, at time.Time) int {
 	return s.deliverSigned(body, at, s.secret)
 }
 
-// deliverSigned posts body to the app's events URL as Linq does, signed at at with secret: v1,
-// and the base64 HMAC-SHA256 of {webhook-id}.{webhook-timestamp}.{body} under the base64 key
-// after whsec_ (webhooks; the Standard Webhooks specification).
+// deliverSigned posts body to the app's events URL as Linq does, signed at at with secret.
 func (s *linqLine) deliverSigned(body []byte, at time.Time, secret string) int {
+	status, _, _ := s.post(providerAppEventsPath+"linq/"+s.app, s.linqSigned(body, at, secret))
+	return status
+}
+
+// linqSigned is body as Linq sends it, signed at at with secret: v1, and the base64
+// HMAC-SHA256 of {webhook-id}.{webhook-timestamp}.{body} under the base64 key after whsec_
+// (webhooks; the Standard Webhooks specification).
+func (s *RouterSuite) linqSigned(body []byte, at time.Time, secret string) *http.Request {
 	key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(secret, "whsec_"))
 	s.Require().NoError(err)
 	id, timestamp := "msg_"+s.utils.uuid(), strconv.FormatInt(at.Unix(), 10)
 	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte(id + "." + timestamp + "."))
 	mac.Write(body)
-	request, err := http.NewRequest(http.MethodPost, s.server.URL+providerAppEventsPath+"linq/"+s.app, bytes.NewReader(body))
+	request, err := http.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
 	s.Require().NoError(err)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Webhook-Id", id)
 	request.Header.Set("Webhook-Timestamp", timestamp)
 	request.Header.Set("Webhook-Signature", "v1,"+base64.StdEncoding.EncodeToString(mac.Sum(nil)))
-	response, err := http.DefaultClient.Do(request)
-	s.Require().NoError(err)
-	defer response.Body.Close()
-	_, _ = io.Copy(io.Discard, response.Body)
-	return response.StatusCode
+	return request
 }
 
 // threadChannel is the thread channel the test's customer has for a Linq chat, once the bridge

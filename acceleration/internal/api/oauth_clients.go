@@ -763,7 +763,7 @@ func ProviderApp(ctx context.Context, records *store.Store, secrets *auth.Sealer
 		record.SigningKEKVersion, record.SigningSecretDataKeyVersion, aad)
 	if err != nil {
 		return store.ConnectorOAuthClient{}, "", stack.Wrap(fmt.Errorf("api: the signing secret of provider app %s of %s does not open: %w",
-			providerAppID, connectorID, err))
+			record.ProviderAppID, connectorID, err))
 	}
 	return record, secret, nil
 }
@@ -771,15 +771,28 @@ func ProviderApp(ctx context.Context, records *store.Store, secrets *auth.Sealer
 // providerAppWithSecret is the provider app record that holds a signing secret, left sealed. A
 // record without one is store.ErrNoConnectorOAuthClient.
 func providerAppWithSecret(ctx context.Context, records *store.Store, connectorID, providerAppID string) (store.ConnectorOAuthClient, error) {
-	record, err := records.ConnectorOAuthClients.GetByProviderApp(ctx, connectorID, providerAppID)
+	record, err := providerAppRecord(ctx, records, connectorID, providerAppID)
 	if err != nil {
 		return store.ConnectorOAuthClient{}, err
 	}
 	if len(record.SigningSecretSealed) == 0 {
 		return store.ConnectorOAuthClient{}, stack.Wrap(fmt.Errorf("%w: provider app %s of %s has no signing secret",
-			store.ErrNoConnectorOAuthClient, providerAppID, connectorID))
+			store.ErrNoConnectorOAuthClient, record.ProviderAppID, connectorID))
 	}
 	return record, nil
+}
+
+// providerAppRecord is the record that the last segment of an events URL names. A segment in
+// the shape of an events id names the record with that events id. When no record has it, or the
+// segment has another shape, it is the provider app id of a record saved before events ids.
+func providerAppRecord(ctx context.Context, records *store.Store, connectorID, id string) (store.ConnectorOAuthClient, error) {
+	if store.IsEventsID(id) {
+		record, err := records.ConnectorOAuthClients.GetByEventsID(ctx, connectorID, id)
+		if !errors.Is(err, store.ErrNoConnectorOAuthClient) {
+			return record, err
+		}
+	}
+	return records.ConnectorOAuthClients.GetByProviderApp(ctx, connectorID, id)
 }
 
 // resealSigningSecret seals a provider app's signing secret again once a request has been

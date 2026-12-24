@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -1147,7 +1148,7 @@ func (s *OAuthClientsOffSuite) TestAWhatsAppAppItsEventsAndItsHandshakeAnswerAsO
 	s.Equal(http.StatusMethodNotAllowed, response.StatusCode)
 	s.Equal("application/json", response.Header.Get("Content-Type"))
 	s.Empty(response.Header.Get("Allow"))
-	s.Contains(read, `"error":{"message":"the method \"GET\" is not allowed on this route","type":"method_not_allowed","code":"method_not_allowed","doc_url":"https://getstream.io/agents/docs/api/errors/#method_not_allowed"}}`)
+	s.Equal(methodNotAllowedBody, withoutDuration([]byte(read)))
 	s.NotContains(read, "987")
 
 	response, read = answer(http.MethodHead, route, nil)
@@ -1174,7 +1175,37 @@ func (s *OAuthClientsOffSuite) TestAStoredWhatsAppAppIsStillAnsweredAsOnBaseByTh
 	s.Require().NoError(err)
 
 	s.Equal(http.StatusMethodNotAllowed, response.StatusCode)
-	s.Contains(string(read), `"error":{"message":"the method \"GET\" is not allowed on this route","type":"method_not_allowed","code":"method_not_allowed","doc_url":"https://getstream.io/agents/docs/api/errors/#method_not_allowed"}}`)
+	s.Equal(methodNotAllowedBody, withoutDuration(read))
+}
+
+// With connectors off, a record's own events URL answers like the provider app URL does:
+// a 404 to an event and a 405 to a handshake.
+func (s *OAuthClientsOffSuite) TestARecordsOwnEventsURLAnswersAsTheProviderAppURL() {
+	record := &store.ConnectorOAuthClient{
+		CustomerID: s.customerID(), ConnectorID: "whatsapp", Registration: core.ClientCustomer,
+		ProviderAppID: "app-" + s.utils.uuid(), EventsID: rand.Text(), SigningSecretSealed: []byte("sealed"), SigningKEKVersion: 1,
+	}
+	_, err := s.store.ConnectorOAuthClients.Upsert(context.Background(), record)
+	s.Require().NoError(err)
+	route := s.server.URL + providerAppEventsPath + "whatsapp/" + record.EventsID
+	answer := func(method, target string) (int, string) {
+		request, err := http.NewRequest(method, target, strings.NewReader(`{"object":"whatsapp_business_account","entry":[]}`))
+		s.Require().NoError(err)
+		response, err := http.DefaultClient.Do(request)
+		s.Require().NoError(err)
+		defer response.Body.Close()
+		read, err := io.ReadAll(response.Body)
+		s.Require().NoError(err)
+		return response.StatusCode, withoutDuration(read)
+	}
+
+	status, body := answer(http.MethodPost, route)
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(`{"error":{"message":"this connector takes no events here","type":"not_found","code":"not_found","doc_url":"https://getstream.io/agents/docs/api/errors/#not_found"}}`, body)
+
+	status, body = answer(http.MethodGet, route+"?hub.mode=subscribe&hub.verify_token="+record.ProviderAppID+"&hub.challenge=987")
+	s.Equal(http.StatusMethodNotAllowed, status)
+	s.Equal(methodNotAllowedBody, body)
 }
 
 // AI-863: Linq's account put alone answers as any put does with connectors off, and its

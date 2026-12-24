@@ -631,7 +631,7 @@ func documentHandWritten(api huma.API) {
 		Security: []map[string][]string{},
 		Parameters: []*huma.Param{
 			{Name: "connector_id", In: "path", Description: "The ID of the connector of the provider app, for example slack_bot.", Required: true, Schema: &huma.Schema{Type: huma.TypeString}},
-			{Name: "provider_app_id", In: "path", Description: "The ID of the app at the provider, for example a Slack app ID.", Required: true, Schema: &huma.Schema{Type: huma.TypeString}},
+			{Name: "provider_app_id", In: "path", Description: "The ID at the end of the events URL. It is the record's events ID. For a record that has no events ID, it is the ID of the app at the provider, for example a Slack app ID.", Required: true, Schema: &huma.Schema{Type: huma.TypeString}},
 		},
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The router accepted the event, or the body is the challenge of a URL verification", Content: map[string]*huma.MediaType{"text/plain": {Schema: &huma.Schema{Type: huma.TypeString}}}},
@@ -706,14 +706,14 @@ func documentHandWritten(api huma.API) {
 		Description: "Answers the check that a provider does on the events URL of a provider app before it sends " +
 			"events, for example the Verify Token check of Meta for the WhatsApp webhook of a customer. Only a " +
 			"connector whose manifest declares channel.handshake answers it. The verify token is the ID of the " +
-			"provider app in the URL. The router still checks each event with the secret of the app. If hub.mode " +
+			"app at the provider, also when the URL ends in an events ID. The router still checks each event with the secret of the app. If hub.mode " +
 			"is subscribe, hub.verify_token is the ID of the provider app, and hub.challenge has only digits, the " +
 			"response is the challenge as text/plain. In every other case, for example a query that does not " +
 			"match or a provider app that does not exist, the response is a 405. It has no authentication. Only the provider calls it.",
 		Security: []map[string][]string{},
 		Parameters: []*huma.Param{
 			{Name: "connector_id", In: "path", Description: "The ID of the connector of the provider app, for example whatsapp.", Required: true, Schema: &huma.Schema{Type: huma.TypeString}},
-			{Name: "provider_app_id", In: "path", Description: "The ID of the app at the provider, for example a Meta app ID.", Required: true, Schema: &huma.Schema{Type: huma.TypeString}},
+			{Name: "provider_app_id", In: "path", Description: "The ID at the end of the events URL. It is the record's events ID. For a record that has no events ID, it is the ID of the app at the provider, for example a Meta app ID.", Required: true, Schema: &huma.Schema{Type: huma.TypeString}},
 			{Name: "hub.mode", In: "query", Description: "The mode of the check. It must be \"subscribe\".", Schema: &huma.Schema{Type: huma.TypeString}},
 			{Name: "hub.verify_token", In: "query", Description: "The verify token. It must be the ID of the provider app.", Schema: &huma.Schema{Type: huma.TypeString}},
 			{Name: "hub.challenge", In: "query", Description: "The challenge to return. It must have only digits.", Schema: &huma.Schema{Type: huma.TypeString}},

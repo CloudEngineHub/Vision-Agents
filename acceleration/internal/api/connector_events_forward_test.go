@@ -697,7 +697,7 @@ func (s *EventForwardingSuite) TestAfterARotationAForwardVerifiesWithTheOldSecre
 }
 
 // forwardedTo waits until a destination took count requests, and returns them.
-func (s *EventForwardingSuite) forwardedTo(target *destination, count int) []forwarded {
+func (s *RouterSuite) forwardedTo(target *destination, count int) []forwarded {
 	s.Require().Eventually(func() bool { return len(target.requests()) >= count }, settleFor, 10*time.Millisecond,
 		"the destination took %d forwards, not %d", len(target.requests()), count)
 	return target.requests()

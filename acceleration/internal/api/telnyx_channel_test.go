@@ -589,21 +589,23 @@ func (s *telnyxLine) deliver(body []byte, at time.Time) int {
 	return s.deliverSigned(body, at, s.private)
 }
 
-// deliverSigned posts body to the app's events URL as Telnyx does, signed at at with key: the
-// base64 Ed25519 signature of {timestamp}|{body} (webhooks).
+// deliverSigned posts body to the app's events URL as Telnyx does, signed at at with key.
 func (s *telnyxLine) deliverSigned(body []byte, at time.Time, key ed25519.PrivateKey) int {
+	status, _, _ := s.post(providerAppEventsPath+"telnyx/"+s.app, s.telnyxSigned(body, at, key))
+	return status
+}
+
+// telnyxSigned is body as Telnyx sends it, signed at at with key: the base64 Ed25519 signature
+// of {timestamp}|{body} (webhooks).
+func (s *RouterSuite) telnyxSigned(body []byte, at time.Time, key ed25519.PrivateKey) *http.Request {
 	timestamp := strconv.FormatInt(at.Unix(), 10)
 	signature := ed25519.Sign(key, append([]byte(timestamp+"|"), body...))
-	request, err := http.NewRequest(http.MethodPost, s.server.URL+providerAppEventsPath+"telnyx/"+s.app, bytes.NewReader(body))
+	request, err := http.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
 	s.Require().NoError(err)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Telnyx-Signature-Ed25519", base64.StdEncoding.EncodeToString(signature))
 	request.Header.Set("Telnyx-Timestamp", timestamp)
-	response, err := http.DefaultClient.Do(request)
-	s.Require().NoError(err)
-	defer response.Body.Close()
-	_, _ = io.Copy(io.Discard, response.Body)
-	return response.StatusCode
+	return request
 }
 
 // threadChannel is the thread channel the test's customer has for a person's number, once the

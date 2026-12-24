@@ -1157,7 +1157,7 @@ func (s *SlackChannelSuite) answeredAsABadSignature(route string) {
 
 // unverified posts an event with a signature that matches no secret to the provider app route
 // <connector>/<app id>.
-func (s *SlackChannelSuite) unverified(route string) providerAppRefusal {
+func (s *RouterSuite) unverified(route string) providerAppRefusal {
 	s.T().Helper()
 	request, err := http.NewRequest(http.MethodPost, s.server.URL+providerAppEventsPath+route,
 		strings.NewReader(`{"type":"event_callback"}`))

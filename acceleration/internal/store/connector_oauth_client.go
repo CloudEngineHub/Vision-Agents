@@ -33,6 +33,10 @@ var providerAppIDPattern = regexp.MustCompile(`^[A-Za-z0-9._~-]+$`)
 // characters, 130 random bits, all of them unreserved in a URL path.
 var eventsIDPattern = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 
+// IsEventsID reports whether id has the shape of an events id. The events route checks it first,
+// so a segment of another shape costs no lookup by events id.
+func IsEventsID(id string) bool { return eventsIDPattern.MatchString(id) }
+
 // ErrNoConnectorOAuthClient says the customer has no client record of that registration for
 // the connector.
 var ErrNoConnectorOAuthClient = errors.New("store: no OAuth client for this connector")

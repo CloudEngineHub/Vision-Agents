@@ -163,8 +163,19 @@ func (s *TurbopufferSuite) TestWrittenPassagesAreIndexedForFullTextSearch() {
 		"source": "shipping.md",
 	}, rows[0])
 
-	text := s.search.body["schema"].(map[string]any)["text"].(map[string]any)
-	s.Equal(true, text["full_text_search"])
+	s.Equal(map[string]any{
+		"text": map[string]any{
+			"type": "string",
+			// Without stemming a question about being refunded misses a passage about
+			// refunds, and without stopword removal "the" matches every passage.
+			"full_text_search": map[string]any{
+				"language":         "english",
+				"stemming":         true,
+				"remove_stopwords": true,
+			},
+		},
+		"source": map[string]any{"type": "string"},
+	}, s.search.body["schema"])
 	s.NotContains(s.search.body, "distance_metric", "a namespace with no vectors needs none")
 }
 

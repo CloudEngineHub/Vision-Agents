@@ -244,7 +244,7 @@ func (s *Store) Upsert(ctx context.Context, namespace string, documents []knowle
 		body := writeRequest{
 			UpsertRows: rows,
 			Schema: &writeSchema{
-				Text:   attributeSchema{Type: "string", FullTextSearch: true},
+				Text:   attributeSchema{Type: "string", FullTextSearch: &passageSearch},
 				Source: attributeSchema{Type: "string"},
 			},
 		}
@@ -553,9 +553,24 @@ type writeSchema struct {
 }
 
 type attributeSchema struct {
-	Type           string `json:"type"`
-	FullTextSearch bool   `json:"full_text_search,omitempty"`
+	Type           string          `json:"type"`
+	FullTextSearch *fullTextSearch `json:"full_text_search,omitempty"`
 }
+
+// fullTextSearch is how turbopuffer tokenizes an attribute for BM25. A setting left out is
+// turbopuffer's default.
+type fullTextSearch struct {
+	Language        string `json:"language"`
+	Stemming        bool   `json:"stemming"`
+	RemoveStopwords bool   `json:"remove_stopwords"`
+}
+
+// passageSearch indexes a passage so that "refunded" finds "Refunds" and "the" finds
+// nothing: turbopuffer's defaults neither stem nor drop stopwords. A namespace written before
+// takes it on its next write, which turbopuffer re-indexes in the background while queries
+// keep the settings they had. It is English because nothing says what language a knowledge
+// base is in.
+var passageSearch = fullTextSearch{Language: "english", Stemming: true, RemoveStopwords: true}
 
 type writeResponse struct {
 	RowsUpserted int          `json:"rows_upserted"`

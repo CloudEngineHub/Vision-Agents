@@ -2,9 +2,11 @@ package providers_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -144,8 +146,8 @@ func (s *WhatsAppSuite) tap(button any) []byte {
 // this rule without kind media and without media_lookup.
 func (s *WhatsAppSuite) TestABuildWithoutKindMediaReadsRevision3AsRevision2() {
 	// Revision 5 added the button kind, the last also entry; without it the channel is revision 3's.
-	// Revisions 6 to 8 changed no channel rule.
-	s.Require().Equal(8, s.manifest.Revision)
+	// Revisions 6 to 9 changed no channel rule.
+	s.Require().Equal(9, s.manifest.Revision)
 	older := *s.manifest.Channel
 	last := older.Messages.Also[len(older.Messages.Also)-1]
 	s.Require().Equal(map[string]string{"$.entry[*].changes[*].value.messages[*].type": "button"}, last.Match)
@@ -279,34 +281,55 @@ func (s *WhatsAppSuite) TestAWABAIDThatIsNotDigitsIsRefused() {
 // Revision 8 is revision 6 with only the text a form shows and owners added. Defects caught: a lost
 // revision-6 field, such as waba_id's optional, or a change a connection reads.
 func (s *WhatsAppSuite) TestRevision8IsRevision6WithTheFormTextAndOwners() {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "store", "testdata", "whatsapp-revision-6.yaml"))
-	s.Require().NoError(err)
-	six, err := core.ParseManifest(raw)
-	s.Require().NoError(err)
-	s.Require().Equal(6, six.Revision)
-	s.Require().Equal(8, s.manifest.Revision)
-	s.Equal([]string{core.OwnerApp}, s.manifest.Owners)
+	six, eight := s.stored(6), s.stored(8)
+	s.Equal([]string{core.OwnerApp}, eight.Owners)
 
-	for _, input := range s.manifest.Inputs {
+	for _, input := range eight.Inputs {
 		s.NotEmpty(input.Label, input.Name)
 		s.NotEmpty(input.Description, input.Name)
 	}
-	s.NotEmpty(s.manifest.ProviderApp.IDLabel)
-	s.NotEmpty(s.manifest.ProviderApp.IDDescription)
-	s.NotEmpty(s.manifest.ProviderApp.SecretLabel)
-	s.NotEmpty(s.manifest.ProviderApp.SecretDescription)
-	s.Len(s.manifest.Setup.Steps, 6)
-	s.True(s.manifest.ReadsAsConnection(six))
+	s.NotEmpty(eight.ProviderApp.IDLabel)
+	s.NotEmpty(eight.ProviderApp.IDDescription)
+	s.NotEmpty(eight.ProviderApp.SecretLabel)
+	s.NotEmpty(eight.ProviderApp.SecretDescription)
+	s.Len(eight.Setup.Steps, 6)
+	s.True(eight.ReadsAsConnection(six))
 
-	withoutText := s.manifest
+	withoutText := eight
 	withoutText.Revision, withoutText.Setup, withoutText.ProviderApp = six.Revision, six.Setup, six.ProviderApp
 	withoutText.Owners = nil
 	withoutText.Inputs = nil
-	for _, input := range s.manifest.Inputs {
+	for _, input := range eight.Inputs {
 		input.Label, input.Description = "", ""
 		withoutText.Inputs = append(withoutText.Inputs, input)
 	}
 	s.Equal(six, withoutText)
+}
+
+// Revision 9 only rewords the webhook step, since a new record's events URL no longer ends with the
+// App ID. Only the catalog shows the steps, so a connection on 8 stays current. Defects caught:
+// another change slipped into 9, or the old sentence kept.
+func (s *WhatsAppSuite) TestRevision9OnlyRewordsTheWebhookStepOfRevision8() {
+	s.Require().Equal(9, s.manifest.Revision)
+	eight := s.stored(8)
+	s.True(eight.ReadsAsConnection(s.manifest))
+	s.NotEqual(eight.Setup.Steps[1], s.manifest.Setup.Steps[1])
+
+	without := s.manifest
+	without.Revision = 8
+	without.Setup.Steps = slices.Clone(s.manifest.Setup.Steps)
+	without.Setup.Steps[1] = eight.Setup.Steps[1]
+	s.Equal(eight, without)
+}
+
+// stored is whatsapp.yaml at revision as a database holds it (internal/store/testdata).
+func (s *WhatsAppSuite) stored(revision int) core.Manifest {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "store", "testdata", fmt.Sprintf("whatsapp-revision-%d.yaml", revision)))
+	s.Require().NoError(err)
+	manifest, err := core.ParseManifest(raw)
+	s.Require().NoError(err)
+	s.Require().Equal(revision, manifest.Revision)
+	return manifest
 }
 
 // A customer reads each setup step beside Meta's App Dashboard and the router's dashboard, so a
@@ -327,8 +350,8 @@ func (s *WhatsAppSuite) TestTheSetupStepsNameTheFieldsTheyMean() {
 	s.Contains(steps[1].Description, "Add provider app")
 	s.Contains(steps[1].Description, "Verify token fields")
 	s.Contains(steps[1].Description, "The Verify token is the App ID")
-	s.Contains(steps[1].Description, "In the same dialog")
-	s.Contains(steps[1].Description, "once you have entered the App ID")
+	s.Contains(steps[1].Description, "copy the Events URL that this page shows for the provider app")
+	s.NotContains(steps[1].Description, "once you have entered the App ID")
 	s.Contains(steps[1].Description, "paste the URL and the App ID")
 	s.Contains(steps[5].Description, "Choose Connect on this page")
 	s.Contains(steps[5].Description, "Connect WhatsApp dialog")

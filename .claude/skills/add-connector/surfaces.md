@@ -15,7 +15,7 @@ code. These do.
   `git grep` the CLI for it, and change the hint and its test in the same pass.
 - **A new value a person must enter** (an input, a client field): check that
   `connections create --input` or `connectors client set` takes it, and that the CLI prints
-  every URL the person must give the provider (redirect URI, events URL). If the connector
+  every URL the person must give the provider (redirect URI, the OAuth client's `events_url`). If the connector
   uses `provider_app` events URLs, `scopes.narrowable`, or in-place OAuth reconnect, check
   whether the CLI supports each feature natively or still requires `getstream agents api`.
   File a follow-up ticket when a gap affects the new connector.

@@ -5,7 +5,7 @@ Raw event forwarding (T46, AI-875). A customer's provider app, such as its Slack
 ## Flow
 
 ```
-Slack -> POST /v1/connectors/events/{connector}/{app}   api.receiveProviderAppEvent
+Slack -> POST /v1/connectors/events/{connector}/{events id}   api.receiveProviderAppEvent
   verify with the app's signing secret                   401, nothing forwarded
   a URL handshake                                        answered, never forwarded
   signals -> Resolver.Revoke; messages -> Bridge.Deliver

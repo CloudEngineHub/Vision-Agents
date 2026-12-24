@@ -131,9 +131,9 @@ func (s *WhatsAppChannelSuite) TestTheConnectionsAccountIsItsPhoneNumberID() {
 }
 
 // The connection SetupTest makes, with phone_number_id alone and its token saved again, is on
-// the latest revision, 7, and has no waba_id: no value for it, not an empty one.
+// the latest revision, 9, and has no waba_id: no value for it, not an empty one.
 func (s *WhatsAppChannelSuite) TestAConnectionWithoutAWABAIDIsMadeOnTheLatestRevision() {
-	s.Equal(8, s.connection.DefinitionRevision)
+	s.Equal(9, s.connection.DefinitionRevision)
 	s.Equal(map[string]string{"phone_number_id": s.unit}, s.connection.Inputs)
 	s.Equal(store.ConnectionConnected, string(s.connection.Status))
 }
@@ -145,14 +145,14 @@ func (s *WhatsAppChannelSuite) TestAConnectionWithAWABAIDKeepsIt() {
 	var created Connection
 	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections",
 		appOwned("whatsapp", "phone_number_id", unit, "waba_id", waba), &created))
-	s.Equal(8, created.DefinitionRevision)
+	s.Equal(9, created.DefinitionRevision)
 	s.Equal(map[string]string{"phone_number_id": unit, "waba_id": waba}, created.Inputs)
 
 	var saved Connection
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+created.ID+"/credentials",
 		map[string]any{"expected_revision": created.Revision, "values": map[string]string{bearer.SuppliedToken: s.token}}, &saved))
 
-	s.Equal(8, saved.DefinitionRevision)
+	s.Equal(9, saved.DefinitionRevision)
 	s.Equal(map[string]string{"phone_number_id": unit, "waba_id": waba}, saved.Inputs)
 	s.Equal(store.ConnectionConnected, string(saved.Status))
 	s.Equal(unit, saved.AccountID)
@@ -203,7 +203,7 @@ func (s *WhatsAppChannelSuite) TestARevision3ConnectionAnswersAndMovesToTheLates
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+s.connection.ID+"/credentials",
 		map[string]any{"expected_revision": pinned.Revision, "values": map[string]string{bearer.SuppliedToken: s.token}}, &saved))
 
-	s.Equal(8, saved.DefinitionRevision)
+	s.Equal(9, saved.DefinitionRevision)
 	s.Equal(map[string]string{"phone_number_id": s.unit}, saved.Inputs)
 	s.Equal(store.ConnectionConnected, string(saved.Status))
 }
@@ -1541,7 +1541,7 @@ func (s *WhatsAppChannelSuite) revision3() []byte {
 	tapEnd := strings.Index(string(raw), tap)
 	s.Require().True(tapStart >= 0 && tapEnd > tapStart)
 	check := credentialCheckBlock(s.T(), string(raw))
-	older := strings.NewReplacer("\nrevision: 8\n", "\nrevision: 3\n", string(raw)[start:end+len(waba)], "",
+	older := strings.NewReplacer("\nrevision: 9\n", "\nrevision: 3\n", string(raw)[start:end+len(waba)], "",
 		string(raw)[tapStart:tapEnd+len(tap)], "", check, "").Replace(withoutOwners(s.T(), string(raw)))
 	s.Require().NotContains(older, "\n  credential_check: ")
 	s.Require().NotContains(older, "name: waba_id")

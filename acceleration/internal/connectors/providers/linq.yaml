@@ -1,8 +1,7 @@
 # iMessage through the customer's own Linq account (T36, AI-863), on the channel bridge: a
-# channel only, no tools. The customer's Linq webhook subscription posts to the app's own
-# events URL, POST /v1/connectors/events/linq/{provider app id}, which the customer chooses
-# and puts, with the subscription's signing secret, through PUT
-# /v1/agents/connectors/linq/oauth-client; the replies go to the same chat with the account's
+# channel only, no tools. The customer's Linq webhook subscription posts to the
+# events_url that PUT /v1/agents/connectors/linq/oauth-client answers for the provider app id
+# the customer puts there, with the subscription's signing secret; the replies go to the same chat with the account's
 # API key. Linq falls back to RCS or SMS where Apple cannot deliver (internal/channels/linq.go).
 # The core's fixture testdata/manifests/linq.yaml is where it started. Stream-operated lines
 # are out of scope (BYO only, wave 3c Q6).

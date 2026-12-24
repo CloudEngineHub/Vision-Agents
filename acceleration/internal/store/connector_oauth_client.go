@@ -56,7 +56,7 @@ var ErrSigningSecretKept = errors.New("store: the put would erase the stored sig
 
 // ErrProviderAppTaken says a put left a record without an events id while another customer's
 // record without one names the same provider app. A put that saves an events id never gets this
-// error.
+// error. Only the operator provider app put reaches it, since it saves no events id.
 var ErrProviderAppTaken = errors.New("store: another customer's OAuth client is this provider app")
 
 // Get is the OAuth client one customer uses at one connector, registered in

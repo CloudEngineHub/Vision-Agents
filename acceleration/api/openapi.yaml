@@ -4302,7 +4302,7 @@ components:
       description: Your own app at the provider. The router checks the events of this app with its signing secret.
       properties:
         events_url_prefix:
-          description: 'The first part of the URL where your provider app sends events: ROUTER_PUBLIC_URL, then /v1/connectors/events/{id}/, where {id} is the ID of the connector. The events_url of the OAuth client of the connector is this prefix followed by an ID that the router chose for the OAuth client. If you saved the OAuth client before the router chose IDs and have not changed its provider_app_id since, it is this prefix followed by your provider_app_id. Set the events_url at the provider, not the prefix. It is absent if ROUTER_PUBLIC_URL is not set.'
+          description: 'The first part of the URL where your provider app sends events: ROUTER_PUBLIC_URL, then /v1/connectors/events/{id}/, where {id} is the ID of the connector. The events_url of the OAuth client of the connector is this prefix followed by an ID that the router chose for the record. That holds for a record you put and for the app the router manages for you. A record saved before the router chose IDs is this prefix followed by its provider_app_id, until you change the provider_app_id. So is a record that Stream staff set from Stream''s own app. Set the events_url at the provider, not the prefix. It is absent if ROUTER_PUBLIC_URL is not set.'
           format: uri
           type: string
         id_description:
@@ -17879,7 +17879,7 @@ paths:
           $ref: '#/components/responses/Unavailable'
       summary: Get the OAuth client of a connector
     put:
-      description: 'Stores your own OAuth client at the provider of the connector. A consent of a connection to the connector uses this client first. If you set the client again, the new client replaces the old client. A connection uses a new client_secret from its next token refresh. If you change client_id, the connections that the old client connected cannot refresh their tokens: connect them again. If the client.registration of the connector does not include customer, the response is a 400. With provider_app_id, the record is also your own provider app. If the connector gets events from your own provider app, the response has its events_url. The router checks each event sent to events_url with signing_secret, and the event reaches only your app. For a connector that does not use oauth2_code, you can set only provider_app_id and signing_secret. If the record already has a signing secret, a put without client_id and signing_secret is a 400, so the put cannot erase the stored secret. A client device cannot call it.'
+      description: 'Stores your own OAuth client at the provider of the connector. A consent of a connection to the connector uses this client first. If you set the client again, the new client replaces the old client. A connection uses a new client_secret from its next token refresh. If you change client_id, the connections that the old client connected cannot refresh their tokens: connect them again. If the client.registration of the connector does not include customer, the response is a 400. With provider_app_id, the record is also your own provider app. If the connector gets events from your own provider app and ROUTER_PUBLIC_URL is set, the response has its events_url. The router checks each event sent to events_url with signing_secret, and the event reaches only your app. For a connector that does not use oauth2_code, you can set only provider_app_id and signing_secret. If the record already has a signing secret, a put without client_id and signing_secret is a 400, so the put cannot erase the stored secret. A client device cannot call it.'
       operationId: setConnectorOAuthClient
       parameters:
         - description: The ID of the connector, for example github or custom_crm.
@@ -17999,7 +17999,7 @@ paths:
           $ref: '#/components/responses/Unavailable'
       summary: Delete a provider app
     put:
-      description: Creates your Slack app for the connector, or updates the manifest of the app if it exists. The app gets the scopes and the events of the connector, the name, and the callback URL of this deployment. For a connector with a channel, the app also gets the events URL of this deployment. Each later consent of a connection to the connector uses the OAuth client of the app. You must set config_refresh_token in the first request, and in the first request after a delete. If the connector cannot use an app that the router creates, the response is a 400. If you have an OAuth client of another registration for the connector, the response is a 409. A client device cannot call it.
+      description: Creates your Slack app for the connector, or updates the manifest of the app if it exists. The app gets the scopes and the events of the connector, the name, and the callback URL of this deployment. For a connector with a channel, the app also gets its own events URL as its Request URL. Each later consent of a connection to the connector uses the OAuth client of the app. You must set config_refresh_token in the first request, and in the first request after a delete. If the connector cannot use an app that the router creates, the response is a 400. If you have an OAuth client of another registration for the connector, the response is a 409. A client device cannot call it.
       operationId: setConnectorProviderApp
       parameters:
         - description: The ID of the connector, for example slack_bot.
@@ -24110,7 +24110,7 @@ paths:
       tags:
         - Staff
     put:
-      description: Records the app of this deployment for a built-in connector as the provider app of the customer. Then the events of the app go to this customer. If this deployment has no app for the connector, the response is a 400. If another customer has a record of the app, the response is a 409. Only Stream staff can call it, with a management JWT that has the scope `manage`.
+      description: Records the app of this deployment for a built-in connector as the provider app of the customer. Then the events of the app go to this customer. If this deployment has no app for the connector, the response is a 400. If another customer has an operator record of the app, or a record of it saved before events URLs, the response is a 409. Only Stream staff can call it, with a management JWT that has the scope `manage`.
       operationId: setOperatorProviderApp
       parameters:
         - description: The ID of the customer app that Stream's app serves.

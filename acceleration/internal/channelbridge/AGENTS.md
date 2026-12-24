@@ -10,8 +10,8 @@ The channel bridge (T57, AI-878). It moves messages between an external thread, 
 ## Flow
 
 ```
-Slack -> POST /v1/connectors/events/{connector}/{app}   api.receiveProviderAppEvent
-  api.ProviderApp: the app's record and signing secret   unknown app: 401, as a bad signature
+Slack -> POST /v1/connectors/events/{connector}/{events id}   api.receiveProviderAppEvent
+  api.ProviderApp: the app's record and signing secret   unknown record: 401, as a bad signature
   Verifier.Verify with that secret                       another app's secret: 401
   Bridge.Deliver(app, messages, unread)     on the request, Postgres only, but for one send: a dropped stop tap's confirmation
     connection   store.AppConnectionByAccount(customer, connector, provider unit)

@@ -1,6 +1,6 @@
 # Slack as an inbound channel (T35, AI-878): a customer's own Slack app, installed in one
 # workspace with a bot token, whose Events API deliveries go to the app's own Request URL,
-# POST /v1/connectors/events/slack_bot/{app id}, and whose replies go back with
+# the events_url of its record, and whose replies go back with
 # chat.postMessage. The core's fixture testdata/manifests/slack_bot.yaml is where it started.
 # slack.yaml beside it is the user-token tool connector, a different install of a different
 # app; nobody writes to that one.

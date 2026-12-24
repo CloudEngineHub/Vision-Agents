@@ -180,7 +180,7 @@ func (s *ConnectorsSuite) TestAMovedPluginShowsItsSetupSteps() {
 func (s *ConnectorsSuite) TestWhatsAppShowsItsFieldsLabelsAndSetupSteps() {
 	whatsapp := s.get("whatsapp")
 
-	s.Equal(8, whatsapp.Revision)
+	s.Equal(9, whatsapp.Revision)
 	s.Require().Len(whatsapp.Inputs, 2)
 	s.Equal("phone_number_id", whatsapp.Inputs[0].Name)
 	s.Equal("Phone number ID", whatsapp.Inputs[0].Label)
@@ -252,8 +252,8 @@ func (s *ConnectorsSuite) TestOnlyAConnectorThatReadsTheAppsOwnEventsShowsAProvi
 			"id_label":          "Slack App ID",
 			"id_description": "In your Slack app's settings, open Basic Information and copy the App ID. " +
 				"Save the ID and the Signing Secret here first, since Slack checks the Request URL at once. " +
-				"Then open Event Subscriptions, turn events on and set the Request URL to the Callback URL shown here, which ends with this ID. " +
-				"Subscribe to the events app_uninstalled and tokens_revoked.",
+				"Then open Event Subscriptions, turn events on and set the Request URL to the Events URL shown here once the ID is saved. " +
+				"An older dashboard calls it Callback URL. Subscribe to the events app_uninstalled and tokens_revoked.",
 			"secret_label": "Slack Signing Secret",
 			"secret_description": "In your Slack app's settings, open Basic Information and copy the Signing Secret. " +
 				"Slack signs every event with it, so the router can check that an event came from Slack.",

@@ -36,8 +36,10 @@ id: slack
 # (account_mismatch), OAuth reconnect, and PUT .../credentials replacement (when neither
 # token is reused) revoke the user token at auth.revoke. 16 says which scopes the list, reaction,
 # schedule and create-conversation tools need, so an app's subset cuts them too. 17 masks the
-# signed-in user's id in tool descriptions before a tool is compared with approved_digests.
-revision: 17
+# signed-in user's id in tool descriptions before a tool is compared with approved_digests. 18
+# says to set the Request URL to the events URL the dashboard shows once the app is saved, since a
+# new record's URL no longer ends with the app ID.
+revision: 18
 # Only a user may own a connection, since its token is one person's Slack user token and an app
 # connection would share that person's messages with every user of the app.
 owners: [user]
@@ -289,8 +291,9 @@ provider_app:
   id_description: >-
     In your Slack app's settings, open Basic Information and copy the App ID. Save the ID and
     the Signing Secret here first, since Slack checks the Request URL at once. Then open Event
-    Subscriptions, turn events on and set the Request URL to the Callback URL shown here, which
-    ends with this ID. Subscribe to the events app_uninstalled and tokens_revoked.
+    Subscriptions, turn events on and set the Request URL to the Events URL shown here once the
+    ID is saved. An older dashboard calls it Callback URL. Subscribe to the events
+    app_uninstalled and tokens_revoked.
   secret_label: Slack Signing Secret
   secret_description: >-
     In your Slack app's settings, open Basic Information and copy the Signing Secret. Slack
@@ -298,7 +301,7 @@ provider_app:
 # Slack tells the app about its grants as Events API events to the app's Request URL
 # ([revoked], [uninstalled]), which for the operator's app (listed by revisions before 10) is
 # POST /v1/agents/connectors/events/slack, and for a customer's own app
-# POST /v1/connectors/events/slack/{app id}. Nobody writes to this connector, so the block has
+# the events_url of its record. Nobody writes to this connector, so the block has
 # signals and no messages.
 channel:
   verifier:

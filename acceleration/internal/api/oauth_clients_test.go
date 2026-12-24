@@ -823,7 +823,7 @@ func (s *OAuthClientsSuite) TestReadingARecordOfAConnectorTheAppNoLongerSeesStil
 }
 
 // A GET read no connector before events URLs, so one that cannot be read still answers the record.
-// Every record with a provider app saved by this release has an events id, so the record keeps its events URL.
+// A record that a customer saves with a provider app has an events id, so the record keeps its events URL.
 // The router logs the failure once.
 func (s *OAuthClientsSuite) TestReadingTheClientWhenTheConnectorCannotBeReadStillAnswersItsEventsURL() {
 	s.servePublicURL()

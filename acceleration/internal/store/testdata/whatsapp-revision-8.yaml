@@ -1,0 +1,284 @@
+# WhatsApp through the customer's own Meta app (T51, AI-879), on the channel bridge: a channel
+# only, no tools. The customer's Meta app is the provider app: the app's backend puts its app
+# id and App Secret through PUT /v1/agents/connectors/whatsapp/oauth-client, and points the
+# app's WhatsApp webhook at POST /v1/connectors/events/whatsapp/{app id}, with the app id as
+# the Verify Token (wave 3d Q1). The replies go from the business number with the customer's
+# system-user access token. STOP, START and HELP are kept from the agent by the bridge
+# (channelbridge.keywords): Meta answers none of them itself. Text messages, and the caption of
+# a photo, a video or a document as its text (revision 2), and a photo itself, with or without
+# a caption (revision 3), and a tap on a quick-reply button of a template (revision 5); Meta's
+# Tech Provider with Embedded Signup is a later ticket.
+# internal/channels/whatsapp.go is where it started.
+# Meta's pages, opened October 8, 2026:
+#   [hooks]    https://developers.facebook.com/docs/graph-api/webhooks/getting-started
+#   [payload]  https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/payload-examples
+#   [send]     https://developers.facebook.com/docs/whatsapp/cloud-api/guides/send-messages
+#   [versions] https://developers.facebook.com/docs/graph-api/changelog
+# Opened November 4, 2026:
+#   [image]    https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/reference/messages/image
+#   [video]    https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/reference/messages/video
+#   [document] https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/reference/messages/document
+#   [media]    https://developers.facebook.com/docs/whatsapp/cloud-api/reference/media
+# Opened November 5, 2026:
+#   [basic]    https://developers.facebook.com/docs/development/create-an-app/app-dashboard/basic-settings
+#   [endpoint] https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/create-webhook-endpoint
+#   [start]    https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started.md
+#   [tokens]   https://developers.facebook.com/docs/whatsapp/access-tokens
+# Opened December 3, 2026:
+#   [templates] https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/message_templates/
+#   [button]   https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/button
+# Opened December 4, 2026:
+#   [permissions] https://developers.facebook.com/docs/permissions
+#   [errors]   https://developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes
+# Opened December 7, 2026:
+#   [profile]  https://developers.facebook.com/docs/whatsapp/cloud-api/reference/business-profiles
+#   [accounts] https://developers.facebook.com/documentation/business-messaging/whatsapp/whatsapp-business-accounts.md
+id: whatsapp
+# A new revision for any change to what this file says; see AGENTS.md.
+# Revision 2 (AI-2133): a photo, a video and a document with a caption are read, with the
+# caption as their text (also).
+# Revision 3 (AI-2740): a photo's file is read too, by its id (also[0].media, media_lookup), so
+# a photo without a caption is read as well.
+# Revision 5 (AI-4559): an optional waba_id input, and a tap on a quick-reply button is read,
+# with the button's text as its text (AI-4589). There is no revision 4 of this file: another
+# branch had already stored a different revision 4 in the shared database, and the seeder refuses
+# a revision that is stored with other content.
+# Revision 6 (AI-4837): a validate reads the number's business profile with the token
+# (endpoints.credential_check), so a token Meta refuses is caught before the first reply.
+# Revision 7: revision 6 with labels and descriptions for the inputs and the provider app, and
+# the setup steps. Only the catalog shows them, so a connection on revision 6 stays current.
+# Revision 8: only the app may own a connection (owners).
+revision: 8
+# Only the app may own a connection: the channel bridge delivers a message only to an app
+# connection, so a user connection would never get one.
+owners: [app]
+name: WhatsApp
+category: Communication
+description: Answer people on WhatsApp from the customer's own business number.
+setup:
+  # [basic] links the App Dashboard here: «developers.facebook.com/apps».
+  url: https://developers.facebook.com/apps
+  steps:
+    # [basic]: the page is «the Basic Settings of your App Dashboard», with a section «App ID»
+    # and «find the app secret assigned to your app by Meta».
+    # The words «Provider app», «Add provider app», «Callback URL», «Verify token», «Connect»,
+    # «Connect WhatsApp», «Owner», «App» and «Token» are the dashboard's own labels on the
+    # connector page and in its Add provider app and Connect dialogs (volt-dashboard
+    # connectors/oauth-client.tsx, provider-app-events.tsx, connections/create.dialog.tsx at
+    # ff726b2f9). A channel connection shows its owner there as a fixed row, App. «Phone number
+    # ID» is this manifest's own input label, which the dashboard shows.
+    - title: Copy the app's ID and secret
+      description: >-
+        In the App Dashboard, open your app's Basic settings and copy the App ID and the App
+        Secret. On this page, in the Provider app section, choose Add provider app. Enter them in
+        the Meta App ID and Meta App Secret fields. Keep the dialog open.
+    # [endpoint]: «navigate to the App Dashboard > WhatsApp > Configuration panel», or for an app
+    # with the «Connect with customers through WhatsApp» use case «App Dashboard > Use cases >
+    # Customize > Configuration»; the endpoint goes in the «Callback URL field» and the string in
+    # the «Verify token field»; once the endpoint answers the check «the panel will save your
+    # changes». The verify token is the app id (channel.handshake below).
+    - title: Point the webhook at the router
+      description: >-
+        In the same dialog, copy the Callback URL. It appears once you have entered the App ID.
+        The Verify token is the App ID. Choose Add provider app to save. Then, in the App
+        Dashboard, open WhatsApp > Configuration (or Use cases > Customize > Configuration) and
+        paste the URL and the App ID into the Callback URL and Verify token fields. Meta calls the
+        URL to check it before it saves the settings.
+    # [endpoint]: after the check «a list of fields you can subscribe to will appear»; [payload]:
+    # a message arrives in a change with «"field": "messages"».
+    - title: Subscribe to messages
+      description: In the same panel, subscribe the webhook to the messages field.
+    # [start]: the API Setup page, where a person is told to «retain both your test phone number
+    # ID and Messaging account ID». # unverified: where on that page the id is shown.
+    - title: Copy the phone number ID
+      description: >-
+        In the App Dashboard, open WhatsApp > API Setup and copy the ID of the business number
+        that is to answer.
+    # [tokens]: «Business settings» > «System Users» > «+Add»; «Assign assets» with «Manage
+    # app»; «Generate token» with «business_management», «whatsapp_business_management» and
+    # «whatsapp_business_messaging».
+    - title: Make a system user token
+      description: >-
+        In Business settings, open System Users and add one. Assign it your app with Manage
+        app, then generate a token with business_management, whatsapp_business_management and
+        whatsapp_business_messaging.
+    # The bridge finds the connection of a message's number among the app's own connections
+    # only (store.AppConnectionByAccount, owner_type app).
+    - title: Connect the number
+      description: >-
+        Choose Connect on this page. In the Connect WhatsApp dialog the owner is fixed to App,
+        because WhatsApp messages reach only a connection that belongs to the app. Enter the
+        Phone number ID and, as the Token, the token from the last step.
+# [send]: «Authorization: Bearer EAAJB...», the customer's access token.
+schemes: [bearer]
+inputs:
+  # The business number's id, value.metadata.phone_number_id in [payload] («106540352242922»),
+  # and the id a reply is posted to ([send], «POST /<WHATSAPP_BUSINESS_PHONE_NUMBER_ID>/messages»).
+  # It is the connection's account (identity below), which the bridge finds the connection of
+  # an event's number by (store.AppConnectionByAccount). # unverified: the length; [payload]'s
+  # example has 15 digits.
+  - name: phone_number_id
+    # [start] writes «phone number ID»; # unverified: the API Setup page's own label for it.
+    label: Phone number ID
+    description: >-
+      The ID of the business number that answers. Find it in the App Dashboard under WhatsApp >
+      API Setup. Digits only.
+    pattern: "[0-9]{1,32}"
+  # The WhatsApp Business Account (WABA) that owns the number. Its approved message templates are
+  # listed at «GET /<WHATSAPP_BUSINESS_ACCOUNT_ID>/message_templates» ([templates]), whose
+  # example id is digits («102290129340398»), the same id [payload]'s entry[].id carries. The
+  # account is optional so a connection made with phone_number_id alone works as on revision 3,
+  # without templates. It is not part of identity, so the bridge finds a connection by its
+  # number alone. # unverified: the length; [templates]' example has 15 digits.
+  # Reading the templates needs the whatsapp_business_management permission ([templates], the
+  # «Reading» requirements), and a reply needs whatsapp_business_messaging, «Send WhatsApp messages
+  # to a specific phone number» ([permissions]). So the token of a line with a waba_id needs both.
+  # Meta refuses a token without one with error 10 or 200-299 ([errors], «Authorization errors»).
+  # [start]: «you will see your Messaging account ID displayed in the API Setup panel»;
+  # [accounts]: «Your existing WABA ID now identifies your Messaging account», and «The ID value
+  # and the `waba_id` field name are unchanged». So the API Setup page shows this id under its
+  # new name.
+  - name: waba_id
+    label: WhatsApp Business Account ID
+    description: >-
+      Leave it empty unless the agent sends message templates. The App Dashboard shows it in
+      WhatsApp > API Setup as the Messaging account ID. Digits only.
+    pattern: "[0-9]{1,32}"
+    optional: true
+identity: [phone_number_id]
+endpoints:
+  # [profile]: «GET /<PHONE_NUMBER_ID>/whatsapp_business_profile», a read of the number's own
+  # profile. [permissions]: whatsapp_business_messaging, which every token that replies has,
+  # allows «Manage and get WhatsApp business profile information», so a token that can reply
+  # can read it. # unverified: that it answers 200 without the fields parameter (a template
+  # takes no query string). A made-up token got 401, an OAuthException with code 190 and
+  # «WWW-Authenticate» naming invalid_token, on v25.0 (probe, December 7, 2026). A validate
+  # reads a 401, or invalid_token at any status, as a refused token; any other refusal, as for a
+  # phone_number_id the token cannot reach, fails the validate and moves nothing.
+  credential_check: https://graph.facebook.com/v25.0/{phone_number_id}/whatsapp_business_profile
+client:
+  # The customer's own Meta app is the provider app: its App Secret signs the webhooks
+  # ([hooks]), so it is the signing secret. The record holds the app alone: no OAuth client.
+  registration: [customer]
+# The provider app's two fields: provider_app_id is the Meta app's id, signing_secret its App
+# Secret. [basic]: the Basic settings section «App ID», and «find the app secret assigned to
+# your app by Meta»; [hooks]: «Generate a SHA256 signature using the payload and your app's App
+# Secret». "Meta" is ours, so a form says whose app.
+provider_app:
+  id_label: Meta App ID
+  id_description: >-
+    In the App Dashboard, open your app's Basic settings and copy the App ID. You also enter it
+    as the Verify token when you set up the webhook.
+  secret_label: Meta App Secret
+  secret_description: >-
+    In the App Dashboard, open your app's Basic settings and copy the App Secret. Meta signs
+    every webhook with it, so the router can check that a message came from Meta.
+channel:
+  verifier:
+    # [hooks]: «We sign all Event Notification payloads with a SHA256 signature and include
+    # the signature in the request's X-Hub-Signature-256 header, preceded with sha256=», with
+    # the App Secret. No timestamp is signed.
+    kind: hmac_header
+    secret: provider_app
+    header: X-Hub-Signature-256
+    algorithm: sha256
+    encoding: hex
+    prefix: sha256=
+    signed: "{body}"
+  # [hooks]: the Verify Token check, a GET with hub.mode, hub.verify_token and hub.challenge.
+  handshake: hub_challenge
+  # [payload]. No event_id: a delivery names no id of its own ([payload]: object and entry,
+  # whose id is the WhatsApp Business Account's), so a forward is keyed by its body.
+  format: json
+  messages:
+    # [hooks]: deliveries are batched, «a maximum of 1000 updates»; [payload]: messages sit in
+    # entry[].changes[].value.messages[]. Statuses sit in value.statuses[], so each skips
+    # them.
+    each: $.entry[*].changes[*].value.messages[*]
+    # [payload]: «"type": "text"». Audio, stickers, reactions, locations, interactive replies and
+    # the rest are not read. The bridge sends no interactive message, so no interactive reply
+    # can answer one of its messages.
+    match:
+      $.entry[*].changes[*].value.messages[*].type: text
+    # [image]: a photo is «"type": "image"» with «"image": {"caption": "Taj Mahal", "mime_type",
+    # "sha256", "id", "url"}», caption being «Media asset caption text». [video] and [document]
+    # give «"type": "video"» with «"video": {"caption": ...}» and «"type": "document"» with
+    # «"document": {"caption": ..., "filename": ...}», the same «Media asset caption text».
+    # The caption is the message's text, so the person's question about the file is answered,
+    # keywords included, as the same words sent as text would be (as on Linq, where the text
+    # sent with a video is answered and the video is not passed on). A video or a document
+    # without a caption is not read, as on revision 1, and its file is not passed on. A build
+    # before also (a rollback) ignores it and reads text messages only, as revision 1 does.
+    also:
+      - match:
+          $.entry[*].changes[*].value.messages[*].type: image
+        text: $.entry[*].changes[*].value.messages[*].image.caption
+        # [image]: id is «Media asset ID. You can perform a GET on this ID to get the asset
+        # URL», and mime_type «Media asset MIME type». The webhook's own url is «being released
+        # to developers gradually», so the id is what every delivery has. A build before kind
+        # media (a rollback) ignores it and reads the caption alone, as revision 2 does.
+        media:
+          id: $.entry[*].changes[*].value.messages[*].image.id
+          mime_type: $.entry[*].changes[*].value.messages[*].image.mime_type
+      - match:
+          $.entry[*].changes[*].value.messages[*].type: video
+        text: $.entry[*].changes[*].value.messages[*].video.caption
+      - match:
+          $.entry[*].changes[*].value.messages[*].type: document
+        text: $.entry[*].changes[*].value.messages[*].document.caption
+      # [button]: a tap on a quick-reply button of a template arrives as «"type": "button"»
+      # with «"button": {"payload", "text"}», text being the «Quick-reply button label text»
+      # («Unsubscribe» in the example). The label is what the person read and chose, so it is
+      # their message, as if they had typed it, and a label such as «Unsubscribe» is the
+      # opt-out keyword. The payload is not read, since the bridge sends templates without
+      # one and [button]'s syntax gives it as the label text too. Only a connection with a
+      # waba_id sends templates, so a tap on a connection without one answers a template the
+      # customer's own backend sent: the bridge drops it, and it goes to the customer's
+      # destinations of unhandled events, as before the tap was read.
+      - match:
+          $.entry[*].changes[*].value.messages[*].type: button
+        text: $.entry[*].changes[*].value.messages[*].button.text
+        requires: waba_id
+    # [media], «Get media URL»: GET /<MEDIA_ID> with the access token answers url, mime_type,
+    # sha256, file_size and id; «Media URLs expire after 5 minutes», so the file is downloaded
+    # right after; «Media IDs in webhooks expire after 7 days». «Download media»: a GET of that
+    # url with the same access token («If you omit your token, the request will fail»). Its
+    # host is lookaside.fbsbx.com: [image]'s example url, and the url Meta answered in a probe
+    # of a business number on v25.0 (November 4, 2026; a GET without the token got 401, with it
+    # the file). No other host gets the token. v25.0 as the reply's below.
+    media_lookup:
+      url: https://graph.facebook.com/v25.0/{id}
+      file: $.url
+      host: lookaside.fbsbx.com
+    # [payload]: value.metadata.phone_number_id, the business number that received it.
+    provider_unit_id: $.entry[*].changes[*].value.metadata.phone_number_id
+    thread_key:
+      # [payload]: messages[].from, the person's number as digits («16505551234»). One thread
+      # for each person and business number, and the number a reply goes to.
+      - name: from
+        path: $.entry[*].changes[*].value.messages[*].from
+    # The contact map keys the person by the same number with a + (channelbridge.episodeSources).
+    author_id: $.entry[*].changes[*].value.messages[*].from
+    provider_message_id: $.entry[*].changes[*].value.messages[*].id
+    text: $.entry[*].changes[*].value.messages[*].text.body
+  reply:
+    # [send]: POST /<WHATSAPP_BUSINESS_PHONE_NUMBER_ID>/messages. v25.0: the newest version
+    # [versions] lists with an «Available Until» date (July 29, 2028); v26.0's is «TBD».
+    # Meta answers 200 with messages[].id when it takes the message ([send]).
+    url: https://graph.facebook.com/v25.0/{provider_unit_id}/messages
+    # [send], the text message example. "to" carries a "+": Meta's "WhatsApp user phone number
+    # formats" section of https://developers.facebook.com/docs/whatsapp/cloud-api/reference/messages
+    # says that without it the business number's country calling code is prepended, which can
+    # misdeliver the message. The webhook's "from" is digits only, so the "+" is added here.
+    # The body has no preview_url on purpose. [text], opened November 29, 2026: preview_url is
+    # «Optional. Set to `true` to have the WhatsApp client attempt to render a link preview»,
+    # and «The WhatsApp client renders a clickable link instead if you omit `preview_url`», so
+    # a link in a reply is not fetched for a preview (AI-4360).
+    #   [text] https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/text-messages.md
+    body:
+      messaging_product: whatsapp
+      recipient_type: individual
+      to: "+{thread.from}"
+      type: text
+      text:
+        body: "{text}"

@@ -29,6 +29,7 @@ answers them. Copy `whatsapp.yaml`, and read `internal/channelbridge/AGENTS.md`.
   replays are stopped.
 - **The order of setup.** The provider checks the events URL at once, so the router must hold
   the signing secret first. Put the client and the `provider_app` before you set the URL at
-  the provider.
+  the provider. The URL is the `events_url` in the answer to the PUT. The router chose it for
+  that record, so it does not end with the provider app id.
 - **One provider app for each environment.** An app has one events URL, so staging and prod
   cannot share it.

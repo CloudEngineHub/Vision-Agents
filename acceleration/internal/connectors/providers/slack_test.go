@@ -183,16 +183,33 @@ func (s *SlackSuite) TestRevision16OnlyAddsTheScopesOfTenToolsToRevision15() {
 // latest revision, so a connection on 16 stays current. Defects caught: another change slipped
 // into 17, the mask left out, or a revision marked broken.
 func (s *SlackSuite) TestRevision17OnlyMasksTheUsersIDAndKeepsRevision16Current() {
-	s.Require().Equal(17, s.manifest.Revision)
-	s.Equal([]string{"user_id"}, s.manifest.ToolSources[0].MaskedCaptures)
-	s.True(s.stored(16).ReadsAsConnection(s.manifest))
-	s.NotContains(s.manifest.Broken(), 16)
+	seventeen := s.stored(17)
+	s.Equal([]string{"user_id"}, seventeen.ToolSources[0].MaskedCaptures)
+	s.True(s.stored(16).ReadsAsConnection(seventeen))
+	s.NotContains(seventeen.Broken(), 16)
 
-	without := s.manifest
+	without := seventeen
 	without.Revision = 16
 	without.ToolSources = slices.Clone(without.ToolSources)
 	without.ToolSources[0].MaskedCaptures = nil
 	s.Equal(s.stored(16), without)
+}
+
+// Revision 18 only says where the Request URL comes from now that a new record's URL does not end
+// with the app ID. Only the catalog shows that text, so a connection on 17 stays current.
+// Defects caught: another change slipped into 18, the old sentence kept, or a revision marked broken.
+func (s *SlackSuite) TestRevision18OnlyRewordsTheAppIDDescriptionAndKeepsRevision17Current() {
+	s.Require().Equal(18, s.manifest.Revision)
+	seventeen := s.stored(17)
+	s.True(seventeen.ReadsAsConnection(s.manifest))
+	s.NotContains(s.manifest.Broken(), 17)
+	s.Contains(s.manifest.ProviderApp.IDDescription, "set the Request URL to the Events URL shown here once the ID is saved")
+	s.NotContains(s.manifest.ProviderApp.IDDescription, "ends with")
+
+	without := s.manifest
+	without.Revision = 17
+	without.ProviderApp = seventeen.ProviderApp
+	s.Equal(seventeen, without)
 }
 
 // A connection on revision 8 reads its tools without needs_scopes, so it keeps every tool.

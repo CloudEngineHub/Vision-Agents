@@ -192,7 +192,7 @@ func (s *StoreSuite) TestSlackRevisionSixSeedsOverTheRevisionFiveTheBuildBeforeS
 	s.Require().True(found)
 	_, rest, found := strings.Cut(marks, "\n# [proto]:3-5\n")
 	s.Require().True(found)
-	five = strings.Replace(five, "\nrevision: 17\n", "\nrevision: 5\n", 1) + "\n# [proto]:3-5\n" + rest
+	five = strings.Replace(five, "\nrevision: 18\n", "\nrevision: 5\n", 1) + "\n# [proto]:3-5\n" + rest
 	before["slack.yaml"] = &fstest.MapFile{Data: []byte(five)}
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, before))
 	latest := func() map[string]int {
@@ -213,7 +213,7 @@ func (s *StoreSuite) TestSlackRevisionSixSeedsOverTheRevisionFiveTheBuildBeforeS
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, providers.FS), "the marks are a new revision, not refused")
 
 	now := latest()
-	s.Equal(17, now["slack"])
+	s.Equal(18, now["slack"])
 	delete(was, "slack")
 	delete(now, "slack")
 	s.Equal(was, now)
@@ -377,7 +377,7 @@ func (s *StoreSuite) TestWhatsAppRevisionSevenSeedsOverTheRevisionsFourToSixTheD
 	s.Require().Equal(6, was["whatsapp"])
 	shipped, err := fs.ReadFile(providers.FS, "whatsapp.yaml")
 	s.Require().NoError(err)
-	asFour := strings.Replace(string(shipped), "\nrevision: 8\n", "\nrevision: 4\n", 1)
+	asFour := strings.Replace(string(shipped), "\nrevision: 9\n", "\nrevision: 4\n", 1)
 	s.Require().Contains(asFour, "\nrevision: 4\n")
 	s.ErrorContains(s.store.ConnectorDefinitions.Seed(s.ctx, fstest.MapFS{"whatsapp.yaml": {Data: []byte(asFour)}}),
 		"whatsapp.yaml says revision 4, which is already stored with other content")
@@ -385,7 +385,7 @@ func (s *StoreSuite) TestWhatsAppRevisionSevenSeedsOverTheRevisionsFourToSixTheD
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, providers.FS), "the shipped revision is new, not an edit of 4 to 6")
 
 	now := latest()
-	s.Equal(8, now["whatsapp"])
+	s.Equal(9, now["whatsapp"])
 	delete(was, "whatsapp")
 	delete(now, "whatsapp")
 	s.Equal(was, now)
@@ -396,7 +396,7 @@ func (s *StoreSuite) TestWhatsAppRevisionSevenSeedsOverTheRevisionsFourToSixTheD
 			s.Equal(want, definition.Manifest, "revision %d stays as it was stored", definition.Revision)
 		}
 	}
-	s.Equal([]int{4, 5, 6, 8}, revisions)
+	s.Equal([]int{4, 5, 6, 9}, revisions)
 }
 
 // acmeMarking is acme at revision 3, marking revisions 1 and 2 broken.
@@ -716,7 +716,7 @@ func (s *StoreSuite) TestWhatsAppRevisionSevenLeavesAConnectionOnRevisionSixCurr
 
 	latest, err := s.store.ConnectorDefinitions.LatestBuiltin(s.ctx, "whatsapp")
 	s.Require().NoError(err)
-	s.Equal(8, latest.Revision)
+	s.Equal(9, latest.Revision)
 	s.Equal("Phone number ID", latest.Manifest.Inputs[0].Label)
 	statuses, err = s.store.ConnectorDefinitions.Statuses(s.ctx, "acme-app", pinned)
 	s.Require().NoError(err)
@@ -911,8 +911,8 @@ func (s *StoreSuite) TestSlackRevisionSixteenMarksRevisionsTenToFifteenOutdatedA
 	s.Equal([]string{"reactions:write"}, core.MCPSource(latest.Manifest.ToolSources).UnaskedScopes(core.ScopePolicy{}, "slack_add_reaction"))
 }
 
-// The shipped slack.yaml (revision 17) only masks user_id for the approved digests, which a session
-// and a validate read from the latest revision, so a connection on 16 stays current. Defect caught:
+// slack.yaml revision 17 only masks user_id for the approved digests, which a session and a
+// validate read from the latest revision, so a connection on 16 stays current. Defect caught:
 // masked_captures read as a change to what a connection reads.
 func (s *StoreSuite) TestSlackRevisionSeventeenLeavesAConnectionOnSixteenCurrent() {
 	seven, err := os.ReadFile("testdata/slack-revision-7.yaml")
@@ -923,10 +923,8 @@ func (s *StoreSuite) TestSlackRevisionSeventeenLeavesAConnectionOnSixteenCurrent
 	statuses, err := s.store.ConnectorDefinitions.Statuses(s.ctx, "acme-app", pinned)
 	s.Require().NoError(err)
 	s.Require().Equal(DefinitionStatus{Status: DefinitionCurrent}, statuses["slack 16"])
-	shipped, err := fs.ReadFile(providers.FS, "slack.yaml")
-	s.Require().NoError(err)
 
-	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, fstest.MapFS{"slack.yaml": {Data: shipped}}))
+	s.seedSlackRevisions(17)
 
 	latest, err := s.store.ConnectorDefinitions.LatestBuiltin(s.ctx, "slack")
 	s.Require().NoError(err)
@@ -938,6 +936,28 @@ func (s *StoreSuite) TestSlackRevisionSeventeenLeavesAConnectionOnSixteenCurrent
 	sixteen, err := s.store.ConnectorDefinitions.Get(s.ctx, "acme-app", "slack", 16)
 	s.Require().NoError(err)
 	s.Empty(core.MCPSource(sixteen.Manifest.ToolSources).MaskedCaptures)
+}
+
+// The shipped slack.yaml (revision 18) only rewords the provider app's ID description, which only
+// the catalog shows, so a connection on 17 stays current. Defect caught: revision 18 stored as a
+// change to what a connection reads.
+func (s *StoreSuite) TestSlackRevisionEighteenLeavesAConnectionOnSeventeenCurrent() {
+	seven, err := os.ReadFile("testdata/slack-revision-7.yaml")
+	s.Require().NoError(err)
+	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, fstest.MapFS{"slack.yaml": {Data: seven}}))
+	s.seedSlackRevisions(8, 10, 11, 12, 13, 14, 15, 16, 17)
+	pinned := []ConnectorConnection{pinnedTo("slack 17", "slack", 17)}
+	shipped, err := fs.ReadFile(providers.FS, "slack.yaml")
+	s.Require().NoError(err)
+
+	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, fstest.MapFS{"slack.yaml": {Data: shipped}}))
+
+	latest, err := s.store.ConnectorDefinitions.LatestBuiltin(s.ctx, "slack")
+	s.Require().NoError(err)
+	s.Equal(18, latest.Revision)
+	statuses, err := s.store.ConnectorDefinitions.Statuses(s.ctx, "acme-app", pinned)
+	s.Require().NoError(err)
+	s.Equal(map[string]DefinitionStatus{"slack 17": {Status: DefinitionCurrent}}, statuses)
 }
 
 // seedSlackRevisions seeds slack.yaml at each revision from its stored copy in testdata.

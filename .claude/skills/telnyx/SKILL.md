@@ -11,10 +11,10 @@ text to the agent bound to the line. The bridge sends the reply from the same nu
 below are under `acceleration/`.
 
 ```
-person's phone ──SMS──► +1 218 702 1098 ──► Telnyx messaging profile 4001a107…
+person's phone ──SMS──► +1 218 702 1098 ──► Telnyx messaging profile
                                               │ webhook_url
                                               ▼
-            router POST /v1/connectors/events/telnyx/{provider app id}
+            router POST to the events_url of the provider app record
               verifies Telnyx-Signature-Ed25519 → channel bridge → thread session → agent
                                               │
 person's phone ◄──SMS── POST https://api.telnyx.com/v2/messages (from the line, to the person)
@@ -27,7 +27,7 @@ Phone calls on Telnyx numbers are a different path: read the `phonecheck` skill.
 | Term | What it is | Example |
 | --- | --- | --- |
 | line | One Telnyx number that an agent answers on | +1 218 702 1098 |
-| messaging profile | The Telnyx object that holds the number's `webhook_url` | `4001a107-bb22-4c6a-b01c-941d9024d596` |
+| messaging profile | The Telnyx object that holds the number's `webhook_url` | `<messaging profile id>` |
 | provider app | The router's record of the customer's Telnyx account: the messaging profile id, with the account's public key as the signing secret. One per app | `PUT /v1/agents/connectors/telnyx/oauth-client` |
 | connection | The number as an app-owned `telnyx` connection, with the account's API key as its token | `81112518ea0565808d658c1464ed801b` |
 | binding | A config's `connectors` entry that ties the connection to the agent (`fixed`) | `{"name": "sms", "connector_id": "telnyx", ...}` |
@@ -44,10 +44,10 @@ Staging has a permanent SMS line since 2026-10-23.
 | What | Value |
 | --- | --- |
 | Number | +1 218 702 1098 (`TELNYX_SMS_NUMBER` in the repo `.env`) |
-| Telnyx messaging profile | `4001a107-bb22-4c6a-b01c-941d9024d596` ("vision-agents mcp_plugins") |
-| Its `webhook_url` | `https://accelerate-staging.gcp.stream-io-api.com/v1/connectors/events/telnyx/4001a107-bb22-4c6a-b01c-941d9024d596` |
+| Telnyx messaging profile | `<messaging profile id>` ("vision-agents mcp_plugins") |
+| Its `webhook_url` | `https://<staging router host>/v1/connectors/events/telnyx/<messaging profile id>` (the record was saved before events URLs, so its URL ends with the profile id) |
 | Stream app | 1257545, keys `ATHENA_STREAM_API_KEY` / `ATHENA_STREAM_API_SECRET` (not `STREAM_API_KEY`, which is app 1728173) |
-| Provider app | `4001a107-bb22-4c6a-b01c-941d9024d596`, signing secret `TELNYX_PUBLIC_KEY` |
+| Provider app | `<messaging profile id>`, signing secret `TELNYX_PUBLIC_KEY` |
 | Connection | `81112518ea0565808d658c1464ed801b`, app-owned, token `TELNYX_API_KEY` |
 | Config | `d6187808c0b169a2d2adf279d4aae97e` "staging-sms-line": text, `llm-smart`, `scheduling.enabled` with no `default_timezone`, binding `sms` |
 
@@ -92,7 +92,7 @@ const now = Math.floor(Date.now() / 1000);
 const input = b({ alg: "HS256", typ: "JWT" }) + "." + b({ server: true, iat: now, exp: now + 3600 });
 process.stdout.write(input + "." + c.createHmac("sha256", process.env.ATHENA_STREAM_API_SECRET).update(input).digest("base64url"));
 ')
-R=https://accelerate-staging.gcp.stream-io-api.com
+R=https://<staging router host>
 A=(-H "Authorization: Bearer $TOKEN" -H 'stream-auth-type: jwt' -H 'Content-Type: application/json')
 K="api_key=$ATHENA_STREAM_API_KEY"
 curl -s "$R/v1/agents/connections?connector_id=telnyx&$K" "${A[@]}" | jq '.items[] | {id, status, account_id}'
@@ -116,10 +116,11 @@ before you go to the next step.
    ```
    If the profile has more than one number, changing its webhook moves all of them. Ask the
    owner first.
-2. **Register the provider app** (the profile id, with the account's public key):
+2. **Register the provider app** (the profile id, with the account's public key). The answer's
+   `events_url` is the URL Telnyx must post to:
    ```bash
-   curl -s -X PUT "$R/v1/agents/connectors/telnyx/oauth-client?$K" "${A[@]}" \
-     -d "$(jq -n --arg p "$PROFILE" --arg s "$TELNYX_PUBLIC_KEY" '{provider_app_id: $p, signing_secret: $s}')"   # 201
+   EVENTS=$(curl -s -X PUT "$R/v1/agents/connectors/telnyx/oauth-client?$K" "${A[@]}" \
+     -d "$(jq -n --arg p "$PROFILE" --arg s "$TELNYX_PUBLIC_KEY" '{provider_app_id: $p, signing_secret: $s}')" | jq -r .events_url)   # 201
    ```
 3. **Connect the number**, then give it the API key:
    ```bash
@@ -145,8 +146,8 @@ before you go to the next step.
    ```bash
    curl -s -X PATCH -H "Authorization: Bearer $TELNYX_API_KEY" -H 'Content-Type: application/json' \
      "https://api.telnyx.com/v2/messaging_profiles/$PROFILE" \
-     -d "{\"webhook_url\": \"$R/v1/connectors/events/telnyx/$PROFILE\", \"webhook_failover_url\": null}"
-   curl -s -X POST "$R/v1/connectors/events/telnyx/$PROFILE" -d '{}'   # 401 "the request is not signed by the provider"
+     -d "{\"webhook_url\": \"$EVENTS\", \"webhook_failover_url\": null}"
+   curl -s -X POST "$EVENTS" -d '{}'   # 401 "the request is not signed by the provider"
    ```
 
 On a local router the same steps work. Use `http://localhost:8080` and the local auth in the

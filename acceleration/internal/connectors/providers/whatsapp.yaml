@@ -1,8 +1,8 @@
 # WhatsApp through the customer's own Meta app (T51, AI-879), on the channel bridge: a channel
 # only, no tools. The customer's Meta app is the provider app: the app's backend puts its app
 # id and App Secret through PUT /v1/agents/connectors/whatsapp/oauth-client, and points the
-# app's WhatsApp webhook at POST /v1/connectors/events/whatsapp/{app id}, with the app id as
-# the Verify Token (wave 3d Q1). The replies go from the business number with the customer's
+# app's WhatsApp webhook at the events URL of that record, with the app id as the Verify Token
+# (wave 3d Q1). The replies go from the business number with the customer's
 # system-user access token. STOP, START and HELP are kept from the agent by the bridge
 # (channelbridge.keywords): Meta answers none of them itself. Text messages, and the caption of
 # a photo, a video or a document as its text (revision 2), and a photo itself, with or without
@@ -48,7 +48,9 @@ id: whatsapp
 # Revision 7: revision 6 with labels and descriptions for the inputs and the provider app, and
 # the setup steps. Only the catalog shows them, so a connection on revision 6 stays current.
 # Revision 8: only the app may own a connection (owners).
-revision: 8
+# Revision 9: the webhook step says to copy the Events URL the dashboard shows once the provider
+# app is saved, since a new record's URL no longer ends with the App ID.
+revision: 9
 # Only the app may own a connection: the channel bridge delivers a message only to an app
 # connection, so a user connection would never get one.
 owners: [app]
@@ -66,7 +68,8 @@ setup:
     # connector page and in its Add provider app and Connect dialogs (volt-dashboard
     # connectors/oauth-client.tsx, provider-app-events.tsx, connections/create.dialog.tsx at
     # ff726b2f9). A channel connection shows its owner there as a fixed row, App. «Phone number
-    # ID» is this manifest's own input label, which the dashboard shows.
+    # ID» is this manifest's own input label, which the dashboard shows. «Events URL» is the dashboard's
+    # label for the URL it shows once the provider app is saved. An older dashboard calls it «Callback URL».
     - title: Copy the app's ID and secret
       description: >-
         In the App Dashboard, open your app's Basic settings and copy the App ID and the App
@@ -79,11 +82,11 @@ setup:
     # changes». The verify token is the app id (channel.handshake below).
     - title: Point the webhook at the router
       description: >-
-        In the same dialog, copy the Callback URL. It appears once you have entered the App ID.
-        The Verify token is the App ID. Choose Add provider app to save. Then, in the App
-        Dashboard, open WhatsApp > Configuration (or Use cases > Customize > Configuration) and
-        paste the URL and the App ID into the Callback URL and Verify token fields. Meta calls the
-        URL to check it before it saves the settings.
+        Choose Add provider app to save. Then copy the Events URL that this page shows for the
+        provider app. An older dashboard calls it Callback URL. The Verify token is the App ID. In
+        the App Dashboard, open WhatsApp > Configuration (or Use cases > Customize > Configuration)
+        and paste the URL and the App ID into the Callback URL and Verify token fields. Meta calls
+        the URL to check it before it saves the settings.
     # [endpoint]: after the check «a list of fields you can subscribe to will appear»; [payload]:
     # a message arrives in a change with «"field": "messages"».
     - title: Subscribe to messages

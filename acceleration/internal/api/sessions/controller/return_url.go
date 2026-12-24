@@ -16,8 +16,7 @@ var unlistedReturnURL = field.Invalid("return_url",
 	"must match an entry in allowed_return_urls of the app policy: add this return_url to that list from your backend", nil)
 
 // errUnlistedReturnURL answers a client device whose return_url matches no entry of the app policy.
-var errUnlistedReturnURL = apierr.ValidationFailed(field.List(unlistedReturnURL).Prefix("body").Error()).
-	WithExceptionFields(map[string]string{unlistedReturnURL.Field: unlistedReturnURL.Message})
+var errUnlistedReturnURL = apierr.BodyFieldRefused(unlistedReturnURL, unlistedReturnURL.Field)
 
 // RefuseReturnURL is errUnlistedReturnURL when a client device sets a return_url that the app
 // policy does not list, or nil. A backend's return_url is not checked, since the backend chose it.

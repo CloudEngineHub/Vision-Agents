@@ -6,11 +6,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/deps"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routing/routingtest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/simulations/controller"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/simulation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -74,18 +74,7 @@ func (s *DepsSuite) TestRunRoutesRefuseRequestsWhenRunnerIsMissing() {
 }
 
 func (s *DepsSuite) mount(d Deps) http.Handler {
-	cfg := huma.Config{
-		OpenAPI: &huma.OpenAPI{
-			OpenAPI: "3.1.0",
-			Info:    &huma.Info{Title: "test", Version: "0"},
-			Components: &huma.Components{
-				Schemas: huma.NewMapRegistry("#/components/schemas/", huma.DefaultSchemaNamer),
-			},
-		},
-		Formats:       huma.DefaultFormats,
-		DefaultFormat: "application/json",
-	}
-	r := routing.New(routing.WithOpenAPI(cfg))
+	r := routing.New(routing.WithOpenAPI(routingtest.Config()))
 	Register(r.Prefix("/v1/agents"), d)
 	return r.Handler()
 }

@@ -1,0 +1,1 @@
+`setConnectionTakeToolEdits` (`PUT /v1/agents/connections/{id}/take-tool-edits`, body `ConnectionTakeToolEditsRequest`) turns on or off the tool edits that a custom connection takes with no approval, and answers the `Connection`. `Connection` gains the read-only `take_tool_edits`. The operation is server-side only. Regenerate every server-side SDK from the spec.

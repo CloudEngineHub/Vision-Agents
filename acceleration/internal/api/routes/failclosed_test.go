@@ -5,21 +5,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/stretchr/testify/require"
 
 	apiauth "github.com/GetStream/Vision-Agents/acceleration/internal/api/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routes"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routing/routingtest"
 )
-
-func humaConfig() huma.Config {
-	return huma.Config{
-		OpenAPI: &huma.OpenAPI{OpenAPI: "3.1.0", Info: &huma.Info{Title: "T", Version: "1"},
-			Components: &huma.Components{Schemas: huma.NewMapRegistry("#/components/schemas/", huma.DefaultSchemaNamer)}},
-		Formats: huma.DefaultFormats, DefaultFormat: "application/json",
-	}
-}
 
 // A router whose app middleware has no authentication wired must not start and serve open routes.
 // Every app middleware with no Auth wired must stop the router from starting, never serve.
@@ -29,7 +21,7 @@ func TestAppMiddlewareWithNoAuthWiredFailsAtMount(t *testing.T) {
 		"AllowAnonymous": (&routes.Deps{}).AllowAnonymous(),
 	} {
 		t.Run(name+"/raw", func(t *testing.T) {
-			r := routing.New(routing.WithOpenAPI(humaConfig()))
+			r := routing.New(routing.WithOpenAPI(routingtest.Config()))
 			r.Middleware(mw).Get("/x", routing.HTTP(okHandler("reached")))
 			require.Panics(t, func() { r.Handler() })
 		})
@@ -38,7 +30,7 @@ func TestAppMiddlewareWithNoAuthWiredFailsAtMount(t *testing.T) {
 
 // ServerOnly with no Auth never reaches the handler.
 func TestServerOnlyWithNoAuthWiredNeverReachesTheHandler(t *testing.T) {
-	r := routing.New(routing.WithOpenAPI(humaConfig()))
+	r := routing.New(routing.WithOpenAPI(routingtest.Config()))
 	r.Middleware(apiauth.ServerOnly{}).Get("/x", routing.HTTP(okHandler("reached")))
 	h := r.Handler()
 	rec := httptest.NewRecorder()

@@ -16,6 +16,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/endpoint"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/humabind"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routing/routingtest"
 )
 
 type HumabindSuite struct {
@@ -30,18 +31,7 @@ func TestHumabindSuite(t *testing.T) {
 
 func (s *HumabindSuite) SetupTest() {
 	s.router = chi.NewRouter()
-	cfg := huma.Config{
-		OpenAPI: &huma.OpenAPI{
-			OpenAPI: "3.1.0",
-			Info:    &huma.Info{Title: "test", Version: "0"},
-			Components: &huma.Components{
-				Schemas: huma.NewMapRegistry("#/components/schemas/", huma.DefaultSchemaNamer),
-			},
-		},
-		Formats:       huma.DefaultFormats,
-		DefaultFormat: "application/json",
-	}
-	s.api = humabind.New(humachi.New(s.router, cfg))
+	s.api = humabind.New(humachi.New(s.router, routingtest.Config()))
 }
 
 type sampleRequest struct {

@@ -1207,8 +1207,8 @@ func (s *Server) withRequestLog(routes *chi.Mux, next http.Handler) http.Handler
 		if failure.trace != "" {
 			fields = append(fields, "stack", failure.trace)
 		}
-		if failure.connector != "" {
-			fields = append(fields, "connector", failure.connector)
+		if note.Connector != "" {
+			fields = append(fields, "connector", note.Connector)
 		}
 		opName := failure.operation
 		if opName == "" && s.handOpNames != nil {

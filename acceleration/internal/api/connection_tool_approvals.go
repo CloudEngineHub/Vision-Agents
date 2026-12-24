@@ -51,8 +51,8 @@ type ApprovedConnectionTool struct {
 	Name                 string                 `json:"name"`
 	SchemaDigest         string                 `json:"schema_digest" doc:"The digest at which the tool is pinned now."`
 	PreviousSchemaDigest string                 `json:"previous_schema_digest,omitempty" doc:"The digest at which the tool was pinned before. It is absent if the tool had no pin for the current grant of the connection."`
-	Previous             *ConnectionToolVersion `json:"previous,omitempty" doc:"For tool_edit_taken, the tool as it was pinned before the edit. It is absent if the router did not keep the old text of the tool. It is also absent if the description and the input schema of the old or the new version together are longer than 64 KiB: then the record keeps the digests and no text. For (instructions), description is the text of the instructions."`
-	Taken                *ConnectionToolVersion `json:"taken,omitempty" doc:"For tool_edit_taken, the tool as the provider listed it. The router pinned this version. It is absent if the description and the input schema of the old or the new version together are longer than 64 KiB: then the record keeps the digests and no text. For (instructions), description is the text of the instructions."`
+	Previous             *ConnectionToolVersion `json:"previous,omitempty" doc:"For tool_edit_taken, the tool as it was pinned before the edit. It is absent if the router did not keep the old text of the tool. A long version is kept in part: if its description and input schema together are longer than 64 KiB, description has the first 32 KiB and the last 32 KiB of that text with a marker of the bytes left out between them, and input_schema is absent. For (instructions), description is the text of the instructions."`
+	Taken                *ConnectionToolVersion `json:"taken,omitempty" doc:"For tool_edit_taken, the tool as the provider listed it. The router pinned this version. It is absent in a row that an earlier release of the router wrote without this text. A long version is kept in part: if its description and input schema together are longer than 64 KiB, description has the first 32 KiB and the last 32 KiB of that text with a marker of the bytes left out between them, and input_schema is absent. For (instructions), description is the text of the instructions."`
 }
 
 // ApprovedConnectionTools is what an approve pinned.
@@ -76,7 +76,8 @@ func (s *Server) registerToolApprovals(route *apirouting.Router) {
 			"sessions do not use the tool, and a validate gives needs_reapproval. This operation gives the tools back " +
 			"to sessions. An OAuth connection can also connect again, which starts a new grant. " +
 			"For a built-in connector, Stream can approve a new schema of a tool itself. Then sessions use the tool and you do not need this operation. " +
-			"That approval does not apply to a schema_digest that an agent config grants.\n\n" +
+			"For a custom connector, a connection with take_tool_edits set to true uses a changed tool with no approval. " +
+			"Neither Stream's approval nor take_tool_edits makes a session use a tool whose schema_digest an agent config grants.\n\n" +
 			"Each tool must be in the list of GET .../tools, with the schema_digest of that list. " +
 			"If a tool is not in the list, the response is a 400. If a schema_digest is different, the response is a 409. " +
 			"If a pin or the grant changes during the approval, the response is a 409. " +

@@ -424,8 +424,8 @@ func (authSchemeRemovedError) Is(target error) bool { return target == session.E
 func (e authSchemeRemovedError) Unwrap() error      { return e.APIError }
 
 // connectionFor is the caller's own connection a consent from the chat is for. One chosen
-// must be theirs and to the binding's connector, as mayReach and the session's owner rule
-// (session.mayUse) require.
+// must be theirs and to the binding's connector, as controller.ReachableConnection
+// (internal/api/connections) and the session's owner rule (session.mayUse) require.
 func (c consents) connectionFor(ctx context.Context, request session.ConsentRequest) (store.ConnectorConnection, error) {
 	if request.CustomerID == "" || request.ConnectorID == "" || request.UserID == "" {
 		return store.ConnectorConnection{}, stack.Wrap(errors.New("a consent from the chat needs a customer, a connector and the caller"))
@@ -1241,7 +1241,7 @@ func (s *Server) completeConsent(ctx context.Context, row store.ConnectorAuthori
 	// We take the shared OAuth client lock so deletes wait for consents on customer clients, stored
 	// customer-client grants, and revoke_on_delete custom connectors. Callbacks with an error or
 	// without a single non-empty code skip the lock because they never exchange a code.
-	isCustom := strings.HasPrefix(connection.ConnectorID, store.CustomPrefix)
+	isCustom := connection.IsCustom()
 	needsClientLock := false
 	exchanges := sealed.Held != nil || query.Get("error") == "" && len(query["code"]) == 1 && query["code"][0] != ""
 	if sealed.Scheme == oauth2code.Name && exchanges {

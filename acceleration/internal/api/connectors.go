@@ -19,6 +19,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/schema"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation/field"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
@@ -234,16 +235,7 @@ func (*ConnectorClient) TransformSchema(_ huma.Registry, schema *huma.Schema) *h
 }
 
 // ConnectorClientRegistrationMethod is one way an OAuth client is registered.
-type ConnectorClientRegistrationMethod string
-
-func (ConnectorClientRegistrationMethod) Schema(registry huma.Registry) *huma.Schema {
-	return namedEnum(registry, "ConnectorClientRegistrationMethod",
-		"How an OAuth client is registered. With operator, the client is the client of this deployment. "+
-			"With customer, you registered the client. With managed, the router created the client for you "+
-			"(PUT /v1/agents/connectors/{id}/provider-app). With dcr, the router registers a client at the "+
-			"consent (RFC 7591). With cimd, a client ID metadata document identifies the client.",
-		string(core.ClientOperator), string(core.ClientCustomer), string(core.ClientManaged), string(core.ClientDCR), string(core.ClientCIMD))
-}
+type ConnectorClientRegistrationMethod = schema.ConnectorClientRegistrationMethod
 
 // ConnectorClientAuthMethod is how an OAuth client authenticates at the token endpoint.
 type ConnectorClientAuthMethod string

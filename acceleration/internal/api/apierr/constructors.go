@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation/field"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
 )
 
@@ -96,6 +97,13 @@ func InvalidTimezone(message string) APIError {
 // ValidationFailed is a request whose fields broke a rule checked before the handler runs.
 func ValidationFailed(message string) APIError {
 	return APIError{Type: ErrorTypeInvalidRequest, Code: errcode.ValidationFailed, Message: message}
+}
+
+// BodyFieldRefused is the 400 validation_failed for one field of the request body, when only a
+// stored value can say the field is wrong. path is the field's key in exception_fields.
+func BodyFieldRefused(refused *field.Error, path string) APIError {
+	return ValidationFailed(field.List(refused).Prefix("body").Error()).
+		WithExceptionFields(map[string]string{path: refused.Message})
 }
 
 // Internal is the answer to a failure that is not the caller's.

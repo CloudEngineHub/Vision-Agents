@@ -45,8 +45,7 @@ func ModelRefusal(err error, at string, from ModelSource) (apierr.APIError, bool
 		message = modelMessage(model, "session", *unknown, "send "+model,
 			func(instead string) string { return fmt.Sprintf("send %q as %s", instead, model) })
 	}
-	return apierr.ValidationFailed(field.List(field.Invalid(at, message, nil)).Prefix("body").Error()).
-		WithExceptionFields(map[string]string{at: message}), true
+	return apierr.BodyFieldRefused(field.Invalid(at, message, nil), at), true
 }
 
 // modelMessage tells the caller that the model of the agent config or of the session (holder)

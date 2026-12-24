@@ -1559,7 +1559,7 @@ components:
           type: string
         previous:
           $ref: '#/components/schemas/ConnectionToolVersion'
-          description: 'For tool_edit_taken, the tool as it was pinned before the edit. It is absent if the router did not keep the old text of the tool. It is also absent if the description and the input schema of the old or the new version together are longer than 64 KiB: then the record keeps the digests and no text. For (instructions), description is the text of the instructions.'
+          description: 'For tool_edit_taken, the tool as it was pinned before the edit. It is absent if the router did not keep the old text of the tool. A long version is kept in part: if its description and input schema together are longer than 64 KiB, description has the first 32 KiB and the last 32 KiB of that text with a marker of the bytes left out between them, and input_schema is absent. For (instructions), description is the text of the instructions.'
         previous_schema_digest:
           description: The digest at which the tool was pinned before. It is absent if the tool had no pin for the current grant of the connection.
           type: string
@@ -1568,7 +1568,7 @@ components:
           type: string
         taken:
           $ref: '#/components/schemas/ConnectionToolVersion'
-          description: 'For tool_edit_taken, the tool as the provider listed it. The router pinned this version. It is absent if the description and the input schema of the old or the new version together are longer than 64 KiB: then the record keeps the digests and no text. For (instructions), description is the text of the instructions.'
+          description: 'For tool_edit_taken, the tool as the provider listed it. The router pinned this version. It is absent in a row that an earlier release of the router wrote without this text. A long version is kept in part: if its description and input schema together are longer than 64 KiB, description has the first 32 KiB and the last 32 KiB of that text with a marker of the bytes left out between them, and input_schema is absent. For (instructions), description is the text of the instructions.'
       required:
         - name
         - schema_digest
@@ -3216,6 +3216,10 @@ components:
           type: integer
         status:
           $ref: '#/components/schemas/ConnectionStatus'
+        take_tool_edits:
+          description: If true, a validate or a new session uses a changed tool or changed instructions of the custom connector at the version listed now, and nobody approves the change. A validate takes a changed tool that the connection pinned even if an agent config sets its schema_digest, but a session does not use that tool until you save the config with the new digest. A server that someone else controls, or that is hacked, can then give your agents new instructions or parameters. A tool marked read-only (read_only, read_only_tools) is used after an edit too, which matters when the agent also has a sensitive connector. Each change is in the connector audit as tool_edit_taken.
+          readOnly: true
+          type: boolean
         updated_at:
           format: date-time
           readOnly: true
@@ -3282,7 +3286,7 @@ components:
     ConnectionInstructions:
       properties:
         digest:
-          description: The digest of the instructions. If the server changes its instructions, a validate gives needs_reapproval with (instructions) in changed_tools. To approve the new text, set the name (instructions) and this digest in POST .../tools/approve.
+          description: The digest of the instructions. If the server changes its instructions, a validate gives needs_reapproval with (instructions) in changed_tools, unless take_tool_edits of the connection is true. To approve the new text, set the name (instructions) and this digest in POST .../tools/approve.
           type: string
         text:
           description: The instructions from the server, without leading or trailing white space. It is empty if the server sent no instructions.
@@ -3476,6 +3480,16 @@ components:
         - needs_reauthorization
         - disconnected
       type: string
+    ConnectionTakeToolEditsRequest:
+      additionalProperties: false
+      description: Whether a connection takes the tool edits of its custom connector without an approval.
+      properties:
+        take_tool_edits:
+          description: 'If true, a validate or a new session uses a changed tool or changed instructions of the custom connector at the version listed now, and nobody approves the change. A validate takes a changed tool that the connection pinned even if an agent config sets its schema_digest, but a session does not use that tool until you save the config with the new digest. Turn it on only for a server that you control: a server that someone else controls, or that is hacked, can then give your agents new instructions or parameters.'
+          type: boolean
+      required:
+        - take_tool_edits
+      type: object
     ConnectionToken:
       description: The access credential of a connection, for direct calls from your backend to the provider. It does not contain a refresh token.
       properties:
@@ -3517,7 +3531,7 @@ components:
           description: If true, the tool only reads data on the latest revision of the connector. For an HTTP tool, it also only reads on the connection's revision at this digest. For an MCP tool, it also only reads on the connection's revision if a later revision changes fields that the connection uses. Beside a sensitive connector, an agent config accepts such a tool without require_approval by name for MCP, or at the latest revision's schema_digest for HTTP.
           type: boolean
         schema_digest:
-          description: 'The SHA-256 digest of the tool definition. If an agent config grants the tool without a schema_digest, a session pins the tool at this digest. If the digest changes, sessions do not use the tool until you approve it again. For a tool of a built-in connector, Stream may have approved the new definition already. Then sessions keep using the tool and you do not approve it. If the description holds a value of the connection, such as the id of the signed-in user, Stream approves the digest with that value replaced, so the approved digest is not this one: a session that leaves the tool out logs it as masked_digests. A digest that an agent config sets is not covered by Stream''s approval: save the config again with the new digest.'
+          description: 'The SHA-256 digest of the tool definition. If an agent config grants the tool without a schema_digest, a session pins the tool at this digest. If the digest changes, sessions do not use the tool until you approve it again. For a custom connector, a session of a connection with take_tool_edits set to true uses the new definition with no approval, unless an agent config sets the digest. For a tool of a built-in connector, Stream may have approved the new definition already. Then sessions keep using the tool and you do not approve it. If the description holds a value of the connection, such as the id of the signed-in user, Stream approves the digest with that value replaced, so the approved digest is not this one: a session that leaves the tool out logs it as masked_digests. A digest that an agent config sets is not covered by Stream''s approval: save the config again with the new digest.'
           type: string
       required:
         - name
@@ -3565,7 +3579,7 @@ components:
           type: string
         input_schema:
           additionalProperties: {}
-          description: The JSON Schema of the arguments. It is absent if the tool has no input schema, and in pinned if the router did not keep the old text of the tool.
+          description: The JSON Schema of the arguments. It is absent if the tool has no input schema, in a version that the audit kept in part, and in pinned if the router did not keep the old text of the tool.
           type: object
         schema_digest:
           description: The SHA-256 digest of the tool definition.
@@ -3630,7 +3644,7 @@ components:
       description: The result of a validate of a connection. The router asks the provider for the tools with the credential of the connection.
       properties:
         changed_tools:
-          description: The names of the pinned tools whose schema at the provider changed, sorted. A tool of a built-in connector that Stream approved at its new schema is not in the list. It is present only with needs_reapproval. The name (instructions) means that the MCP server of a custom connector changed its instructions.
+          description: The names of the pinned tools whose schema at the provider changed, sorted. A tool of a built-in connector that Stream approved at its new schema is not in the list. A tool that the validate pinned because take_tool_edits is true is not in the list either. It is present only with needs_reapproval. The name (instructions) means that the MCP server of a custom connector changed its instructions.
           items:
             type: string
           nullable: true
@@ -3683,7 +3697,7 @@ components:
           type: array
       type: object
     ConnectionValidationStatus:
-      description: 'The result of a validate. With connected, the credential works and the router listed the tools. With pending, the connection has no credentials. With needs_reauthorization, the provider does not accept the credential: connect the connection again. If the code is connector_credential_rejected, save the credentials again. With needs_scopes, the grant does not have all the scopes that the tools need: missing_scopes has them. With needs_reapproval, the provider changed the schema of a pinned tool, and sessions do not use the tool until you approve it again: changed_tools has the tools. A tool of a built-in connector that Stream approved at its new schema is not one of them. With failed, the router could not list the tools, or the provider refused a consent (code connector_consent_refused): error has the reason.'
+      description: 'The result of a validate. With connected, the credential works and the router listed the tools. With pending, the connection has no credentials. With needs_reauthorization, the provider does not accept the credential: connect the connection again. If the code is connector_credential_rejected, save the credentials again. With needs_scopes, the grant does not have all the scopes that the tools need: missing_scopes has them. With needs_reapproval, the provider changed the schema of a pinned tool, and sessions do not use the tool until you approve it again: changed_tools has the tools. A tool of a built-in connector that Stream approved at its new schema is not one of them. With take_tool_edits on, the validate takes each changed tool it can. With failed, the router could not list the tools, or the provider refused a consent (code connector_consent_refused): error has the reason.'
       enum:
         - connected
         - pending
@@ -3832,7 +3846,7 @@ components:
         - created_at
       type: object
     ConnectorAuditAction:
-      description: 'The action of a connector audit event. With grant_created, a consent or a save of credentials gave the connection a grant. With grant_refreshed, the router renewed the credential. With grant_revoked, the grant ended: the provider refused or revoked it, or the connection was deleted. With token_export, your backend exported the access credential. With proxy_call, a direct call went to the provider through the connection. With tool_reapproved, your backend approved tools with their current schemas (approveConnectionTools). The tools field has these tools. With tool_edit_taken, a validate or a session pinned the changed tools of a custom connector at their new schema without an approval. The tools field has these tools, with their text before and after the edit. A tool whose text is longer than 64 KiB has its digests only.'
+      description: 'The action of a connector audit event. With grant_created, a consent or a save of credentials gave the connection a grant. With grant_refreshed, the router renewed the credential. With grant_revoked, the grant ended: the provider refused or revoked it, or the connection was deleted. With token_export, your backend exported the access credential. With proxy_call, a direct call went to the provider through the connection. With tool_reapproved, your backend approved tools with their current schemas (approveConnectionTools). The tools field has these tools. With tool_edit_taken, a validate or a session pinned the changed tools of a custom connector at their new schema without an approval. The tools field has these tools, with their text before and after the edit. A long version of a tool is kept in part.'
       enum:
         - grant_created
         - grant_refreshed
@@ -17025,6 +17039,55 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
           description: The call did not reach the provider, or the response of the provider did not come back
       summary: Call the provider of a connection (PUT)
+  /v1/agents/connections/{id}/take-tool-edits:
+    put:
+      description: Sets whether a connection of a custom connector takes tool edits with no approval. An edit is a tool or the instructions that the MCP server changed. If take_tool_edits is true, the next validate or session uses a changed tool or changed instructions, and nobody checks the change first. A validate takes a changed tool that the connection pinned even if an agent config sets its schema_digest, but a session does not use that tool until you save the config with the new digest. A server that someone else controls, or that is hacked, can then give your agents new instructions or parameters. A tool marked read-only (read_only, read_only_tools) is used after an edit too, which matters when the agent also has a sensitive connector. Each change that the router takes is in the connector audit as tool_edit_taken. If the connection uses a built-in connector, the response is a 400. If the caller cannot read the connection, the response is a 404. A client device cannot call it.
+      operationId: setConnectionTakeToolEdits
+      parameters:
+        - description: The ID of the connection.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The ID of the connection.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectionTakeToolEditsRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Connection'
+          description: The connection
+          headers:
+            X-Stream-Balance-Micros:
+              $ref: '#/components/headers/X-Stream-Balance-Micros'
+            X-Stream-Balance-Warning:
+              $ref: '#/components/headers/X-Stream-Balance-Warning'
+            X-Stream-Cost-Estimated:
+              $ref: '#/components/headers/X-Stream-Cost-Estimated'
+            X-Stream-Cost-Micros:
+              $ref: '#/components/headers/X-Stream-Cost-Micros'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "402":
+          $ref: '#/components/responses/PaymentRequired'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "500":
+          $ref: '#/components/responses/InternalError'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+      summary: Set whether a connection takes tool edits
   /v1/agents/connections/{id}/token:
     post:
       description: Returns the current access credential of a connection, for direct calls from your backend to the provider. For an oauth2_code connection, it is the OAuth access token, which the router renews first if it expires soon. For an api_key connection, it is the API key. An oauth2_code connection must have a grant that was issued to your own OAuth client, and this client must still be the OAuth client of the connector. Otherwise, and for other auth schemes, the response is a 403. If the connection has no credential, the response is a 409. If the connector no longer takes the owner.type of the connection, the response is a 409. The router records each export in the connector audit as token_export. A client device cannot call it.
@@ -17124,7 +17187,7 @@ paths:
   /v1/agents/connections/{id}/tools/approve:
     post:
       description: |-
-        Pins tools of the connection at their current schema, for the current grant of the connection. A session pins a tool when it first offers the tool to the model. If the provider later lists the tool with a different schema, sessions do not use the tool, and a validate gives needs_reapproval. This operation gives the tools back to sessions. An OAuth connection can also connect again, which starts a new grant. For a built-in connector, Stream can approve a new schema of a tool itself. Then sessions use the tool and you do not need this operation. That approval does not apply to a schema_digest that an agent config grants.
+        Pins tools of the connection at their current schema, for the current grant of the connection. A session pins a tool when it first offers the tool to the model. If the provider later lists the tool with a different schema, sessions do not use the tool, and a validate gives needs_reapproval. This operation gives the tools back to sessions. An OAuth connection can also connect again, which starts a new grant. For a built-in connector, Stream can approve a new schema of a tool itself. Then sessions use the tool and you do not need this operation. For a custom connector, a connection with take_tool_edits set to true uses a changed tool with no approval. Neither Stream's approval nor take_tool_edits makes a session use a tool whose schema_digest an agent config grants.
 
         Each tool must be in the list of GET .../tools, with the schema_digest of that list. If a tool is not in the list, the response is a 400. If a schema_digest is different, the response is a 409. If a pin or the grant changes during the approval, the response is a 409. If the router refuses the approval, it approves no tools. The next session uses the approved tools. last_validation does not change until the next validate. The router records one tool_reapproved audit row with the tools and their digests. To change a schema_digest that an agent config grants, update the agent config.
 
@@ -17183,7 +17246,7 @@ paths:
       summary: Approve the tools of a connection again
   /v1/agents/connections/{id}/validate:
     post:
-      description: 'Gets the credential of the connection and asks the provider for the tools of the connection. The router renews the credential if necessary. GET .../tools then shows the tools. If the connection is not connected, the router does not ask the provider. The router compares the granted scopes with the scopes that the tools need: all tools, or the tools in the body. If scopes are missing, the status is needs_scopes. The router also compares the pinned tools with the list. If a tool has a different schema, the status is needs_reapproval, and sessions do not use the tool. If both occur, the status is needs_scopes. A tool of a built-in connector that Stream approved at the schema listed now is no change: a session that pinned the tool uses it, and it is not in changed_tools. Stream approves a description that holds a value of the connection, such as the id of the signed-in user, with that value replaced, so GET .../tools can show another digest than the one Stream approved. A pinned tool that the provider does not list now is not in changed_tools. If the instructions of the MCP server changed, sessions do not add them to the prompt of the agent. A validate does not pin tools again: use POST .../tools/approve. After the approval, or after an OAuth connection connects again, sessions use the changed tools and instructions. If the caller cannot read the connection, the response is a 404. If the connector no longer takes the owner.type of the connection, the response is a 409. A client device cannot call it.'
+      description: 'Gets the credential of the connection and asks the provider for the tools of the connection. The router renews the credential if necessary. GET .../tools then shows the tools. If the connection is not connected, the router does not ask the provider. The router compares the granted scopes with the scopes that the tools need: all tools, or the tools in the body. If scopes are missing, the status is needs_scopes. The router also compares the pinned tools with the list. If a tool has a different schema, the status is needs_reapproval, and sessions do not use the tool. If both occur, the status is needs_scopes. A tool of a built-in connector that Stream approved at the schema listed now is no change: a session that pinned the tool uses it, and it is not in changed_tools. Stream approves a description that holds a value of the connection, such as the id of the signed-in user, with that value replaced, so GET .../tools can show another digest than the one Stream approved. A pinned tool that the provider does not list now is not in changed_tools. If the instructions of the MCP server changed, sessions do not add them to the prompt of the agent. If the connection is of a custom connector and its take_tool_edits is true, the validate pins the changed tools and instructions at the version listed now. They are not in changed_tools, and the connector audit records them as tool_edit_taken. With take_tool_edits on, the validate takes each changed tool it can. A validate takes a changed tool that the connection pinned even when an agent config sets its schema_digest. A session does not use a tool whose schema_digest an agent config sets until the config is saved with the new digest. Otherwise, a validate does not pin tools again: use POST .../tools/approve. After the approval, or after an OAuth connection connects again, sessions use the changed tools and instructions. If the caller cannot read the connection, the response is a 404. If the connector no longer takes the owner.type of the connection, the response is a 409. A client device cannot call it.'
       operationId: validateConnection
       parameters:
         - description: The ID of the connection.

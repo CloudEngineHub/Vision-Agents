@@ -47,10 +47,12 @@ const (
 const ClientRouter = "router"
 
 // Note is who a request no credential named was for: a hook a vendor or Stream signed carries
-// no customer, and the app it is for is known only once the handler has checked it.
+// no customer, and the app it is for is known only once the handler has checked it. It also holds
+// the connector the request is about, for the access line.
 type Note struct {
-	AppID string
-	Area  string
+	AppID     string
+	Area      string
+	Connector string
 }
 
 type noteKey struct{}
@@ -67,6 +69,15 @@ func WithNote(ctx context.Context) (context.Context, *Note) {
 func NoteCustomer(ctx context.Context, appID, area string) {
 	if note, ok := ctx.Value(noteKey{}).(*Note); ok {
 		note.AppID, note.Area = appID, area
+	}
+}
+
+// NoteConnector says the request ctx serves is about the connector id, which the access line
+// names. Pass the id of a connector the router found, never an id the caller sent, which could
+// hold a secret. Without WithNote it does nothing.
+func NoteConnector(ctx context.Context, id string) {
+	if note, ok := ctx.Value(noteKey{}).(*Note); ok {
+		note.Connector = id
 	}
 }
 

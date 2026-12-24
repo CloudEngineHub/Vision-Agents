@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
@@ -206,42 +207,95 @@ type ApprovedTool struct {
 	Description string         `json:"-"`
 	InputSchema map[string]any `json:"-"`
 	// Previous and Taken are the text a tool_edit_taken audit row keeps, so the app can see what
-	// changed. Previous is nil when the pin kept no definition.
+	// changed. Previous is nil when the pin kept no definition. A version above maxAuditedToolText
+	// is kept in part (keepTextWithinTheAuditCap).
 	Previous *PinnedDefinition `json:"previous,omitempty"`
 	Taken    *PinnedDefinition `json:"taken,omitempty"`
 }
 
-// maxAuditedToolText is the most text, in bytes, that a tool_edit_taken audit row keeps of one
-// version of one tool: its description and the JSON of its input schema. The audit is never
-// pruned and a server chooses its tools' text, so an edit above the cap keeps its digests alone.
-// Real descriptions are a few hundred bytes.
+// maxAuditedToolText is the most text, in stored bytes, that a tool_edit_taken audit row keeps
+// of one version of one tool: its description and the JSON of its input schema. The audit is
+// never pruned and a server chooses its tools' text, so a version above the cap keeps its first
+// and last auditTextEnd bytes, with a marker between them. Real descriptions are a few hundred bytes.
 const maxAuditedToolText = 64 << 10
 
-// keepTextWithinTheAuditCap leaves the old and the new text out of tool when either version is
-// longer than maxAuditedToolText, since an old text with no new one shows nothing of the edit.
+// auditTextEnd is how many stored bytes a version above the cap keeps at each end.
+const auditTextEnd = maxAuditedToolText / 2
+
+// nulStoredBytes is what a NUL costs in the row: the text \u0000 (see jsonbText).
+const nulStoredBytes = 6
+
+// auditLeftOutMarker sits between the two ends of a version above the cap, and says how many bytes
+// of its text the row left out.
+const auditLeftOutMarker = "\n[%d bytes left out]\n"
+
+// keepTextWithinTheAuditCap cuts each version of tool above maxAuditedToolText to its first and its
+// last auditTextEnd stored bytes with auditLeftOutMarker between them. The cut version is a
+// description alone, since the cut text of a schema is no JSON.
 func keepTextWithinTheAuditCap(tool *ApprovedTool) error {
-	for _, version := range []*PinnedDefinition{tool.Previous, tool.Taken} {
-		if version == nil {
+	for _, version := range []**PinnedDefinition{&tool.Previous, &tool.Taken} {
+		if *version == nil {
 			continue
 		}
-		// The cap counts what the row stores, where each NUL is the 6 bytes of \u0000 (see jsonbText).
-		size := len(version.Description) + 5*strings.Count(version.Description, "\x00")
-		if version.InputSchema != nil {
-			// The cap counts what the jsonb column stores, where < > & are one byte each.
-			var schema bytes.Buffer
-			encoder := json.NewEncoder(&schema)
-			encoder.SetEscapeHTML(false)
-			if err := encoder.Encode(version.InputSchema); err != nil {
-				return err
-			}
-			size += schema.Len() - 1 // Encode ends the JSON with a newline.
+		text, err := auditText(**version)
+		if err != nil {
+			return err
 		}
-		if size > maxAuditedToolText {
-			tool.Previous, tool.Taken = nil, nil
-			return nil
+		if storedSize(text) > maxAuditedToolText {
+			*version = &PinnedDefinition{SchemaDigest: (*version).SchemaDigest, Description: keepEnds(text)}
 		}
 	}
 	return nil
+}
+
+// auditText is the text of a version that the cap counts: its description, a newline, then its input
+// schema as JSON, where < > & are one byte each as the jsonb column stores them.
+func auditText(version PinnedDefinition) (string, error) {
+	if version.InputSchema == nil {
+		return version.Description, nil
+	}
+	var schema bytes.Buffer
+	encoder := json.NewEncoder(&schema)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(version.InputSchema); err != nil {
+		return "", err
+	}
+	// Encode ends the JSON with a newline.
+	return version.Description + "\n" + strings.TrimSuffix(schema.String(), "\n"), nil
+}
+
+// storedSize is the bytes text takes in the row, where each NUL is the 6 bytes of \u0000.
+func storedSize(text string) int {
+	return len(text) + (nulStoredBytes-1)*strings.Count(text, "\x00")
+}
+
+// keepEnds is the first and the last auditTextEnd stored bytes of text, cut between two characters,
+// with auditLeftOutMarker between them. Only text above the cap is cut, so the two ends never overlap.
+func keepEnds(text string) string {
+	head, tail := 0, len(text)
+	for used := 0; head < len(text); {
+		r, size := utf8.DecodeRuneInString(text[head:])
+		if used += runeStoredSize(r, size); used > auditTextEnd {
+			break
+		}
+		head += size
+	}
+	for used := 0; tail > head; {
+		r, size := utf8.DecodeLastRuneInString(text[head:tail])
+		if used += runeStoredSize(r, size); used > auditTextEnd {
+			break
+		}
+		tail -= size
+	}
+	return text[:head] + fmt.Sprintf(auditLeftOutMarker, tail-head) + text[tail:]
+}
+
+// runeStoredSize is the bytes of a character of size bytes in the row.
+func runeStoredSize(r rune, size int) int {
+	if r == 0 {
+		return nulStoredBytes
+	}
+	return size
 }
 
 // reapprovePins writes every pin of a re-approval in one statement, in the order given, which

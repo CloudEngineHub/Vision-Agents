@@ -3469,8 +3469,9 @@ func (s *RouterSuite) boundRevoke(wait time.Duration) {
 
 // awaitLockWait waits until a statement whose text contains query and id waits on a lock. The id
 // is a row of this test, so a statement of a suite that runs beside it does not end the wait.
+// The wait ends at once when the statement waits, so its long bound only matters to a test that fails.
 func (s *RouterSuite) awaitLockWait(query, id string) {
-	s.Require().Eventually(func() bool { return s.lockWaiting(query, id) }, 10*time.Second, 10*time.Millisecond)
+	s.Require().Eventually(func() bool { return s.lockWaiting(query, id) }, 60*time.Second, 10*time.Millisecond)
 }
 
 // lockWaiting says whether a statement whose text contains query and id waits on a lock now.

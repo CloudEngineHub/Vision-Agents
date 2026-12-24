@@ -14,6 +14,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/endpoint"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/humabind"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routing/routingtest"
 )
 
 type traceMiddleware struct {
@@ -95,23 +96,9 @@ func (pingController) Handle(_ context.Context, in *pingInput) (*pingOutput, err
 	return out, nil
 }
 
-func testOpenAPIConfig() huma.Config {
-	return huma.Config{
-		OpenAPI: &huma.OpenAPI{
-			OpenAPI: "3.1.0",
-			Info:    &huma.Info{Title: "Test", Version: "1.0.0"},
-			Components: &huma.Components{
-				Schemas: huma.NewMapRegistry("#/components/schemas/", huma.DefaultSchemaNamer),
-			},
-		},
-		Formats:       huma.DefaultFormats,
-		DefaultFormat: "application/json",
-	}
-}
-
 func newTestRouter(t *testing.T, opts ...routing.Option) *routing.Router {
 	t.Helper()
-	all := append([]routing.Option{routing.WithOpenAPI(testOpenAPIConfig())}, opts...)
+	all := append([]routing.Option{routing.WithOpenAPI(routingtest.Config())}, opts...)
 	return routing.New(all...)
 }
 

@@ -83,8 +83,9 @@ const proxyCallWindow = time.Minute
 // (core.Transports): it resolves the credential, sends again once after a 401 the scheme can
 // renew past, follows no redirect off the origin, and dials only public addresses.
 //
-// Who may call it is who may read the connection (mayReach): the app's backend for an
-// app-owned connection, and for a user's, a backend acting for that user.
+// Who may call it is who may read the connection (controller.ReachableConnection in
+// internal/api/connections): the app's backend for an app-owned connection, and for a user's,
+// a backend acting for that user.
 func (s *Server) proxyConnection(w http.ResponseWriter, r *http.Request) {
 	// The spec marks it server-side only, but its path runs on past one segment, which the
 	// server-side matcher's pattern does not, so it is refused here as well.

@@ -6,13 +6,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/stretchr/testify/require"
 
 	apiauth "github.com/GetStream/Vision-Agents/acceleration/internal/api/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/reqctx"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routes"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routing/routingtest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/channels"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/chat"
@@ -30,18 +30,7 @@ func okHandler(body string) http.HandlerFunc {
 }
 
 func TestRouteFilesWirePrefixesAndAuthFromDeps(t *testing.T) {
-	humaCfg := huma.Config{
-		OpenAPI: &huma.OpenAPI{
-			OpenAPI: "3.1.0",
-			Info:    &huma.Info{Title: "Test", Version: "1.0.0"},
-			Components: &huma.Components{
-				Schemas: huma.NewMapRegistry("#/components/schemas/", huma.DefaultSchemaNamer),
-			},
-		},
-		Formats:       huma.DefaultFormats,
-		DefaultFormat: "application/json",
-	}
-	router := routing.New(routing.WithOpenAPI(humaCfg))
+	router := routing.New(routing.WithOpenAPI(routingtest.Config()))
 
 	var logHits int
 	d := &routes.Deps{

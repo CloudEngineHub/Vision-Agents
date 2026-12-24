@@ -135,7 +135,7 @@ func (ConnectorAuditAction) Schema(registry huma.Registry) *huma.Schema {
 			"The tools field has these tools. "+
 			"With tool_edit_taken, a validate or a session pinned the changed tools of a custom connector at their new schema "+
 			"without an approval. The tools field has these tools, with their text before and after the edit. "+
-			"A tool whose text is longer than 64 KiB has its digests only.",
+			"A long version of a tool is kept in part.",
 		store.AuditGrantCreated, store.AuditGrantRefreshed, store.AuditGrantRevoked, store.AuditTokenExport, store.AuditProxyCall,
 		store.AuditToolReapproved, store.AuditToolEditTaken)
 }

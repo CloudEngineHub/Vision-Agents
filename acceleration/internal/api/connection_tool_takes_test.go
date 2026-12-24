@@ -17,6 +17,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/uptrace/bun"
+
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/fakeprovider"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/bearer"
@@ -24,7 +26,8 @@ import (
 )
 
 // A custom connection that takes its server's tool edits runs on ConnectionToolsSuite: the fake
-// lists echo and fail, and a test turns the setting on in the row, since no operation sets it yet.
+// lists echo and fail. A test turns the setting on in the row. That lets a built-in connection have
+// it on too, which the API refuses.
 
 // nothingChanged is the validate answer of a connection whose pins match the tools that the fake lists.
 var nothingChanged = map[string]any{"status": "connected", "tools_digest": baseToolsDigest}
@@ -68,6 +71,35 @@ func (s *ConnectionToolsSuite) TestAConnectionThatTakesToolEditsPinsTheChangedTo
 		map[string]any{"name": "fail", "schema_digest": fail.SchemaDigest, "previous_schema_digest": "pinned-fail",
 			"taken": map[string]any{"description": fail.Description, "input_schema": fail.InputSchema, "schema_digest": fail.SchemaDigest}},
 	}, events[0]["tools"])
+}
+
+// TestAValidateTakesAToolWhoseDigestAnAgentConfigSets: the config grants echo at the digest it had
+// before the change. The validate has no agent config to read, so it pins the new digest and records the
+// edit, and it leaves the config as it was. A session still leaves the tool out, as
+// TestADigestTheAgentConfigWroteWinsOverTakingToolEdits in the session package shows.
+func (s *ConnectionToolsSuite) TestAValidateTakesAToolWhoseDigestAnAgentConfigSets() {
+	id := s.connected(bearer.Name)
+	s.validate(id)
+	listed := s.listedDigests(id)
+	s.pin(id, map[string]string{"echo": "pinned-echo", "fail": listed["fail"]})
+	granted := `[{"name": "crm", "connector_id": "` + s.get(id).ConnectorID + `", "connection": {"type": "fixed", "connection_id": "` + id +
+		`"}, "tools": [{"name": "echo", "schema_digest": "pinned-echo"}]}]`
+	config := s.data.createAgentConfig()
+	_, err := s.store.GlobalDB().ExecContext(context.Background(), "UPDATE agent_configs SET connectors = ?::jsonb WHERE id = ?", granted, config.Id)
+	s.Require().NoError(err)
+	s.takeToolEdits(id)
+
+	answer := s.validateAnswer(id)
+
+	s.Equal(nothingChanged, answer)
+	s.Equal(map[string]string{"echo": listed["echo"], "fail": listed["fail"]}, s.pins(id))
+	events := s.takenEdits(id)
+	s.Require().Len(events, 1)
+	s.Equal([]string{"echo"}, auditToolNames(events[0]))
+	s.Equal("pinned-echo", events[0]["tools"].([]any)[0].(map[string]any)["previous_schema_digest"])
+	var stored string
+	s.Require().NoError(s.store.GlobalDB().NewRaw("SELECT connectors::text FROM agent_configs WHERE id = ?", config.Id).Scan(context.Background(), &stored))
+	s.Contains(stored, `"schema_digest": "pinned-echo"`)
 }
 
 // TestAConnectionThatTakesToolEditsWritesNothingWhenNothingChanged: the pins already match.
@@ -142,15 +174,17 @@ func (s *ConnectionToolsSuite) TestAnEditToInstructionsOfTheCapIsRecordedWithIts
 	s.Equal(map[string]any{"description": datesAreUTC, "schema_digest": core.InstructionsDigest(datesAreUTC)}, tools[0]["previous"])
 }
 
-// TestAnEditToInstructionsOverTheCapIsRecordedWithoutText: 65537 bytes leave the text out of the audit
-// row, the old text with it, and the row keeps the name and both digests.
-func (s *ConnectionToolsSuite) TestAnEditToInstructionsOverTheCapIsRecordedWithoutText() {
-	long := strings.Repeat("a", 65537)
+// TestAnEditToInstructionsOverTheCapIsRecordedInPart: 65537 bytes keep their first and last 32 KiB
+// in the audit row with a marker of the one byte left out, and the old text stays whole.
+func (s *ConnectionToolsSuite) TestAnEditToInstructionsOverTheCapIsRecordedInPart() {
+	long := strings.Repeat("a", 32768) + "b" + strings.Repeat("c", 32768)
 
 	tools := s.takenInstructions(long)
 
-	s.Equal([]map[string]any{{"name": core.InstructionsPin, "schema_digest": core.InstructionsDigest(long),
-		"previous_schema_digest": core.InstructionsDigest(datesAreUTC)}}, tools)
+	s.Equal(map[string]any{"description": strings.Repeat("a", 32768) + "\n[1 bytes left out]\n" + strings.Repeat("c", 32768),
+		"schema_digest": core.InstructionsDigest(long)}, tools[0]["taken"])
+	s.Equal(map[string]any{"description": datesAreUTC, "schema_digest": core.InstructionsDigest(datesAreUTC)}, tools[0]["previous"])
+	s.Equal(core.InstructionsDigest(datesAreUTC), tools[0]["previous_schema_digest"])
 }
 
 // takenInstructions pins a connection at the instructions datesAreUTC, has it take the edit to text,
@@ -468,7 +502,8 @@ func (s *ConnectionToolsSuite) mcpListingFirstToolTwice(copyDescription string) 
 
 // TestATakeThatLosesTwiceAnswersAgainstThePinsAsTheyAreNow: the take loses to a move of echo's pin,
 // reads the pins again, and loses to a second move. It stops there, writes no audit row, and the
-// validate answers needs_reapproval for echo against the pin as it is now.
+// validate answers needs_reapproval for echo against the pin as it is now. The second move is made
+// while the second take waits before its first query, so no lock decides which of them comes first.
 func (s *ConnectionToolsSuite) TestATakeThatLosesTwiceAnswersAgainstThePinsAsTheyAreNow() {
 	id := s.connected(bearer.Name)
 	s.pin(id, map[string]string{"echo": pinnedBefore, "fail": pinnedBefore})
@@ -480,24 +515,20 @@ func (s *ConnectionToolsSuite) TestATakeThatLosesTwiceAnswersAgainstThePinsAsThe
 	commit := s.holdPin(id, "echo")
 	done := s.startValidate(id)
 	s.awaitLockWait(takeStatement, id)
-	ctx := context.Background()
-	held, err := s.store.GlobalDB().BeginTx(ctx, nil)
-	s.Require().NoError(err)
-	s.T().Cleanup(func() { _ = held.Rollback() })
-	locked := make(chan error, 1)
-	go func() {
-		_, err := held.ExecContext(ctx, "SELECT 1 FROM connector_connections WHERE id = ? FOR UPDATE", id)
-		locked <- err
-	}()
-	s.awaitLockWait("FROM connector_connections WHERE id =", id)
+	second := s.holdNextQuery("FOR SHARE", id)
 	commit("UPDATE connector_tool_pins SET schema_digest = 'moved-once' WHERE connection_id = ? AND tool_name = 'echo'", id)
-	s.Require().NoError(<-locked)
-	s.awaitLockWait("FOR SHARE", id)
-	_, err = held.ExecContext(ctx, "UPDATE connector_tool_pins SET schema_digest = 'moved-twice' WHERE connection_id = ? AND tool_name = 'echo'", id)
+	second.awaitHeld(s)
+	_, err = s.store.GlobalDB().ExecContext(context.Background(),
+		"UPDATE connector_tool_pins SET schema_digest = 'moved-twice' WHERE connection_id = ? AND tool_name = 'echo'", id)
 	s.Require().NoError(err)
-	s.Require().NoError(held.Commit())
+	second.release()
 
-	got := <-done
+	var got validated
+	select {
+	case got = <-done:
+	case <-time.After(heldQueryWait):
+		s.FailNow("the validate did not answer")
+	}
 
 	s.Require().Equal(http.StatusOK, got.status, string(got.body))
 	answer := s.answerOf(id, got.body)
@@ -505,6 +536,77 @@ func (s *ConnectionToolsSuite) TestATakeThatLosesTwiceAnswersAgainstThePinsAsThe
 	s.Equal([]any{"echo"}, answer["changed_tools"])
 	s.Equal(map[string]string{"echo": "moved-twice", "fail": listed["fail"]}, s.pins(id))
 	s.Empty(s.takenEdits(id))
+}
+
+// heldQuery is a query that the database has not got yet: the router's goroutine waits in its hook
+// until the test releases it.
+type heldQuery struct {
+	contains []string
+	arrived  chan struct{}
+	let      chan struct{}
+}
+
+// queryHolder holds the next query whose text has all of the strings of the heldQuery it was armed
+// with, once. It is a bun hook the suite adds before it starts the router.
+type queryHolder struct {
+	armed atomic.Pointer[heldQuery]
+}
+
+// heldQueryWait is how long a held query waits for its release: far longer than a slow database
+// takes, and shorter than the test's own deadline, so a test that never releases it fails.
+const heldQueryWait = 60 * time.Second
+
+func (h *queryHolder) BeforeQuery(ctx context.Context, event *bun.QueryEvent) context.Context {
+	held := h.armed.Load()
+	if held == nil {
+		return ctx
+	}
+	for _, part := range held.contains {
+		if !strings.Contains(event.Query, part) {
+			return ctx
+		}
+	}
+	if !h.armed.CompareAndSwap(held, nil) {
+		return ctx
+	}
+	close(held.arrived)
+	select {
+	case <-held.let:
+	case <-ctx.Done():
+	case <-time.After(heldQueryWait):
+	}
+	return ctx
+}
+
+func (*queryHolder) AfterQuery(context.Context, *bun.QueryEvent) {}
+
+// holdNextQuery holds the next query whose text contains query and id, before the database gets it.
+func (s *ConnectionToolsSuite) holdNextQuery(query, id string) *heldQuery {
+	held := &heldQuery{contains: []string{query, id}, arrived: make(chan struct{}), let: make(chan struct{})}
+	s.holder.armed.Store(held)
+	s.T().Cleanup(func() {
+		s.holder.armed.Store(nil)
+		held.release()
+	})
+	return held
+}
+
+// awaitHeld waits until the query is held.
+func (h *heldQuery) awaitHeld(s *ConnectionToolsSuite) {
+	select {
+	case <-h.arrived:
+	case <-time.After(heldQueryWait):
+		s.FailNow("the query was not held")
+	}
+}
+
+// release lets the query go on. A second call does nothing.
+func (h *heldQuery) release() {
+	select {
+	case <-h.let:
+	default:
+		close(h.let)
+	}
 }
 
 // TestATakenToolEditKeepsTheRequestIDOfItsValidate: the audit row names the request that took the edit.

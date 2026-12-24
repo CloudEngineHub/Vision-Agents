@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation/field"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
 )
 
@@ -92,4 +93,14 @@ func (s *APIErrSuite) TestEveryCodeIsSentAsTheStringClientsBranchOn() {
 	} {
 		s.Equal(want, code)
 	}
+}
+
+// It catches a refusal that names the field without body, or lists it under another key.
+func (s *APIErrSuite) TestABodyFieldRefusalNamesTheFieldAndListsItUnderThePath() {
+	failure := BodyFieldRefused(field.Invalid("scopes[2]", "must be a scope that the connector lists", nil), "scopes.2")
+
+	s.Equal(400, failure.Status())
+	s.Equal(errcode.ValidationFailed, failure.Code)
+	s.Equal("validation failed: must be a scope that the connector lists (body.scopes[2])", failure.Message)
+	s.Equal(map[string]string{"scopes.2": "must be a scope that the connector lists"}, failure.ExceptionFields())
 }

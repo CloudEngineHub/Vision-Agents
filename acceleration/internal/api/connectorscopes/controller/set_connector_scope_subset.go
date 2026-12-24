@@ -53,12 +53,12 @@ func (c SetConnectorScopeSubset) Handle(ctx context.Context, in *payload.SetConn
 	}
 	scopes := definition.Manifest.Scopes
 	if !scopes.Narrowable {
-		return nil, refusal(field.Invalid(scopesField, fmt.Sprintf("the connector with ID %q does not take a subset of its scopes",
+		return nil, apierr.BodyFieldRefused(field.Invalid(scopesField, fmt.Sprintf("the connector with ID %q does not take a subset of its scopes",
 			quote.Value(in.ID)), nil), scopesField)
 	}
 	for i, scope := range in.Body.Scopes {
 		if !slices.Contains(scopes.List, scope) {
-			return nil, refusal(field.Invalid(fmt.Sprintf("scopes[%d]", i),
+			return nil, apierr.BodyFieldRefused(field.Invalid(fmt.Sprintf("scopes[%d]", i),
 				"must be a scope that the connector lists", scope), fmt.Sprintf("scopes.%d", i))
 		}
 	}

@@ -131,6 +131,13 @@ func TestEveryUsersConnectionsNameNoOwner(t *testing.T) {
 	}
 }
 
+func TestOnlyAConnectionToACustomConnectorIsCustom(t *testing.T) {
+	require.True(t, (&ConnectorConnection{ConnectorID: CustomPrefix + "crm"}).IsCustom())
+	require.False(t, (&ConnectorConnection{ConnectorID: "github"}).IsCustom())
+	require.False(t, (&ConnectorConnection{ConnectorID: "x" + CustomPrefix}).IsCustom(), "the prefix opens the ID")
+	require.False(t, (&ConnectorConnection{}).IsCustom())
+}
+
 func TestOnlyACustomConnectorsConnectionWithTheSettingOnTakesToolEdits(t *testing.T) {
 	custom, builtIn := CustomPrefix+"crm", "github"
 

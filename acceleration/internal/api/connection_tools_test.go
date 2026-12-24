@@ -55,6 +55,11 @@ type ConnectionToolsSuite struct {
 	// afterList, when set, runs after the mcp source listed a connection's tools, before the
 	// validate goes on: where a consent can finish while a validate is listing.
 	afterList func()
+	// holder holds a query of a test before the database gets it (holdNextQuery).
+	holder queryHolder
+	// between runs a test's step in the middle of a request (beforeQuery). SetupSuite installs it
+	// before any request starts, so no goroutine of the router reads the hook list while it grows.
+	between *beforeQuery
 }
 
 // afterListSource is the mcp source that calls the suite's afterList once Discover returns.
@@ -113,6 +118,8 @@ func (s *ConnectionToolsSuite) SetupSuite() {
 	s.logs = s.logged
 	s.kms = appkeystest.NewKMS()
 	s.dataKeys = s.kms
+	s.between = &beforeQuery{}
+	s.queryHooks = append(s.queryHooks, &s.holder, s.between)
 	s.RouterSuite.SetupSuite()
 }
 

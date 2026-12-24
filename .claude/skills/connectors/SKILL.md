@@ -77,6 +77,20 @@ The same with the API (operations in `acceleration/api/openapi.yaml`):
 | A token or key | `PUT /v1/agents/connections/{id}/credentials` |
 | Check it | `POST /v1/agents/connections/{id}/validate`, then `GET /v1/agents/connections/{id}/tools` |
 | A tool the provider changed | The validate answers `needs_reapproval`. `tool_changes` has the pinned and the listed version of each tool, and `instructions_change` the server instructions. Approve them with `POST /v1/agents/connections/{id}/tools/approve` |
+| Take a custom connector's tool edits with no approval | `PUT /v1/agents/connections/{id}/take-tool-edits` with `{"take_tool_edits": true}` (see below) |
+
+A connection of a custom connector can take tool edits with no approval: a tool or the instructions
+that the MCP server changed. The next validate or session then uses a changed tool or changed
+instructions. A validate takes a changed tool that the connection pinned even if an agent config
+sets its `schema_digest`, but a session does not use that tool until the config is saved with the
+new digest. The connector audit (`GET /v1/agents/connector-audit`) records each change as
+`tool_edit_taken`, with the text before and after. A version longer than 64 KiB is kept in part: its
+first 32 KiB, a marker of the bytes left out, and its last 32 KiB. The app's backend sets it. For a
+user's connection, the backend must act for that user. A connection of a built-in connector gets a
+400. Turn it on only for a server that you control: a server that someone else controls, or that is
+hacked, can then give your agents new instructions or parameters, and nobody checks them first. A
+tool marked `read_only` or in `read_only_tools` is used after an edit too, which matters when the
+agent also has a sensitive connector.
 
 A consent whose `return_url` is http on a loopback host, such as a CLI's local page, can also open
 `launch_url#handoff_token=<handoff_token>` with no popup. Some browsers (webviews, an editor's

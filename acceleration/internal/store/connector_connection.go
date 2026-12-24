@@ -111,10 +111,15 @@ type ConnectorConnection struct {
 	Validation ConnectorConnectionValidation `bun:"embed:validation_"`
 }
 
+// IsCustom reports whether the connection is to a custom connector, one that its app defined.
+func (c *ConnectorConnection) IsCustom() bool {
+	return strings.HasPrefix(c.ConnectorID, CustomPrefix)
+}
+
 // TakesToolEdits reports whether a validate or a session pins this connection's changed tools at the
 // version that the provider lists now. Only a custom connector's connection can.
 func (c *ConnectorConnection) TakesToolEdits() bool {
-	return c.TakeToolEdits && strings.HasPrefix(c.ConnectorID, CustomPrefix)
+	return c.TakeToolEdits && c.IsCustom()
 }
 
 // Validate refuses a connection the table refuses (connector_connections_owner and the
@@ -300,6 +305,31 @@ func (r *ConnectorConnections) SetTools(ctx context.Context, customerID, id stri
 		return stack.Wrap(fmt.Errorf("%w: %s", ErrNoConnectorConnection, id))
 	}
 	return nil
+}
+
+// SetTakeToolEdits stores whether one live connection of the customer's takes its server's tool
+// edits, and returns the connection. updated_at moves only when the value changes, so a request
+// sent twice gets the same answer both times.
+func (r *ConnectorConnections) SetTakeToolEdits(ctx context.Context, customerID, id string, take bool) (ConnectorConnection, error) {
+	if customerID == "" || id == "" {
+		return ConnectorConnection{}, stack.Wrap(errors.New("store: a customer and a connection id are required"))
+	}
+	var updated []ConnectorConnection
+	err := r.store.global.NewUpdate().Model((*ConnectorConnection)(nil)).
+		Set("updated_at = CASE WHEN cc.take_tool_edits = ? THEN cc.updated_at ELSE ? END", take, time.Now().UTC()).
+		Set("take_tool_edits = ?", take).
+		Where("cc.customer_id = ?", customerID).
+		Where("cc.id = ?", id).
+		Where("cc.deleted_at IS NULL").
+		Returning("*").
+		Scan(ctx, &updated)
+	if err != nil {
+		return ConnectorConnection{}, stack.Wrap(fmt.Errorf("store: set connector connection take_tool_edits: %w", err))
+	}
+	if len(updated) == 0 {
+		return ConnectorConnection{}, stack.Wrap(fmt.Errorf("%w: %s", ErrNoConnectorConnection, id))
+	}
+	return updated[0], nil
 }
 
 // Select lists one owner's live connections, or with filter.EveryUser

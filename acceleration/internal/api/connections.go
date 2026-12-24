@@ -16,8 +16,12 @@ import (
 	"github.com/getsentry/sentry-go"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/activity"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/actingfor"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
+	connectioncontroller "github.com/GetStream/Vision-Agents/acceleration/internal/api/connections/controller"
+	connectionpayload "github.com/GetStream/Vision-Agents/acceleration/internal/api/connections/payload"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/reqctx"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
@@ -26,7 +30,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
-var errNoConnections = notConfigured("connections", "this deployment cannot store connections")
+var errNoConnections = apierr.ErrNoConnections
 
 // errConnectorsOff is the answer to a create on a deployment with no scheme registered, which is
 // what cmd/router builds with connectors.enabled off (newConnectorRegistry).
@@ -38,135 +42,21 @@ var errConnectorsOff = notConfigured("connectors", "this deployment cannot creat
 // learns nothing (architecture doc, PolicyContract: «a guessed connection id gives
 // not-found»).
 func connectionNotFound(id string) APIError {
-	return notFound(fmt.Sprintf("the connection with ID %q does not exist", quote.Value(id)))
+	return apierr.ConnectionNotFound(quote.Value(id))
 }
 
-// Connection is one account at one connector, as a caller is shown it. Its stored
-// credentials are never part of it.
-type Connection struct {
-	ID                     string                     `json:"id" readOnly:"true"`
-	ConnectorID            string                     `json:"connector_id"`
-	DefinitionRevision     int                        `json:"definition_revision" readOnly:"true" doc:"The revision of the connector that the connection uses. A consent that connects the connection moves it to the latest revision. For a bearer, api_key or none connection, a new save of the credentials also moves it to the latest revision, if that revision accepts the auth_scheme and the inputs of the connection."`
-	DefinitionStatus       ConnectionDefinitionStatus `json:"definition_status" readOnly:"true"`
-	DefinitionBrokenReason string                     `json:"definition_broken_reason,omitempty" readOnly:"true" doc:"The reason why the connector marks definition_revision as broken. It is set only if definition_status is broken."`
-	Owner                  ConnectionOwner            `json:"owner"`
-	AuthScheme             string                     `json:"auth_scheme" doc:"The auth scheme of the connection, one of the schemes of the connector."`
-	Inputs                 map[string]string          `json:"inputs" doc:"The inputs of the connection. An input that is not optional and that you did not set has its default value."`
-	Metadata               map[string]string          `json:"metadata" readOnly:"true" doc:"Data about the account from the provider, for example a workspace ID. It is empty until the account connects."`
-	Label                  string                     `json:"label,omitempty"`
-	AccountID              string                     `json:"account_id,omitempty" readOnly:"true" doc:"The ID of the account at the provider. The router sets it when the account connects, if the provider gives it."`
-	Status                 ConnectionStatus           `json:"status"`
-	GrantedScopes          []string                   `json:"granted_scopes" readOnly:"true"`
-	Revision               int                        `json:"revision" readOnly:"true" doc:"The revision of the credentials. It starts at 1 and increases by 1 with each new credential."`
-	ExpiresAt              *time.Time                 `json:"expires_at,omitempty" readOnly:"true" doc:"The expiry time of the current credential. It is absent if the connection has no credential or the credential does not expire."`
-	CreatedAt              time.Time                  `json:"created_at" readOnly:"true"`
-	UpdatedAt              time.Time                  `json:"updated_at" readOnly:"true"`
-	UsedBy                 []ConnectionUse            `json:"used_by" readOnly:"true" doc:"The bindings of agent configs that use this connection as their fixed connection. A binding that uses the connection of the session caller is not in the list."`
-	Client                 *ConnectionClient          `json:"client,omitempty" readOnly:"true" doc:"The OAuth client that the grant of the connection was issued to. It is absent if the auth scheme uses no OAuth client, before the first consent, and for old connections."`
-	LastValidation         *ConnectionLastValidation  `json:"last_validation,omitempty" readOnly:"true" doc:"The result of the last validation of the current credentials (validateConnection). For a connection that is not connected, it can describe the last consent that the provider refused, with the code connector_consent_refused. It is absent before the first validation and after the router stores new credentials."`
-}
-
-// ConnectionLastValidation is what a connection's last validate found
-// (store.ConnectorConnectionValidation, AI-1052).
-type ConnectionLastValidation struct {
-	Status    ConnectionValidationStatus `json:"status"`
-	Code      string                     `json:"code,omitempty" doc:"The code of the validation, if it has one: connector_credential_rejected, connector_scope_required or connector_tool_schema_changed. A consent that the provider refused with an error other than access_denied has connector_consent_refused. Otherwise, if the last response of the provider was an HTTP error, it is the status, for example 503."`
-	Error     string                     `json:"error,omitempty" doc:"The reason for the status, for a person to read. The router removes the credential from the text and cuts the text at 1 KiB. The router does not change other text from the provider."`
-	CheckedAt time.Time                  `json:"checked_at" doc:"The time of the validation, or of the consent that the provider refused."`
-}
-
-func (*ConnectionLastValidation) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "The stored result of the last validation of a connection. If the provider " +
-		"refuses a bearer or api_key credential with a 4xx status other than 429, the validation also " +
-		"moves the connection to needs_reauthorization."
-	return schema
-}
-
-// ConnectionClient is the OAuth client a connection's grant was issued to
-// (store.ConnectorConnectionClient, AI-990 F16).
-type ConnectionClient struct {
-	Registration ConnectorClientRegistrationMethod `json:"registration"`
-	ClientID     string                            `json:"client_id" doc:"The ID of the OAuth client. It is not a secret (RFC 6749, section 2.2). For dcr, it is the ID that the provider gave when the router registered the client during the consent."`
-}
-
-func (*ConnectionClient) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "The OAuth client that the grant of a connection was issued to. " +
-		"The response does not contain the client secret."
-	return schema
-}
-
-// ConnectionUse is one binding of an agent config that names a connection as its fixed
-// connection.
-type ConnectionUse struct {
-	ConfigID   string `json:"config_id"`
-	ConfigName string `json:"config_name"`
-	Binding    string `json:"binding" doc:"The alias of the binding in the agent config."`
-}
-
-func (*Connection) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "An account at a connector, owned by the app or by one of its users. " +
-		"The response does not contain the credentials."
-	return schema
-}
-
-// ConnectionOwner is whose a connection is.
-type ConnectionOwner struct {
-	Type   ConnectionOwnerType `json:"type"`
-	UserID string              `json:"user_id,omitempty" doc:"The ID of the user that owns the connection. If type is user, it must be the user in the user_id claim of the token. If type is app, it must be empty."`
-}
-
-func (*ConnectionOwner) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "The owner of a connection: the app or one user of the app."
-	schema.AdditionalProperties = false
-	return schema
-}
-
-// ConnectionOwnerType is the two owners a connection can have (architecture doc,
-// one-way door 8).
-type ConnectionOwnerType string
-
-func (ConnectionOwnerType) Schema(registry huma.Registry) *huma.Schema {
-	ref := namedEnum(registry, "ConnectionOwnerType",
-		"The owner type of a connection. With app, the app owns the connection. "+
-			"With user, one user of the app owns the connection.", core.ConnectionOwners()...)
-	// AgentLogSource has user too. When two enums share a constant name oapi-codegen prefixes
-	// both with their type (enumsConflict, pkg/codegen/codegen.go:1553 in v2.8.0), which would
-	// rename the Go SDK's User, Agent, System and Tool. Naming these constants keeps the
-	// others as they were, as PhoneOperation does.
-	registry.Map()["ConnectionOwnerType"].Extensions = map[string]any{
-		"x-enum-varnames": []string{"ConnectionOwnerTypeApp", "ConnectionOwnerTypeUser"},
-	}
-	return ref
-}
-
-// ConnectionDefinitionStatus is how the revision a connection reads compares with its
-// connector's latest (store.DefinitionStatus).
-type ConnectionDefinitionStatus string
-
-func (ConnectionDefinitionStatus) Schema(registry huma.Registry) *huma.Schema {
-	return namedEnum(registry, "ConnectionDefinitionStatus",
-		"How the revision of a connection compares with the latest revision of its connector. "+
-			"With current, the connection uses the latest revision, or an earlier revision that differs "+
-			"only in fields that a connection does not use. "+
-			"With outdated, a later revision changes fields that the connection uses. "+
-			"With broken, the revision of the connection is marked as broken, and the connection gets no "+
-			"credential until it moves to the latest revision. A consent that connects the connection again "+
-			"moves it to the latest revision. For a bearer, api_key or none connection, a new save of the "+
-			"credentials also moves it.",
-		store.DefinitionCurrent, store.DefinitionOutdated, store.DefinitionBroken)
-}
-
-// ConnectionStatus is where a connection is in its life.
-type ConnectionStatus string
-
-func (ConnectionStatus) Schema(registry huma.Registry) *huma.Schema {
-	return namedEnum(registry, "ConnectionStatus",
-		"The state of a connection. With pending, no account is connected yet. With connected, "+
-			"an account is connected. With needs_reauthorization, the provider does not accept the "+
-			"credential: connect the account again. With disconnected, the connection is deleted.",
-		store.ConnectionPending, store.ConnectionConnected, store.ConnectionNeedsReauthorization,
-		store.ConnectionDisconnected)
-}
+// The connection wire types live with the connection controllers, which cannot import this package.
+type (
+	Connection                 = connectionpayload.Connection
+	ConnectionLastValidation   = connectionpayload.ConnectionLastValidation
+	ConnectionClient           = connectionpayload.ConnectionClient
+	ConnectionUse              = connectionpayload.ConnectionUse
+	ConnectionOwner            = connectionpayload.ConnectionOwner
+	ConnectionOwnerType        = connectionpayload.ConnectionOwnerType
+	ConnectionDefinitionStatus = connectionpayload.ConnectionDefinitionStatus
+	ConnectionStatus           = connectionpayload.ConnectionStatus
+	ConnectionValidationStatus = connectionpayload.ConnectionValidationStatus
+)
 
 // ConnectionRequest is a connection to create.
 //
@@ -316,7 +206,7 @@ func (s *Server) createConnection(ctx context.Context, request *createConnection
 	if err != nil {
 		return nil, err
 	}
-	nameConnector(ctx, definition.ID)
+	activity.NoteConnector(ctx, definition.ID)
 	if !definition.Manifest.AllowsOwner(string(sent.Owner.Type)) {
 		return nil, ownerNotAllowed(definition, newOwnerRefusal(definition)).Because("the connector does not take a connection of this owner type")
 	}
@@ -366,7 +256,7 @@ func (s *Server) createConnection(ctx context.Context, request *createConnection
 		return nil, err
 	}
 	// A new connection is bound by nothing yet.
-	return &connectionResponse{Body: toConnection(connection, nil, definitions[connection.ID], nil, nil)}, nil
+	return &connectionResponse{Body: connectioncontroller.RenderConnection(connection, nil, definitions[connection.ID], nil, nil)}, nil
 }
 
 // defaultScheme is the scheme a connection to m gets when nobody names one: m's only scheme,
@@ -449,8 +339,9 @@ func (s *Server) listConnections(ctx context.Context, request *listConnectionsRe
 	}
 	listed := ConnectionPage{Items: make([]Connection, 0, len(kept)), HasMore: more}
 	for _, connection := range kept {
-		listed.Items = append(listed.Items, toConnection(connection, uses[connection.ID], definitions[connection.ID],
-			toConnectionClient(connection.Client), toLastValidation(connection)))
+		listed.Items = append(listed.Items, connectioncontroller.RenderConnection(connection, uses[connection.ID],
+			definitions[connection.ID], connectioncontroller.RenderClient(connection.Client),
+			connectioncontroller.RenderLastValidation(connection)))
 	}
 	if more {
 		last := kept[len(kept)-1]
@@ -465,16 +356,11 @@ func (s *Server) getConnection(ctx context.Context, request *connectionRequest) 
 	if err != nil {
 		return nil, err
 	}
-	uses, err := s.store.ConnectorConnections.Uses(ctx, connection.CustomerID, []string{connection.ID})
+	shown, err := connectioncontroller.ReadConnection(ctx, s.store, connection)
 	if err != nil {
 		return nil, err
 	}
-	definitions, err := s.store.ConnectorDefinitions.Statuses(ctx, connection.CustomerID, []store.ConnectorConnection{connection})
-	if err != nil {
-		return nil, err
-	}
-	return &connectionResponse{Body: toConnection(connection, uses[connection.ID], definitions[connection.ID],
-		toConnectionClient(connection.Client), toLastValidation(connection))}, nil
+	return &connectionResponse{Body: shown}, nil
 }
 
 // deleteTokenReadWarnLog warns operators that deleteConnection removed a connection without
@@ -855,33 +741,11 @@ func (s *Server) auditGrant(ctx context.Context, customerID, connectionID, conne
 // reachableConnection is the live connection id names, if the caller may have it, and
 // otherwise the one not-found every other missing connection gets.
 func (s *Server) reachableConnection(ctx context.Context, id string) (store.ConnectorConnection, error) {
-	customerID, ok := CustomerFrom(ctx)
-	if !ok {
+	identity := reqctx.IdentityFrom(ctx)
+	if identity == nil {
 		return store.ConnectorConnection{}, errMissingCustomer
 	}
-	if s.store == nil {
-		return store.ConnectorConnection{}, errNoConnections
-	}
-	connection, err := s.store.ConnectorConnections.Get(ctx, customerID, id)
-	if errors.Is(err, store.ErrNoConnectorConnection) || err == nil && !mayReach(ctx, connection) {
-		return store.ConnectorConnection{}, connectionNotFound(id)
-	}
-	if err != nil {
-		return store.ConnectorConnection{}, err
-	}
-	nameConnector(ctx, connection.ConnectorID)
-	return connection, nil
-}
-
-// mayReach is the prototype's owner rule (connectionOwnerMatches in internal/api/connectors.go
-// on codex/connector-support at cf62af0d): the app's backend reaches the app's connections,
-// and a user's only while it acts for that user.
-func mayReach(ctx context.Context, connection store.ConnectorConnection) bool {
-	if connection.OwnerType == store.OwnerApp {
-		return ServerSideFrom(ctx)
-	}
-	user := actingUser(ctx)
-	return connection.OwnerType == store.OwnerUser && user != "" && user == connection.OwnerID
+	return connectioncontroller.ReachableConnection(ctx, s.store, *identity, id)
 }
 
 // resolveConnectionOwner is the owner id a new connection is filed under, or why the owner cannot be it.
@@ -971,70 +835,4 @@ func actingUser(ctx context.Context) string {
 		return ""
 	}
 	return CallerFrom(ctx).UserID
-}
-
-// toConnection is the part of a stored connection a caller is shown. Each field is
-// copied by name, so a column added to the row stays hidden until it is added here. Sealed
-// credentials, cached tools and last_error are left out: the first is never shown, and the
-// other two are for the operations that write them (T18, T12). uses are the bindings that
-// name it (store.ConnectorConnections.Uses), definition how its revision compares with its
-// connector's (store.ConnectorDefinitions.Statuses), and client the OAuth client its grant was
-// issued to, nil when none is recorded (store.ConnectorConnection.Client), and validation what
-// its last validate found, nil before the first (store.ConnectorConnection.Validation).
-func toConnection(connection store.ConnectorConnection, uses []store.ConnectionUse, definition store.DefinitionStatus,
-	client *ConnectionClient, validation *ConnectionLastValidation) Connection {
-	usedBy := make([]ConnectionUse, 0, len(uses))
-	for _, use := range uses {
-		usedBy = append(usedBy, ConnectionUse{ConfigID: use.ConfigID, ConfigName: use.ConfigName, Binding: use.Binding})
-	}
-	return Connection{
-		ID:                 connection.ID,
-		ConnectorID:        connection.ConnectorID,
-		DefinitionRevision: connection.DefinitionRevision,
-		DefinitionStatus:   ConnectionDefinitionStatus(definition.Status),
-		// Empty unless broken.
-		DefinitionBrokenReason: definition.Reason,
-		Owner: ConnectionOwner{
-			Type:   ConnectionOwnerType(connection.OwnerType),
-			UserID: connection.OwnerID,
-		},
-		AuthScheme:     connection.AuthScheme,
-		Inputs:         maps.Clone(connection.Inputs),
-		Metadata:       maps.Clone(connection.Metadata),
-		Label:          connection.Label,
-		AccountID:      connection.AccountID,
-		Status:         ConnectionStatus(connection.Status),
-		GrantedScopes:  append([]string{}, connection.GrantedScopes...),
-		Revision:       connection.Revision,
-		ExpiresAt:      connection.ExpiresAt,
-		CreatedAt:      connection.CreatedAt,
-		UpdatedAt:      connection.UpdatedAt,
-		UsedBy:         usedBy,
-		Client:         client,
-		LastValidation: validation,
-	}
-}
-
-// toLastValidation is the recorded last validate of connection, nil when there is none or when
-// it no longer describes the connection's grant: new credentials since (a token saved, a
-// consent, a refresh) moved the connection's revision past the validate's, or a grant began
-// after it ran. The second is a token saved again as it was, which leaves the revision
-// (pgsealed's commit seals only changed credentials anew) but connects a connection that was
-// not connected from then on (ConnectedAt), and a consent, which always begins a grant.
-func toLastValidation(connection store.ConnectorConnection) *ConnectionLastValidation {
-	validation := connection.Validation
-	if validation.CheckedAt.IsZero() || validation.Revision < connection.Revision ||
-		connection.ConnectedAt != nil && validation.CheckedAt.Before(*connection.ConnectedAt) {
-		return nil
-	}
-	return &ConnectionLastValidation{Status: ConnectionValidationStatus(validation.Status), Code: validation.Code,
-		Error: validation.Error, CheckedAt: validation.CheckedAt}
-}
-
-// toConnectionClient is the recorded client of a connection, nil when there is none.
-func toConnectionClient(client store.ConnectorConnectionClient) *ConnectionClient {
-	if client.ClientID == "" {
-		return nil
-	}
-	return &ConnectionClient{Registration: ConnectorClientRegistrationMethod(client.Registration), ClientID: client.ClientID}
 }

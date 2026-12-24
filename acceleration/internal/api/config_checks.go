@@ -1,0 +1,220 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
+)
+
+// shadowedBuiltIn is a tool group entry that declares a function of the caller's own under
+// the name of one of the router's built-in tools (agent.BuiltInTool), with where it is.
+type shadowedBuiltIn struct {
+	name, does string
+	// field is where the problem is as a message names it, path as exception_fields does.
+	field, path string
+	// defined is whether the config defines the function, rather than only listing its name.
+	defined bool
+}
+
+// shadowedBuiltIns are the entries of groups that declare a function of the caller's own by the
+// name of a built-in tool. A group entry that names a built-in tool is how a config sets the
+// loading and the output_retention of that built-in tool (the session's toolLoading), so
+// only an entry that also says it is a function of the caller's own is one:
+//   - when the config defines any of its functions, an entry the config defines;
+//   - when it defines none, and the functions come from the SDK at run time, an entry of a
+//     group that sets neither loading nor output_retention, so configures nothing.
+func shadowedBuiltIns(groups []store.ToolGroup) []shadowedBuiltIn {
+	defines := slices.ContainsFunc(groups, func(group store.ToolGroup) bool { return len(group.Definitions) > 0 })
+	var shadowed []shadowedBuiltIn
+	for i, group := range groups {
+		if defines {
+			for k, definition := range group.Definitions {
+				name := strings.TrimSpace(definition.Name)
+				if does, builtIn := agent.BuiltInTool(name); builtIn {
+					shadowed = append(shadowed, shadowedBuiltIn{name: name, does: does, defined: true,
+						field: fmt.Sprintf("tools[%d].definitions[%d]", i, k), path: fmt.Sprintf("tools.%d.definitions.%d.name", i, k)})
+				}
+			}
+			continue
+		}
+		if group.Loading != "" || group.OutputRetention != "" {
+			continue
+		}
+		for j, tool := range group.Tools {
+			name := strings.TrimSpace(tool)
+			if does, builtIn := agent.BuiltInTool(name); builtIn {
+				shadowed = append(shadowed, shadowedBuiltIn{name: name, does: does,
+					field: fmt.Sprintf("tools[%d].tools", i), path: fmt.Sprintf("tools.%d.tools.%d", i, j)})
+			}
+		}
+	}
+	return shadowed
+}
+
+// problem is what is wrong with the entry, and how to fix it in where.
+func (s shadowedBuiltIn) problem(where string) string {
+	declared, fix := "has", "give your function another name"+where+", or set loading or output_retention on the group to configure the built-in tool"
+	if s.defined {
+		declared, fix = "defines", "give your function another name"+where+", or remove its definition to have the group configure the built-in tool"
+	}
+	return fmt.Sprintf("%s %s %q, the name of the router's built-in tool that %s: in most sessions the built-in tool "+
+		"takes the calls by that name, so a function of yours by it does not run. To fix it, %s", s.field, declared, s.name, s.does, fix)
+}
+
+// builtInToolRefusal refuses a function of the caller's own named as one of the router's
+// built-in tools (shadowedBuiltIns). One that prior already declared is let through, so a config
+// stored before the check can still be changed in other ways; a sync warns about it
+// (builtInToolWarnings).
+func builtInToolRefusal(groups, prior []store.ToolGroup) (APIError, bool) {
+	held := map[string]bool{}
+	for _, was := range shadowedBuiltIns(prior) {
+		held[was.name] = true
+	}
+	for _, shadowed := range shadowedBuiltIns(groups) {
+		if held[shadowed.name] {
+			continue
+		}
+		return APIError{Type: ErrorTypeInvalidRequest, Code: codeValidationFailed, Message: shadowed.problem("")}.
+			WithExceptionFields(map[string]string{shadowed.path: "is the name of a built-in tool"}), true
+	}
+	return APIError{}, false
+}
+
+// builtInToolWarnings name each function of the caller's own named as a built-in tool, for a
+// sync to say about one that builtInToolRefusal let through.
+func builtInToolWarnings(groups []store.ToolGroup) []string {
+	var warnings []string
+	for _, shadowed := range shadowedBuiltIns(groups) {
+		warnings = append(warnings, shadowed.problem(" in agent.yaml"))
+	}
+	return warnings
+}
+
+// durationWarnings says what a max_duration_seconds of 0 lets a voice call do. A limits block
+// that leaves it out keeps the default, so only an explicit 0 is warned about. A text agent is
+// warned too: a session of it becomes a voice call with start_voice, a phone call or the audio
+// socket, and keeps the config's limits.
+func durationWarnings(config store.AgentConfig) []string {
+	limits := config.Limits
+	if limits.MaxDurationSeconds == nil || *limits.MaxDurationSeconds != 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("limits.max_duration_seconds is 0, so a voice call of this agent has no time limit: "+
+		"while someone keeps talking, the call runs and is billed until it is hung up, and only "+
+		"max_idle_timeout_seconds (%d seconds) ends a quiet one. For the default of %d seconds, "+
+		"leave it out of limits or send an empty limits object; or set the longest call you accept", int(limits.EffectiveMaxIdleTimeout().Seconds()), store.DefaultMaxDurationSeconds)}
+}
+
+// modelTarget is one routing target a config names, with the field that names it.
+type modelTarget struct {
+	// field is the field as a message names it (llm_fallbacks[0]), and path as exception_fields
+	// does (llm_fallbacks.0).
+	field, path string
+	modality    routing.Modality
+	target      string
+	stored      bool
+	// sentinel is a value the field takes to turn the model off (none, for subagent and
+	// search), which names no router config whatever the app named one.
+	sentinel bool
+	// listed is whether the target is an entry of a priority list (llm with llm_fallbacks),
+	// which may also name a bare vendor, rather than a single target, which may not.
+	listed bool
+}
+
+// routesTarget reports whether config routes the target as its field reads it: a priority list
+// entry by any name it holds, a single target only by a provider/model or a shortcut.
+func routesTarget(config routing.ModalityConfig, named modelTarget) bool {
+	if named.listed {
+		return config.Names(named.target)
+	}
+	return config.CheckTarget(named.target) == nil
+}
+
+// modelTargets are the routing targets of config, each marked stored when prior named it in
+// the same field, or anywhere in its fallbacks for a fallback, so a reordered list is not new.
+func modelTargets(config, prior store.AgentConfig) []modelTarget {
+	one := func(field string, modality routing.Modality, target, was string) modelTarget {
+		target = strings.TrimSpace(target)
+		return modelTarget{field: field, path: field, modality: modality, target: target, stored: target == strings.TrimSpace(was)}
+	}
+	off := func(target modelTarget, none string) modelTarget {
+		target.sentinel = target.target == none
+		return target
+	}
+	named := []modelTarget{
+		one("llm", routing.LLM, config.Models.LLM, prior.Models.LLM),
+		off(one("subagent", routing.LLM, config.Models.Subagent, prior.Models.Subagent), session.NoSubagent),
+		one("stt", routing.STT, config.Models.STT, prior.Models.STT),
+		one("tts", routing.TTS, config.Models.TTS, prior.Models.TTS),
+		one("sts", routing.STS, config.Models.STS, prior.Models.STS),
+		off(one("search", routing.Search, config.Models.Search, prior.Models.Search), session.NoSearch),
+		one("image", routing.Image, config.Models.Image, prior.Models.Image),
+	}
+	// With fallbacks, llm heads a priority list (agent.pipeline), which may name a vendor.
+	named[0].listed = len(config.Models.LLMFallbacks) > 0
+	for i, fallback := range config.Models.LLMFallbacks {
+		target := strings.TrimSpace(fallback)
+		stored := slices.ContainsFunc(prior.Models.LLMFallbacks, func(was string) bool { return strings.TrimSpace(was) == target })
+		named = append(named, modelTarget{field: fmt.Sprintf("llm_fallbacks[%d]", i), path: fmt.Sprintf("llm_fallbacks.%d", i),
+			modality: routing.LLM, target: target, stored: stored, listed: true})
+	}
+	return named
+}
+
+// routerConfigTargets refuses a model field that names one of the app's router configs. A
+// session of an agent routes its models by provider/model or shortcut and never reads a
+// router config, so an agent that names one cannot route that model. A target this deployment
+// routes is never refused, even if a router config has the same name. A field that prior
+// already held is let through, so a config stored before the check can still be changed in
+// other ways, and its warning is returned instead, for a sync to give.
+func (s *Server) routerConfigTargets(ctx context.Context, customerID string, config, prior store.AgentConfig) (APIError, bool, []string, error) {
+	var warnings []string
+	for _, named := range modelTargets(config, prior) {
+		if named.target == "" || named.sentinel {
+			continue
+		}
+		if _, own := routing.CustomName(named.target); own {
+			continue
+		}
+		if routed, ok := s.routerFor(Modality(named.modality)); ok && routesTarget(routed.Config(), named) {
+			continue
+		}
+		found, err := s.namesRouterConfig(ctx, customerID, named.target)
+		if err != nil {
+			return APIError{}, false, nil, err
+		}
+		if !found {
+			continue
+		}
+		problem := fmt.Sprintf("%s names the router config %q, which an agent cannot use: a session of the agent "+
+			"routes each of its models by a shortcut or a provider/model and does not read router configs", named.field, quote.Value(named.target))
+		if !named.stored {
+			return APIError{Type: ErrorTypeInvalidRequest, Code: codeValidationFailed,
+				Message: problem + ". Set a shortcut or a provider/model"}.
+				WithExceptionFields(map[string]string{named.path: "names a router config, which an agent cannot use"}), true, nil, nil
+		}
+		warnings = append(warnings, problem+", so its sessions cannot route it. Set a shortcut or a provider/model in agent.yaml")
+	}
+	return APIError{}, false, warnings, nil
+}
+
+// namesRouterConfig reports whether the customer holds a router config with the ID or the name
+// target, as a modality stream finds one (routerOptions).
+func (s *Server) namesRouterConfig(ctx context.Context, customerID, target string) (bool, error) {
+	if s.store == nil {
+		return false, nil
+	}
+	_, err := s.findRouterConfig(ctx, customerID, target)
+	if errors.Is(err, store.ErrNoRouterConfig) {
+		return false, nil
+	}
+	return err == nil, err
+}

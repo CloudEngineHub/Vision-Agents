@@ -2729,10 +2729,10 @@ func (m *Manager) searching(spec Spec) bool {
 }
 
 // searchTarget is the target this session searches with, or empty for an agent that named
-// noSearch. The name stays on the spec, so that normalising it again does not put the
+// NoSearch. The name stays on the spec, so that normalising it again does not put the
 // default back.
 func (s Spec) searchTarget() string {
-	if s.SearchTarget == noSearch {
+	if s.SearchTarget == NoSearch {
 		return ""
 	}
 	return s.SearchTarget

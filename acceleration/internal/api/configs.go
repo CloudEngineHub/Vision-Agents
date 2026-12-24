@@ -208,6 +208,9 @@ func (s *Server) createAgentConfig(ctx context.Context, request *createAgentConf
 	if failure, refused := approvalTitleRefusal(config.ToolGroups, testCopy.ToolGroups); refused {
 		return nil, failure
 	}
+	if failure, refused := builtInToolRefusal(config.ToolGroups, testCopy.ToolGroups); refused {
+		return nil, failure
+	}
 	if message, ok := toolsComplaint(config); !ok {
 		return nil, invalidRequest(message)
 	}
@@ -225,6 +228,11 @@ func (s *Server) createAgentConfig(ctx context.Context, request *createAgentConf
 		return nil, err
 	} else if !ok {
 		return nil, invalidRequest(message)
+	}
+	if failure, refused, _, err := s.routerConfigTargets(ctx, customerID, config, testCopy); err != nil {
+		return nil, err
+	} else if refused {
+		return nil, failure
 	}
 	if failure := s.voiceModelComplaint(config, store.AgentConfig{}); failure != nil {
 		return nil, failure
@@ -409,6 +417,9 @@ func (s *Server) tryUpdateAgentConfig(ctx context.Context, request *updateAgentC
 	if failure, refused := approvalTitleRefusal(config.ToolGroups, existing.ToolGroups); refused {
 		return nil, failure
 	}
+	if failure, refused := builtInToolRefusal(config.ToolGroups, existing.ToolGroups); refused {
+		return nil, failure
+	}
 	if message, ok := toolsComplaint(config); !ok {
 		return nil, invalidRequest(message)
 	}
@@ -431,6 +442,11 @@ func (s *Server) tryUpdateAgentConfig(ctx context.Context, request *updateAgentC
 		return nil, err
 	} else if !ok {
 		return nil, invalidRequest(message)
+	}
+	if failure, refused, _, err := s.routerConfigTargets(ctx, customerID, config, existing); err != nil {
+		return nil, err
+	} else if refused {
+		return nil, failure
 	}
 	if failure := s.voiceModelComplaint(config, existing); failure != nil {
 		return nil, failure
@@ -2426,7 +2442,7 @@ func (ToolLoading) Schema(registry huma.Registry) *huma.Schema {
 type ToolGroup struct {
 	Name            string            `json:"name" pattern:"^[a-z][a-z0-9_-]{0,62}$" patternDescription:"a lowercase letter, then up to 62 lowercase letters, digits, - or _" doc:"The name of the group. It must be unique in the config."`
 	Loading         *ToolLoading      `json:"loading,omitempty"`
-	Tools           []string          `json:"tools" minItems:"1" maxItems:"128" nullable:"false" doc:"The names of the functions that the SDK registers. A function can be in only one group."`
+	Tools           []string          `json:"tools" minItems:"1" maxItems:"128" nullable:"false" doc:"The names of the functions that the SDK registers. A function can be in only one group. The names transfer, press, end_call, lookup and search are the built-in tools of the router: a group that lists one sets the loading and output_retention of the built-in tool. The router refuses a function of your own by one of these names: a definition with the name, or, in a config with no definitions, the name in a group with no loading and no output_retention."`
 	OutputRetention *string           `json:"output_retention,omitempty" pattern:"^(|none|[1-9][0-9]*[hd])$" patternDescription:"none, a number of hours such as 12h, or a number of days such as 30d" example:"30d" doc:"How long the sessions of the agent store the arguments, results and error texts of the tools of this group. Set none to store nothing, or a duration from 1h to 3650d after the call. A shorter tool_output_retention in the app or organization policy applies. By default, the router stores them for the life of the session."`
 	Definitions     *[]ToolDefinition `json:"definitions,omitempty" maxItems:"128" doc:"The definitions of the functions in tools. Each function can have only one definition. By default, the group has no definitions."`
 }

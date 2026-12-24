@@ -308,7 +308,7 @@ func (s *ChildConversationSuite) TestAnEndUsersChildLosesEveryFeatureItsConfigTu
 			s.NotContains(asked.tools, "crm__whoami")
 			s.Empty(asked.child.ConnectorBindings, "connectors")
 			s.False(asked.child.Scheduling.Enabled, "scheduling")
-			s.Equal(noSearch, asked.child.SearchTarget, "search")
+			s.Equal(NoSearch, asked.child.SearchTarget, "search")
 			s.Empty(asked.child.VideoSource, "video")
 			s.True(asked.child.dropped(permission.SessionVideo), "the vision skill's camera")
 			s.Empty(asked.child.Sandbox, "sandbox")
@@ -536,7 +536,7 @@ func (s *ChildConversationSuite) TestAGuestsNavigatingRunGoesWithoutTheSchedulin
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = run.Close() })
 	s.False(run.Spec().Scheduling.Enabled)
-	s.Equal(noSearch, run.Spec().SearchTarget)
+	s.Equal(NoSearch, run.Spec().SearchTarget)
 }
 
 // A run that carries on a guest's conversation keeps what the guest asked for there. The guest can send turns into the
@@ -592,7 +592,7 @@ func (s *ChildConversationSuite) TestShadowKeepsAGuestsChildsConnectorAndCountsI
 	// The parent turns search off, so its own line does not hold back the child's for a minute.
 	asked := s.handsOff(func(spec *Spec) {
 		asGuest(spec)
-		spec.SearchTarget = noSearch
+		spec.SearchTarget = NoSearch
 	})
 
 	s.Contains(asked.tools, "crm__whoami")

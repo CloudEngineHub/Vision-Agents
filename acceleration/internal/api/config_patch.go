@@ -305,6 +305,9 @@ func (s *Server) tryPatchAgentConfig(ctx context.Context, request *patchAgentCon
 	if failure, refused := approvalTitleRefusal(config.ToolGroups, original.ToolGroups); refused {
 		return nil, failure
 	}
+	if failure, refused := builtInToolRefusal(config.ToolGroups, original.ToolGroups); refused {
+		return nil, failure
+	}
 	if patch.Video != nil {
 		config.Video.Source = override(config.Video.Source, patch.Video.Source)
 		config.Video.MaxFrames = override(config.Video.MaxFrames, patch.Video.MaxFrames)
@@ -334,6 +337,11 @@ func (s *Server) tryPatchAgentConfig(ctx context.Context, request *patchAgentCon
 		return nil, err
 	} else if !ok {
 		return nil, invalidRequest(message)
+	}
+	if failure, refused, _, err := s.routerConfigTargets(ctx, customerID, config, original); err != nil {
+		return nil, err
+	} else if refused {
+		return nil, failure
 	}
 	if failure := s.voiceModelComplaint(config, original); failure != nil {
 		return nil, failure

@@ -12319,7 +12319,7 @@ components:
           patternDescription: none, a number of hours such as 12h, or a number of days such as 30d
           type: string
         tools:
-          description: The names of the functions that the SDK registers. A function can be in only one group.
+          description: 'The names of the functions that the SDK registers. A function can be in only one group. The names transfer, press, end_call, lookup and search are the built-in tools of the router: a group that lists one sets the loading and output_retention of the built-in tool. The router refuses a function of your own by one of these names: a definition with the name, or, in a config with no definitions, the name in a group with no loading and no output_retention.'
           items:
             type: string
           maxItems: 128

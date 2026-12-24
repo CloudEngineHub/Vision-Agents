@@ -320,7 +320,7 @@ type Spec struct {
 	ControllerTarget string
 	// SearchTarget routes what the agent finds out about today. Unlike the three above it
 	// is not needed for a conversation to happen, so a deployment that routes no search
-	// simply leaves the tool unoffered, and so does an agent that names noSearch.
+	// simply leaves the tool unoffered, and so does an agent that names NoSearch.
 	SearchTarget string
 	// ImageTarget routes the pictures the agent draws. Unlike SearchTarget it has no
 	// default and no per-session override: a picture costs enough that only the agent's
@@ -1146,8 +1146,8 @@ var guardedFeatures = []guardedFeature{
 	{
 		// An empty SearchTarget means the default search, so it counts as on.
 		name:       permission.SearchRun,
-		configured: func(s Spec) bool { return s.SearchTarget != noSearch },
-		drop:       func(s *Spec) { s.SearchTarget = noSearch },
+		configured: func(s Spec) bool { return s.SearchTarget != NoSearch },
+		drop:       func(s *Spec) { s.SearchTarget = NoSearch },
 		restore:    func(s *Spec, config Spec) { s.SearchTarget = config.SearchTarget },
 		served:     (*Manager).searching,
 	},

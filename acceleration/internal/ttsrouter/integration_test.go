@@ -150,6 +150,11 @@ func (s *TTSRouterIntegrationSuite) TestFailoverSkipsTheBrokenProviderAndRecords
 	s.Equal(s.working, session.Provider(), "the request should be served by the reachable provider")
 	s.Require().NoError(session.Close())
 
+	// Closing the router skips the live rows still queued, so the live counters take the failure first.
+	s.Require().Eventually(func() bool {
+		health, err := s.live.Health(s.ctx, "tts", s.broken, elevenlabs.DefaultModel)
+		return err == nil && health.Errors == 1
+	}, 5*time.Second, 10*time.Millisecond, "the failed start reaches provider health")
 	// Closing the router drains the stat writer, so the rows are all in by now.
 	router.Close()
 
@@ -199,6 +204,10 @@ func (s *TTSRouterIntegrationSuite) TestCompletedSynthesesAreRecordedForTheCusto
 	s.EqualValues(len(sentence), complete.Characters)
 
 	s.Require().NoError(session.Close())
+	s.Require().Eventually(func() bool {
+		usage, err := s.live.Usage(s.ctx, "tts", s.customerID)
+		return err == nil && usage.Requests == 1
+	}, 5*time.Second, 10*time.Millisecond, "the synthesis reaches the live counters before the router closes")
 	router.Close()
 
 	rows := s.requests()

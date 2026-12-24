@@ -185,9 +185,45 @@ func (v *vendorSocket) send(frame string) {
 
 // rows is what the customer's session stored, in the order it was written.
 func (s *MeteringSuite) rows(customer string) []store.Request {
-	var rows []store.Request
-	s.Require().NoError(s.store.GlobalDB().NewSelect().Model(&rows).Where("customer_id = ?", customer).Order("id").Scan(s.ctx))
+	rows, err := s.storedRows(customer)
+	s.Require().NoError(err)
 	return rows
+}
+
+func (s *MeteringSuite) storedRows(customer string) ([]store.Request, error) {
+	var rows []store.Request
+	err := s.store.GlobalDB().NewSelect().Model(&rows).Where("customer_id = ?", customer).Order("id").Scan(s.ctx)
+	return rows, err
+}
+
+// healthIs reports whether the provider's live health has counted want requests.
+func (s *MeteringSuite) healthIs(modality routing.Modality, provider, model string, want int64) func() bool {
+	return func() bool {
+		health, err := s.live.Health(s.ctx, string(modality), provider, model)
+		return err == nil && health.Requests == want
+	}
+}
+
+// spentAsStored reports whether the customer has stored rows, and the live counters hold what
+// each modality's rows cost.
+func (s *MeteringSuite) spentAsStored(customer string, rows int) func() bool {
+	return func() bool {
+		stored, err := s.storedRows(customer)
+		if err != nil || len(stored) != rows {
+			return false
+		}
+		cost := map[string]int64{}
+		for _, row := range stored {
+			cost[row.Modality] += row.CostMicros
+		}
+		for modality, want := range cost {
+			usage, err := s.live.Usage(s.ctx, modality, customer)
+			if err != nil || usage.CostMicros != want {
+				return false
+			}
+		}
+		return true
+	}
 }
 
 // session opens a session of the built-in model name over the started provider.
@@ -215,10 +251,21 @@ func (s *MeteringSuite) requireAttributed(row store.Request) {
 	s.Equal(attributed.UserID, row.UserID)
 }
 
-// closed closes the session and waits for every row it wrote.
-func (s *MeteringSuite) closed(session *Session, recorder *routing.Recorder) {
+// closed closes the session and waits for every row it wrote. Closing the recorder skips the live
+// rows still queued, so a test that reads the live counters afterwards passes what it waits for first.
+func (s *MeteringSuite) closed(session *Session, recorder *routing.Recorder, counted ...func() bool) {
 	s.Require().NoError(session.Close())
 	for range session.Events() {
+	}
+	if len(counted) > 0 {
+		s.Require().Eventually(func() bool {
+			for _, reached := range counted {
+				if !reached() {
+					return false
+				}
+			}
+			return true
+		}, 5*time.Second, 10*time.Millisecond, "the live counters take the rows before the recorder closes")
 	}
 	recorder.Close()
 }
@@ -269,7 +316,7 @@ func (s *MeteringSuite) TestGPTLiveBillsSessionSecondsAndTheBackend() {
 	socket.send(backend("resp_2", 946, 15, 0))
 	socket.send(backend("resp_1", 890, 31, 10))
 	socket.send(`{"type":"session.usage.updated","usage":{"seconds":28.0}}`)
-	s.closed(session, recorder)
+	s.closed(session, recorder, s.spentAsStored(customer, 6), s.healthIs(routing.STS, "openai", "gpt-live-1", voiceHealth+1))
 
 	var seconds, backends, replies []store.Request
 	for _, row := range s.rows(customer) {
@@ -351,7 +398,7 @@ func (s *MeteringSuite) TestGPTLiveBillsOnlyItsSecondsWhenTheCallerSpeaksAfterTh
 		}
 	}
 	s.Require().NoError(session.ProcessAudio(caller(2_000), sts.Participant{}))
-	s.closed(session, recorder)
+	s.closed(session, recorder, s.spentAsStored(customer, 2))
 
 	rows := s.rows(customer)
 	s.Require().Len(rows, 2, "the reply and the seconds, and no row of the audio after the reply")
@@ -475,7 +522,7 @@ func (s *MeteringSuite) TestFishRealtimeBillsTheSecondsItsSessionWasOpenAndNotIt
 	}
 	time.Sleep(1100 * time.Millisecond)
 	opened := time.Since(session.openedAt)
-	s.closed(session, recorder)
+	s.closed(session, recorder, s.spentAsStored(customer, 2))
 	open := time.Since(session.openedAt)
 
 	var billed, total int64
@@ -523,7 +570,7 @@ func (s *MeteringSuite) TestMuseBillsItsSecondsAndEachStepOfItsBackendAsMetas() 
 	socket.send(step(980, 756, 58, 0))
 	time.Sleep(1100 * time.Millisecond)
 	opened := time.Since(session.openedAt)
-	s.closed(session, recorder)
+	s.closed(session, recorder, s.spentAsStored(customer, 3))
 	open := time.Since(session.openedAt)
 
 	var seconds, backends []store.Request
@@ -597,7 +644,7 @@ func (s *MeteringSuite) TestGeminiLiveDuplexBillsAudioAndVideoSecondsPlusThinkin
 	time.Sleep(1100 * time.Millisecond)
 	s.Require().NoError(session.SendFrame(llm.ImagePart{Data: []byte{0xff, 0xd8, 0xff}, MIME: "image/jpeg"}))
 	time.Sleep(1100 * time.Millisecond)
-	s.closed(session, recorder)
+	s.closed(session, recorder, s.spentAsStored(customer, 5))
 
 	var audioSecs, videoSecs, tokenRows, total int64
 	var freshIn, cachedIn, outTokens int64
@@ -684,7 +731,7 @@ func (s *MeteringSuite) TestXAIVoiceBillsTheAudioXAICountsAndTypedTurns() {
 	s.Require().NoError(session.SendText("Thanks.", sts.Participant{}))
 	reply("resp_5", 13)
 	s.Require().NoError(session.ProcessAudio(sts.PcmData{Samples: make([]int16, sts.InputSampleRate*3/2), SampleRate: sts.InputSampleRate, Channels: 1}, sts.Participant{}))
-	s.closed(session, recorder)
+	s.closed(session, recorder, s.spentAsStored(customer, 6), s.healthIs(routing.STS, "xai", "grok-voice-3.0", health+5))
 
 	rows := s.rows(customer)
 	s.Require().Len(rows, 6)

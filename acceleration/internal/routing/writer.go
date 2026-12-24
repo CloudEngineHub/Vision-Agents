@@ -40,6 +40,9 @@ const (
 	takenRetries = 10
 )
 
+// errClosed is the cause of the writer's context once Close has cancelled it.
+var errClosed = errors.New("routing: usage writer closed")
+
 // Unattributed is the key a row is written under when neither a key nor an origin started it.
 const Unattributed = "unattributed"
 
@@ -81,14 +84,18 @@ type Writer struct {
 	// mu keeps an enqueue from sending on the queue once Close has closed it.
 	mu     sync.RWMutex
 	closed bool
-	// ctx ends when Close's context does: whatever is not written by then is lost. closeBy is
-	// that context's deadline, in Unix nanoseconds, zero until Close.
-	ctx       context.Context
-	cancel    context.CancelFunc
+	// ctx ends when Close has waited for the live goroutine, or sooner when Close's context ends.
+	// Rows not written by then are lost.
+	ctx    context.Context
+	cancel context.CancelCauseFunc
+	// closeBy is the deadline of Close's context in Unix nanoseconds, or zero before Close or when that context has none.
 	closeBy   atomic.Int64
 	done      chan struct{}
 	liveDone  chan struct{}
 	closeOnce sync.Once
+	// Close sets skipLive when Postgres has written every row or Close's context has ended.
+	// The live goroutine then skips the rows it has queued, but does not stop a round trip already running.
+	skipLive atomic.Bool
 
 	// inFlight is how many rows are being written, and oldest when the first of them was
 	// queued, in Unix nanoseconds.
@@ -158,7 +165,7 @@ func NewWriter(options WriterOptions) *Writer {
 	if timeout <= 0 {
 		timeout = defaultWriteTimeout
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancelCause(context.Background())
 	preparedSize := 0
 	if options.Store != nil {
 		preparedSize = size
@@ -199,8 +206,9 @@ func NewWriter(options WriterOptions) *Writer {
 	return w
 }
 
-// Close stops taking rows and writes what is queued until ctx is done; what is left is lost.
-// What is written and not shipped by then waits in the shard for the sweeper.
+// Close stops taking rows and writes the queued rows until ctx is done; rows left then are lost.
+// Live rows still queued are skipped, and a live round trip already running can finish.
+// Rows written but not yet shipped wait in the shard for the sweeper.
 func (w *Writer) Close(ctx context.Context) {
 	w.closeOnce.Do(func() {
 		if !w.records() {
@@ -217,7 +225,11 @@ func (w *Writer) Close(ctx context.Context) {
 		select {
 		case <-w.done:
 		case <-ctx.Done():
-			w.cancel()
+			drained = false
+		}
+		w.skipLive.Store(true)
+		if !drained {
+			w.cancel(errClosed)
 			// A live-only writer may be inside a Redis call that ignores ctx, and it has no rows
 			// to lose, so Close does not wait for it.
 			drained = w.store != nil
@@ -225,13 +237,13 @@ func (w *Writer) Close(ctx context.Context) {
 				<-w.done
 			}
 		}
-		w.cancel()
-		// Wait for the live goroutine to stop. It skips its queued rows at once, so Close waits only
-		// for a Redis call already running.
+		// Wait for the live goroutine to stop. The goroutine skips its queued rows, so Close waits only for
+		// a Redis call already running. That call ends at the write timeout or when ctx ends.
 		select {
 		case <-w.liveDone:
 		case <-ctx.Done():
 		}
+		w.cancel(errClosed)
 		if w.grants != nil {
 			w.grants.close(ctx)
 		}
@@ -385,13 +397,12 @@ func (w *Writer) count() {
 }
 
 // countLive adds the rows to the live counters and provider health, one batch per round trip.
-// Once Postgres has written the rows, Close cancels the writer's context. The written rows still
-// waiting for the live counters then count as skipped.
+// After Close sets skipLive, it counts the written rows still queued as skipped instead.
 func (w *Writer) countLive() {
 	defer close(w.liveDone)
 	for first := range w.counting {
 		batch := takeBatch(first, w.counting)
-		if w.ctx.Err() != nil {
+		if w.skipLive.Load() {
 			// Wait for the write stage to finish, so it has marked the rows it lost.
 			<-w.done
 			for _, row := range batch {
@@ -413,9 +424,18 @@ func (w *Writer) countBatch(batch []*queued) {
 	}
 	ctx, cancel := w.attempt()
 	defer cancel()
-	if err := w.live.RecordRequests(ctx, usages...); err != nil && w.throttled(&w.liveErrorLogged, errorLogEvery) {
+	// A round trip that Close ended is part of the shutdown, so it is no Redis failure to log.
+	if err := w.live.RecordRequests(ctx, usages...); err != nil && !w.endedByClose(ctx) &&
+		w.throttled(&w.liveErrorLogged, errorLogEvery) {
 		w.logger.Error("could not update live counters", "rows", len(batch), "error", err)
 	}
+}
+
+// endedByClose reports whether Close ended ctx, by its cancel or by its deadline. The deadline is read
+// from the clock, since a Redis call can stop at it a moment before ctx reports it.
+func (w *Writer) endedByClose(ctx context.Context) bool {
+	by := w.closeBy.Load()
+	return errors.Is(context.Cause(ctx), errClosed) || by != 0 && time.Now().UnixNano() >= by
 }
 
 // write is the second stage: the rows to Postgres, a batch at a time.

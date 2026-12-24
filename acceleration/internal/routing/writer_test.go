@@ -441,6 +441,12 @@ func (s *WriterSuite) TestARowLostToAFullQueueStillReachesTheLiveCounters() {
 	s.EqualValues(75, used.CostMicros, "quotas and spend see every row, written or not")
 }
 
+// liveFailed starts the line a writer logs when a live round trip fails.
+const liveFailed = `msg="could not update live counters"`
+
+// liveTimedOut is the line a writer that is not closing logs when a live round trip times out.
+const liveTimedOut = `level=ERROR msg="could not update live counters" rows=1 error="live: record request: context deadline exceeded"`
+
 // stalledWriteTimeout ends a stalled live call well after any test's setup and well before
 // the 30 s the tests wait for it; the Redis client's own 10 s socket limit only ends it sooner.
 const stalledWriteTimeout = 15 * time.Second
@@ -734,6 +740,138 @@ func (s *WriterSuite) TestALiveOnlyWriterClosesByItsDeadlineOnAStalledRedis() {
 	writer.Close(ctx)
 
 	s.Less(time.Since(started), time.Second, "Close stops at its deadline, not at Redis's")
+}
+
+func (s *WriterSuite) TestALiveOnlyWriterThatGivesUpOnAPipelinedRoundTripLogsNoError() {
+	stalled, proxy := s.pipelinedLive()
+	writer := NewWriter(WriterOptions{Live: stalled, Logger: s.logger, WriteTimeout: time.Minute})
+	s.stuckOnRedis(writer, proxy)
+
+	ctx, cancel := context.WithTimeout(s.ctx, 300*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	writer.Close(ctx)
+
+	s.Less(time.Since(started), time.Second, "Close stops at its deadline, not at Redis's")
+	s.Require().Eventually(func() bool { return ended(writer.done) }, 5*time.Second, 10*time.Millisecond)
+	s.NotContains(s.logs.String(), liveFailed, "the round trip Close ended is no Redis failure")
+}
+
+// ended reports whether ch is closed, without waiting.
+func ended(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
+}
+
+// pipelinedLive is stalledLive with each connection running its background pipeline, as the router's
+// shared client does. Only on such a connection does a cancel end a round trip that waits for Redis.
+func (s *WriterSuite) pipelinedLive() (*live.Client, *testenv.RedisProxy) {
+	client, proxy := s.stalledLive()
+	proxy.Held.Store(false)
+	// A call with a cancellable context and no deadline starts the pipeline of its connection. The client picks
+	// one of at most four connections at random, so 64 calls leave one of them unused with a chance below 1 in 10 million.
+	ctx, cancel := context.WithCancel(s.ctx)
+	defer cancel()
+	warm := s.row(func(request *store.Request) { request.CustomerID = "writer-warm-" + uuid.NewString() })
+	for range 64 {
+		s.Require().NoError(client.RecordRequests(ctx, warm.live()))
+	}
+	proxy.Held.Store(true)
+	return client, proxy
+}
+
+func (s *WriterSuite) TestCloseLetsTheLiveRoundTripAlreadyRunningFinish() {
+	skippedBefore := testutil.ToFloat64(usageLiveSkipped)
+	stalled, proxy := s.pipelinedLive()
+	writer := NewWriter(WriterOptions{Store: s.store, Live: stalled, Logger: s.logger, WriteTimeout: stalledWriteTimeout})
+	s.stuckOnRedis(writer, proxy)
+	s.Require().True(writer.enqueue(s.row(nil)))
+	s.written(2)
+	s.Require().Eventually(func() bool { return len(writer.counting) == 1 }, 5*time.Second, time.Millisecond)
+
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		writer.Close(ctx)
+	}()
+	s.Never(func() bool { return ended(closed) }, 300*time.Millisecond, 10*time.Millisecond,
+		"Close waits for the round trip already running")
+	proxy.Held.Store(false)
+	s.Require().Eventually(func() bool { return ended(closed) }, 5*time.Second, 10*time.Millisecond)
+
+	// The warm-up in stalledLive counted one row, and the round trip Close waited for counted the second.
+	s.counted(2)
+	s.NotContains(s.logs.String(), liveFailed)
+	// The row queued behind that round trip is skipped, not sent.
+	s.Equal(1.0, testutil.ToFloat64(usageLiveSkipped)-skippedBefore)
+}
+
+func (s *WriterSuite) TestACloseThatGivesUpOnTheLiveRoundTripLogsNoError() {
+	stalled, proxy := s.pipelinedLive()
+	writer := NewWriter(WriterOptions{Store: s.store, Live: stalled, Logger: s.logger, WriteTimeout: stalledWriteTimeout})
+	s.stuckOnRedis(writer, proxy)
+	s.written(1)
+
+	// The context has no deadline, so only its cancel tells the writer that Close gave up.
+	ctx, cancel := context.WithCancel(s.ctx)
+	defer cancel()
+	time.AfterFunc(300*time.Millisecond, cancel)
+	writer.Close(ctx)
+
+	s.Require().Eventually(func() bool { return ended(writer.liveDone) }, 5*time.Second, 10*time.Millisecond,
+		"Close ends the round trip it gave up on")
+	s.NotContains(s.logs.String(), liveFailed, "the round trip Close ended is no Redis failure")
+}
+
+func (s *WriterSuite) TestALiveRoundTripEndedByClosesDeadlineLogsNoError() {
+	stalled, _ := s.stalledLive()
+	writer := s.newWriter(func(options *WriterOptions) {
+		options.Live = stalled
+		options.WriteTimeout = stalledWriteTimeout
+	})
+	// Close stores its deadline first, so a round trip that starts after it stops there.
+	writer.closeBy.Store(time.Now().Add(200 * time.Millisecond).UnixNano())
+	row := s.row(nil)
+
+	started := time.Now()
+	writer.countBatch([]*queued{&row})
+
+	s.Less(time.Since(started), time.Second, "the round trip stops at Close's deadline")
+	s.NotContains(s.logs.String(), liveFailed, "the round trip Close's deadline ended is no Redis failure")
+}
+
+func (s *WriterSuite) TestALiveRoundTripThatTimesOutWhileClosingIsStillLogged() {
+	stalled, proxy := s.stalledLive()
+	// The write timeout is long enough that Close has started when the round trip times out.
+	writer := NewWriter(WriterOptions{Store: s.store, Live: stalled, Logger: s.logger, WriteTimeout: 2 * time.Second})
+	s.stuckOnRedis(writer, proxy)
+	s.written(1)
+
+	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+	defer cancel()
+	writer.Close(ctx)
+
+	// The round trip stopped at the write timeout, well before Close's deadline, so Redis failed it.
+	s.Contains(s.logs.String(), liveTimedOut)
+}
+
+func (s *WriterSuite) TestAWriterNotClosingLogsALiveRoundTripThatTimedOut() {
+	stalled, proxy := s.stalledLive()
+	writer := s.newWriter(func(options *WriterOptions) {
+		options.Live = stalled
+		options.WriteTimeout = 200 * time.Millisecond
+	})
+	s.stuckOnRedis(writer, proxy)
+
+	s.Require().Eventually(func() bool {
+		return strings.Contains(s.logs.String(), liveTimedOut)
+	}, 5*time.Second, 10*time.Millisecond)
 }
 
 func (s *WriterSuite) TestWithPostgresDownAFatalStatStillTakesItsProviderOutAtOnce() {

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
@@ -170,6 +171,11 @@ func (s *MeteringSuite) TestARouterMeasuredTranscriberIsBilledEveryMillisecondIt
 	s.Require().NoError(session.ProcessAudio(speech(1_500), stt.Participant{}))
 	provider.emitter.Send(stt.Transcript{Text: "for two", Mode: stt.ModeFinal})
 	s.settled(session)
+	// Closing the recorder skips the live rows still queued, so the turns are counted live first.
+	s.Require().Eventually(func() bool {
+		counted, err := s.live.Health(s.ctx, string(routing.STT), "cartesia", "ink-2")
+		return err == nil && counted.Requests == health+3
+	}, 5*time.Second, 10*time.Millisecond, "the three turns reach provider health")
 	s.Require().NoError(session.ProcessAudio(speech(500), stt.Participant{}))
 	s.Require().NoError(session.Close())
 	for range session.Events() {

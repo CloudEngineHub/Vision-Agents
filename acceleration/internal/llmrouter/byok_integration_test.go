@@ -123,6 +123,11 @@ func (s *BYOKSuite) TestARefusedKeyFallsBackToTheDeploymentsInstanceAndLeavesThe
 	router := s.router(config, nil)
 
 	response := answeredFor(s.ctx, s.T(), router, s.customerID)
+	// Closing the router skips the live rows still queued, so the deployment's request reaches health first.
+	s.Require().Eventually(func() bool {
+		health, err := s.live.Health(s.ctx, string(routing.LLM), anthropic.ProviderName, model)
+		return err == nil && health.Requests == 1
+	}, 5*time.Second, 10*time.Millisecond, "the deployment's request reaches provider health")
 	router.Close()
 
 	s.Equal("hello", response.OutputText)

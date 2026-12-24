@@ -161,6 +161,11 @@ func (s *LLMRouterIntegrationSuite) TestFailoverSkipsTheBrokenProviderAndRecords
 	s.Equal(s.working, session.Provider())
 	s.Require().NoError(session.Close())
 
+	// Closing the router skips the live rows still queued, so the live counters take the failure first.
+	s.Require().Eventually(func() bool {
+		health, err := s.live.Health(s.ctx, "llm", s.broken, flashModel)
+		return err == nil && health.Errors == 1
+	}, 5*time.Second, 10*time.Millisecond, "the failed start reaches provider health")
 	// Closing the router drains the stat writer, so the rows are all in by now.
 	router.Close()
 
@@ -196,6 +201,10 @@ func (s *LLMRouterIntegrationSuite) TestCompletedTurnsAreRecordedWithTheirTokens
 	s.Positive(complete.Usage.OutputTokens)
 
 	s.Require().NoError(session.Close())
+	s.Require().Eventually(func() bool {
+		usage, err := s.live.Usage(s.ctx, "llm", s.customerID)
+		return err == nil && usage.Requests == 1 && usage.InputTokens > 0 && usage.OutputTokens > 0 && usage.CostMicros > 0
+	}, 5*time.Second, 10*time.Millisecond, "the turn reaches the live counters before the router closes")
 	router.Close()
 
 	var successes []store.Request

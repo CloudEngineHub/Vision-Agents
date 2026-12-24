@@ -685,16 +685,7 @@ func (s *EpisodeReadingSuite) linkThread() string {
 
 // callUnder joins a call under agentID with the cards on, and returns the session's id.
 func (s *EpisodeReadingSuite) callUnder(kind auth.Kind, agentID, caller string) string {
-	call := "call-" + uuid.NewString()
-	s.chat.PutCall("agent", call, caller)
-	created, err := s.manager.Create(s.ctx, Spec{Origin: OriginOf(false, kind),
-
-		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", EpisodeCards: true, CallID: call, AgentID: agentID,
-		CallerKind: kind,
-		LLMTarget:  "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency", Instructions: "be brief",
-	})
-	s.Require().NoError(err)
-	return created.ID()
+	return s.callAs(s.customerID, kind, agentID, caller).ID()
 }
 
 // A device kept out of a thread still holds a conversation of its own, and its transcript goes there.

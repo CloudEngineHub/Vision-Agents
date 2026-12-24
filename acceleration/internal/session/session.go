@@ -256,9 +256,9 @@ type Session struct {
 	// session can be reached.
 	cardsFor string
 	// transcribedInto is the channel a call's transcript is written into: the conversation's,
-	// else the agent id's. Empty when it is written nowhere the call may write, a device's
-	// call under a thread channel's agent id (Manager.resolveThreadChannel). Set once, before the
-	// session can be reached.
+	// else the agent id's. Empty when it is written nowhere the call may write: a device's call
+	// under a thread channel's agent id (Manager.resolveThreadChannel), or a channel saved for a
+	// different customer (chatlog.Log.Start). Set once, before the session can be reached.
 	transcribedInto string
 
 	// moving serializes what moves the session onto other models or another agent:

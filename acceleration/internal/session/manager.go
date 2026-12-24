@@ -1243,6 +1243,9 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 	if !barred {
 		created.transcribedInto = spec.TranscriptChannel()
 	}
+	// refused is true when the channel is saved for a different customer. Then no transcript is
+	// written, as for a barred channel.
+	var refused atomic.Bool
 	if m.options.Transcript != nil && !spec.Incognito && !barred {
 		// A transcript that cannot be opened is not a reason to refuse the call. What was
 		// said is worth keeping; it is not worth not having the conversation for.
@@ -1253,6 +1256,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 				return nil
 			}
 			if err := transcript.Start(ctx); err != nil {
+				refused.Store(errors.Is(err, persistent.ErrChannelOfAnother))
 				m.logger.Warn("not storing the transcript", "call", spec.CallID, "error", err)
 				transcript.Close()
 				return nil
@@ -1262,6 +1266,10 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 	}
 	if !spec.Text && created.transcribe != nil {
 		created.transcript = created.transcribe(ctx, spec)
+		// The episode card names the channel the transcript went into, and it went into none.
+		if refused.Load() {
+			created.transcribedInto = ""
+		}
 	}
 
 	if conv == nil && spec.ConversationID != "" {

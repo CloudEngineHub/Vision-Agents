@@ -3111,7 +3111,8 @@ twins included. A `price:` block in a routing config is ignored, with a warning 
 **Transcripts.** With `STREAM_API_KEY` and `STREAM_API_SECRET` set, `cmd/agent` writes every
 relevant transcript committed by the flow controller and every reply into the Stream Chat
 channel `agent:{agentID}`, off
-the event stream rather than from inside the conversation loop. A voice call otherwise leaves
+the event stream rather than from inside the conversation loop. If the router saved that channel
+for a customer, `cmd/agent` logs a warning and runs without a transcript. A voice call otherwise leaves
 nothing behind, and any Stream Chat client can already read a channel.
 
 For development, `ROUTER_CHAT_TIMINGS=true` (or `cmd/agent -chat-timings`) shows how fast each turn

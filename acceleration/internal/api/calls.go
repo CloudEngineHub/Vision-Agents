@@ -461,7 +461,7 @@ func refuseChannelOutside(ctx context.Context, client *getstream.Stream, custome
 		}
 		// An unstamped channel was written before channels were stamped, as the transcript
 		// reader takes it too (chatlog.Reader).
-		if stamped, ok := existing.Channel.Custom[conversation.CustomerField]; ok && stamped != customerID {
+		if conversation.StampedForAnother(existing.Channel.Custom, customerID) {
 			return errChannelOfAnother
 		}
 	}

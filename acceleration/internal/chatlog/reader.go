@@ -105,7 +105,7 @@ func (r *Reader) Transcript(ctx context.Context, read Read) ([]Spoken, error) {
 	// A channel the router stamped says whose it is. One stamped for somebody else is not
 	// this customer's to read, whatever their call row names.
 	if found.Channel != nil {
-		if stamped, ok := found.Channel.Custom[conversation.CustomerField]; ok && stamped != read.Customer {
+		if conversation.StampedForAnother(found.Channel.Custom, read.Customer) {
 			return []Spoken{}, nil
 		}
 	}

@@ -697,6 +697,17 @@ func callerKind(ctx context.Context) auth.Kind {
 // CustomerField names the customer a channel the router created belongs to.
 const CustomerField = "support_customer_id"
 
+// ErrChannelOfAnother says a channel is stamped for a customer other than the one asking.
+var ErrChannelOfAnother = errors.New("conversation: the channel belongs to another customer")
+
+// StampedForAnother reports whether a channel's custom fields name a customer other than
+// customer. A channel with no stamp was made before channels were stamped, so it is not
+// another's.
+func StampedForAnother(custom map[string]any, customer string) bool {
+	stamped, ok := custom[CustomerField]
+	return ok && stamped != customer
+}
+
 // NewForChats keeps conversations in the Stream app each one's customer acts in.
 func NewForChats(chats Chats) *Service {
 	return newService(chats)

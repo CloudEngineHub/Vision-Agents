@@ -22,6 +22,12 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
 )
 
+// ownCustomer is the customer of the log under test, and saidByOwnCustomer what it says.
+const (
+	ownCustomer       = "customer-1"
+	saidByOwnCustomer = "said by customer 1"
+)
+
 type ChatLogSuite struct {
 	suite.Suite
 	log *Log
@@ -846,7 +852,7 @@ func (s *ChatLogSuite) TestATranscriptChannelIsStampedWithItsCustomer() {
 	// channel says so: a call row names an agent id, and an agent id is anybody's to pick.
 	chat := chattest.NewServer(s.T())
 	log, err := New(Options{
-		AgentID: "agent-1", CustomerID: "customer-1",
+		AgentID: "agent-1", CustomerID: ownCustomer,
 		Agent: User{ID: "vision-agent"}, APIKey: "key", APISecret: "secret",
 		Logger: slog.New(slog.DiscardHandler),
 	})
@@ -858,7 +864,7 @@ func (s *ChatLogSuite) TestATranscriptChannelIsStampedWithItsCustomer() {
 
 	created, ok := chat.Channel("agent-1")
 	s.Require().True(ok)
-	s.Equal("customer-1", created["custom"].(map[string]any)[conversation.CustomerField])
+	s.Equal(ownCustomer, created["custom"].(map[string]any)[conversation.CustomerField])
 }
 
 // Every request about the channel names the type the log was given, else the agent type: a
@@ -918,7 +924,7 @@ func (s *ChatLogSuite) TestATranscriptChannelOfNoTeamIsMadeWithNone() {
 func (s *ChatLogSuite) madeIn(team string) map[string]any {
 	chat := chattest.NewServer(s.T())
 	log, err := New(Options{
-		AgentID: "agent-1", CustomerID: "customer-1", Team: team,
+		AgentID: "agent-1", CustomerID: ownCustomer, Team: team,
 		Agent: User{ID: "vision-agent"}, Client: chat.Client, Logger: slog.New(slog.DiscardHandler),
 	})
 	s.Require().NoError(err)
@@ -929,32 +935,138 @@ func (s *ChatLogSuite) madeIn(team string) map[string]any {
 	return created
 }
 
-func (s *ChatLogSuite) TestACallDoesNotRestampAChannelAnotherCustomerOpenedFirst() {
-	// Agent ids are the customers' own words, so in a shared app another customer can open
-	// the channel first. The stamp it put there stays: a call naming the same agent id
-	// does not take the channel, nor its transcript, over.
+// stampedChannel makes the channel id in a fresh Chat the way its creator does, stamped for
+// customer, or with no stamp for "".
+func (s *ChatLogSuite) stampedChannel(id, customer string) *chattest.Server {
 	chat := chattest.NewServer(s.T())
 	creator := "reader-customer-2"
-	_, err := chat.Client.Chat().GetOrCreateChannel(context.Background(), ChannelType, "agent-1",
+	data := &getstream.ChannelInput{CreatedByID: &creator}
+	if customer != "" {
+		data.Custom = map[string]any{conversation.CustomerField: customer}
+	}
+	_, err := chat.Client.Chat().GetOrCreateChannel(context.Background(), ChannelType, id,
+		&getstream.GetOrCreateChannelRequest{Data: data})
+	s.Require().NoError(err)
+	return chat
+}
+
+// logFor is a log for customer on channel id of chat, over the options given.
+func (s *ChatLogSuite) logFor(chat *chattest.Server, customer string, options Options) *Log {
+	options.AgentID, options.CustomerID = "agent-1", customer
+	options.Agent, options.Client, options.Logger = User{ID: "vision-agent"}, chat.Client, slog.New(slog.DiscardHandler)
+	log, err := New(options)
+	s.Require().NoError(err)
+	return log
+}
+
+func (s *ChatLogSuite) TestACallWritesNothingIntoAChannelAnotherCustomerOpenedFirst() {
+	// Customers choose their own agent ids, so another customer of the same app can open the
+	// channel first. Its customer id stays on the channel. This log does not take the channel
+	// over and writes nothing into it.
+	chat := s.stampedChannel("agent-1", "customer-2")
+	log := s.logFor(chat, ownCustomer, Options{})
+
+	err := log.Start(context.Background())
+	log.Reply(saidByOwnCustomer)
+	log.Close()
+
+	s.Require().ErrorIs(err, conversation.ErrChannelOfAnother)
+	s.Empty(chat.Messages("agent-1"))
+	kept, ok := chat.Channel("agent-1")
+	s.Require().True(ok)
+	s.Equal("customer-2", kept["custom"].(map[string]any)[conversation.CustomerField])
+	s.Equal("reader-customer-2", kept["created_by_id"])
+}
+
+func (s *ChatLogSuite) TestACallWritesIntoAChannelStampedForItsCustomer() {
+	chat := s.stampedChannel("agent-1", ownCustomer)
+	log := s.logFor(chat, ownCustomer, Options{})
+
+	s.Require().NoError(log.Start(context.Background()))
+	log.Reply(saidByOwnCustomer)
+	log.Close()
+
+	s.Equal([]string{saidByOwnCustomer}, chat.Messages("agent-1"))
+}
+
+func (s *ChatLogSuite) TestACallWritesIntoAChannelMadeBeforeChannelsWereStamped() {
+	chat := s.stampedChannel("agent-1", "")
+	log := s.logFor(chat, ownCustomer, Options{})
+
+	s.Require().NoError(log.Start(context.Background()))
+	log.Reply(saidByOwnCustomer)
+	log.Close()
+
+	s.Equal([]string{saidByOwnCustomer}, chat.Messages("agent-1"))
+}
+
+func (s *ChatLogSuite) TestABoundConversationOfAnotherCustomerIsWrittenNowhere() {
+	// The rule is on the channel, not on the id of a thread: any channel the log is told to
+	// write into is checked, whatever its type.
+	chat := chattest.NewServer(s.T())
+	creator := "reader-customer-2"
+	_, err := chat.Client.Chat().GetOrCreateChannel(context.Background(), "callouts", "standup",
 		&getstream.GetOrCreateChannelRequest{Data: &getstream.ChannelInput{
 			CreatedByID: &creator, Custom: map[string]any{conversation.CustomerField: "customer-2"},
 		}})
 	s.Require().NoError(err)
-	log, err := New(Options{
-		AgentID: "agent-1", CustomerID: "customer-1",
-		Agent: User{ID: "vision-agent"}, APIKey: "key", APISecret: "secret",
-		Logger: slog.New(slog.DiscardHandler),
-	})
-	s.Require().NoError(err)
-	log.client = chat.Client
+	log := s.logFor(chat, ownCustomer, Options{Channel: "standup", ChannelType: "callouts"})
+
+	err = log.Start(context.Background())
+	log.Reply(saidByOwnCustomer)
+	log.Close()
+
+	s.Require().ErrorIs(err, conversation.ErrChannelOfAnother)
+	s.Empty(chat.Messages("callouts:standup"))
+}
+
+func (s *ChatLogSuite) TestAConversationTheCallerOpenedIsNotAskedForAgain() {
+	// An opened channel was read and checked by the caller, so Start reads nothing.
+	chat := s.stampedChannel("agent-1", "customer-2")
+	log := s.logFor(chat, ownCustomer, Options{Channel: "agent-1", Opened: true})
+	made := len(chat.Requests(chat.Key))
 
 	s.Require().NoError(log.Start(context.Background()))
 	log.Close()
 
-	kept, ok := chat.Channel("agent-1")
-	s.Require().True(ok)
-	s.Equal("customer-2", kept["custom"].(map[string]any)[conversation.CustomerField])
-	s.Equal(creator, kept["created_by_id"])
+	for _, asked := range chat.Requests(chat.Key)[made:] {
+		s.NotContains(asked.Path, "/query")
+	}
+}
+
+func (s *ChatLogSuite) TestAnAgentWithNoCustomerIsRefusedAChannelThatIsStamped() {
+	chat := s.stampedChannel("agent-1", "customer-2")
+	log := s.logFor(chat, "", Options{})
+
+	err := log.Start(context.Background())
+	log.Close()
+
+	s.ErrorIs(err, conversation.ErrChannelOfAnother)
+}
+
+func (s *ChatLogSuite) TestAnAgentWithNoCustomerWritesIntoAChannelThatIsNotStamped() {
+	chat := s.stampedChannel("agent-1", "")
+	log := s.logFor(chat, "", Options{})
+
+	s.Require().NoError(log.Start(context.Background()))
+	log.Reply("said by the agent")
+	log.Close()
+
+	s.Equal([]string{"said by the agent"}, chat.Messages("agent-1"))
+}
+
+func (s *ChatLogSuite) TestAChannelThatCannotBeReadIsNotTakenForAnothers() {
+	// A failed read is not a refusal. Start returns the read error, and the episode card still
+	// names the channel.
+	chat := s.stampedChannel("agent-1", ownCustomer)
+	chat.Fail(http.MethodPost, "/query")
+	log := s.logFor(chat, ownCustomer, Options{})
+
+	err := log.Start(context.Background())
+	log.Close()
+
+	s.Require().Error(err)
+	s.NotErrorIs(err, conversation.ErrChannelOfAnother)
 }
 
 func (s *ChatLogSuite) TestReadingATranscriptCreatesNoChannel() {
@@ -963,7 +1075,7 @@ func (s *ChatLogSuite) TestReadingATranscriptCreatesNoChannel() {
 	chat := chattest.NewServer(s.T())
 	reader := NewReaderFromClient(chat.Client)
 
-	said, err := reader.Transcript(context.Background(), Read{Channel: "agent-never", Customer: "customer-1"})
+	said, err := reader.Transcript(context.Background(), Read{Channel: "agent-never", Customer: ownCustomer})
 
 	s.Require().NoError(err)
 	s.Empty(said)
@@ -987,7 +1099,7 @@ func (s *ChatLogSuite) TestATranscriptIsReadOnlyFromAChannelTheCustomerHolds() {
 
 	theirs, err := reader.Transcript(context.Background(), Read{Channel: s.log.channel, Customer: "customer-2"})
 	s.Require().NoError(err)
-	mine, err := reader.Transcript(context.Background(), Read{Channel: s.log.channel, Customer: "customer-1"})
+	mine, err := reader.Transcript(context.Background(), Read{Channel: s.log.channel, Customer: ownCustomer})
 	s.Require().NoError(err)
 
 	s.Len(theirs, 1)

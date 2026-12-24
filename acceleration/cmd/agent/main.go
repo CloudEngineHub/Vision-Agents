@@ -25,6 +25,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/audiofloor"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/chatlog"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/config"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/live"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
@@ -196,6 +197,31 @@ func newLogger(w io.Writer, level slog.Level) *slog.Logger {
 	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: level, ReplaceAttr: store.RedactLogAttr}))
 }
 
+// noTranscript is the warning the agent logs when it runs without a transcript.
+const noTranscript = "not storing the transcript"
+
+// openTranscript opens the agent's transcript and returns it with the function that closes it.
+// Without one, the publisher is nil and closing does nothing. That is so when the transcript
+// cannot be built, and when the agent channel is saved for a customer, which is not the
+// agent's to write into: the agent runs on, as the router does. Any other failure to open the
+// transcript stops the agent.
+func openTranscript(ctx context.Context, options chatlog.Options, logger *slog.Logger) (publish.Publisher[agent.Event], func(), error) {
+	transcript, err := chatlog.New(options)
+	if err != nil {
+		logger.Warn(noTranscript, "error", err)
+		return nil, func() {}, nil
+	}
+	if err := transcript.Start(ctx); err != nil {
+		if !errors.Is(err, conversation.ErrChannelOfAnother) {
+			return nil, nil, err
+		}
+		logger.Warn(noTranscript, "error", err)
+		transcript.Close()
+		return nil, func() {}, nil
+	}
+	return transcript, transcript.Close, nil
+}
+
 func run(options options, logger *slog.Logger) error {
 	if options.callID == "" {
 		return errors.New("-call is required")
@@ -300,24 +326,18 @@ func run(options options, logger *slog.Logger) error {
 
 	// A voice call leaves nothing behind, so what was said is stored in a chat channel
 	// named after the agent. Without Stream credentials the conversation just is not kept.
-	var published publish.Publisher[agent.Event]
-	transcript, err := chatlog.New(chatlog.Options{
+	published, closeTranscript, err := openTranscript(ctx, chatlog.Options{
 		AgentID:   options.agent(),
 		Agent:     chatlog.User{ID: options.userID, Name: "Vision Agent"},
 		APIKey:    streamKey,
 		APISecret: streamSecret,
 		Timings:   options.chatTimings,
 		Logger:    logger,
-	})
+	}, logger)
 	if err != nil {
-		logger.Warn("not storing the transcript", "error", err)
-	} else {
-		if err := transcript.Start(ctx); err != nil {
-			return err
-		}
-		defer transcript.Close()
-		published = transcript
+		return err
 	}
+	defer closeTranscript()
 	go report(voiceAgent.Events(), published, os.Stderr)
 
 	if err := voiceAgent.Join(ctx); err != nil {

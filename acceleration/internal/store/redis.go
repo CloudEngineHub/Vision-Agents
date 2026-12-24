@@ -385,9 +385,11 @@ func (s *Store) forgetLater(names []string, err error, commit int64) {
 	s.retrying.Add(1)
 	s.activeRetries.Add(1)
 	go func() {
-		defer s.activeRetries.Add(-1)
+		// Deferred calls run in reverse order, so the count drops and the slot frees
+		// before Done lets Close return.
 		defer s.retrying.Done()
 		defer func() { <-slots }()
+		defer s.activeRetries.Add(-1)
 		lost := err
 		client := s.cache.Client()
 		// del deletes names, one DEL per key as forget sends them, since a cluster refuses one

@@ -1460,3 +1460,57 @@ func (s *AgentSuite) TestAnApprovalQuestionJoinsTheHistoryAfterTheResultOfAnOpen
 		s.Equal([]string{"both please", "", orderShips, "Shall I book it?"}, contentsOf(s.history()))
 	})
 }
+
+// A deferred tool that asks is answered with confirm_tool_call once loaded, as any other is.
+func (s *AgentSuite) TestALoadedDeferredToolThatAsksIsAnsweredWithConfirmToolCall() {
+	s.onFakeClock(func() {
+		s.ownsTools("order 12 booked")
+		s.approves()
+		s.tools.Deferred, s.tools.Tools = s.tools.Tools, nil
+		s.join(true)
+		s.agent.options.ApprovalWait = time.Minute
+		s.loads(1, "lookup_order")
+		_, offered := s.agent.availableTools().Lookup(confirmTool)
+		s.True(offered, "the question would tell the model to call a tool it is not offered")
+
+		s.agent.runTool(harness.ToolRequested{TurnID: "turn-1", Call: llm.ToolCall{ID: "call-1", Name: "lookup_order", Arguments: `{"order":"12"}`}})
+		s.agent.runTool(harness.ToolRequested{TurnID: "turn-1", Call: llm.ToolCall{ID: "call-2", Name: confirmTool, Arguments: `{"tool_call_id":"call-1","allowed":false}`}})
+
+		s.confirmationSays("call-2", "The caller declined")
+		s.Empty(s.runner.asked())
+	})
+}
+
+// A speech-to-speech model is offered its deferred tools whole when it opens, so one that asks
+// has confirm_tool_call offered with it, though it was never loaded.
+func (s *AgentSuite) TestANativeSessionWithADeferredToolThatAsksIsOfferedConfirmToolCall() {
+	s.ownsTools("order 12 booked")
+	s.approves()
+	s.tools.Deferred, s.tools.Tools = s.tools.Tools, nil
+	peer := s.joinNativeWith(func(options *Options) {
+		options.Tools = s.tools
+		options.ToolRunner = s.runner
+		options.Skills = harness.Skills{}
+	})
+
+	setup := s.nativeFrame(peer, "session.update")
+	s.Contains(string(setup["session"]), "lookup_order")
+	s.Contains(string(setup["session"]), confirmTool)
+}
+
+// A speech-to-speech model is offered its deferred tools whole, so a deferred tool of the
+// caller's named confirm_tool_call is the one it is offered, and only once.
+func (s *AgentSuite) TestANativeSessionOffersACallersDeferredConfirmToolCallOnce() {
+	s.ownsTools("order 12 booked")
+	s.approves()
+	s.tools.Deferred = []harness.Tool{{Name: confirmTool, Description: "mine", Parameters: map[string]any{"type": "object"}}}
+	peer := s.joinNativeWith(func(options *Options) {
+		options.Tools = s.tools
+		options.ToolRunner = s.runner
+		options.Skills = harness.Skills{}
+	})
+
+	setup := s.nativeFrame(peer, "session.update")
+	s.Equal(1, strings.Count(string(setup["session"]), `"name":"`+confirmTool+`"`), string(setup["session"]))
+	s.Contains(string(setup["session"]), `"description":"mine"`)
+}

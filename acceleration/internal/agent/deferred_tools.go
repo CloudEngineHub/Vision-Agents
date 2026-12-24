@@ -16,6 +16,16 @@ func (a *Agent) defers() bool {
 	return len(a.tools().Deferred) > 0 && !a.native()
 }
 
+// callerHas reports whether a tool of the caller's, offered or deferred, is named name. The
+// router's own tool by a name the caller has is not offered: a tool in a deferred group keeps
+// its name as one in any other group does, and once the model loaded it the two would be
+// offered by one name.
+func (a *Agent) callerHas(name string) bool {
+	tools := a.tools()
+	_, offered := tools.Lookup(name)
+	return offered || slices.ContainsFunc(tools.Deferred, func(tool harness.Tool) bool { return tool.Name == name })
+}
+
 // offeredDeferred is what the model is offered for its deferred tools: search_tool,
 // load_tool and the tools it has loaded, in the order it loaded them, so a load adds to the
 // end of what it is offered and leaves the rest in place. A speech-to-speech model gets them

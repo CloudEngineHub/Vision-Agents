@@ -1352,13 +1352,12 @@ func (a *Agent) availableTools() harness.Tools {
 
 // loadsSkills reports whether this agent's skills are read by the model holding the
 // conversation rather than handed to a subagent: a written conversation with skills and no
-// subagent. A tool of the caller's own by the same name keeps the name.
+// subagent. A tool of the caller's own by the same name, offered or deferred, keeps the name.
 func (a *Agent) loadsSkills() bool {
 	if !a.options.Text || a.options.SubagentTarget != "" || len(a.options.Skills.Skills) == 0 {
 		return false
 	}
-	_, declared := a.tools().Lookup(harness.LoadSkillTool)
-	return !declared
+	return !a.callerHas(harness.LoadSkillTool)
 }
 
 // loadSkill hands the model a skill's instructions to follow itself, or with a path one of
@@ -1400,13 +1399,12 @@ func (a *Agent) loadSkill(ctx context.Context, call llm.ToolCall) (string, error
 
 // runsCode reports whether the model holding a written conversation runs code itself: it
 // has a sandbox and no subagent to hand code to. A tool of the caller's own by the same
-// name keeps the name.
+// name, offered or deferred, keeps the name.
 func (a *Agent) runsCode() bool {
 	if !a.options.Text || a.options.SubagentTarget != "" || a.options.Sandbox == nil {
 		return false
 	}
-	_, declared := a.tools().Lookup(sandbox.ToolName)
-	return !declared
+	return !a.callerHas(sandbox.ToolName)
 }
 
 // connected are the sandbox's late grants' bindings the user has connected by now

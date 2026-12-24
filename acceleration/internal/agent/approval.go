@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -172,9 +173,12 @@ func (a *Agent) approvalQuestion(tool harness.Tool) string {
 	return tool.ApprovalTitle()
 }
 
-// asksApproval reports whether any tool on offer asks before it runs.
+// asksApproval reports whether any tool of the caller's, offered or deferred, asks before it
+// runs: a deferred one asks once the model has loaded it, and its answer is given with
+// confirm_tool_call as any other's is.
 func (a *Agent) asksApproval() bool {
-	for _, tool := range a.tools().Tools {
+	tools := a.tools()
+	for _, tool := range slices.Concat(tools.Tools, tools.Deferred) {
 		if a.approvalQuestion(tool) != "" {
 			return true
 		}
@@ -182,14 +186,13 @@ func (a *Agent) asksApproval() bool {
 	return false
 }
 
-// offersConfirm reports whether the model is offered confirm_tool_call: a tool on offer
-// asks, and no tool of the caller's has the name.
+// offersConfirm reports whether the model is offered confirm_tool_call: a tool of the
+// caller's, offered or deferred, asks, and none of them has the name.
 func (a *Agent) offersConfirm() bool {
 	if a.options.ToolRunner == nil || !a.asksApproval() {
 		return false
 	}
-	_, taken := a.tools().Lookup(confirmTool)
-	return !taken
+	return !a.callerHas(confirmTool)
 }
 
 // confirmToolDefinition is confirm_tool_call as the model is offered it.

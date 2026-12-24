@@ -85,9 +85,7 @@ func (a *Agent) forgets() bool {
 // callerForgets reports whether a tool of the caller's, offered or deferred, is named
 // forget_memories.
 func (a *Agent) callerForgets() bool {
-	tools := a.tools()
-	_, taken := tools.Lookup(forgetMemoriesTool)
-	return taken || slices.ContainsFunc(tools.Deferred, func(tool harness.Tool) bool { return tool.Name == forgetMemoriesTool })
+	return a.callerHas(forgetMemoriesTool)
 }
 
 // forgetMemories deletes the notes the model names by their handles.

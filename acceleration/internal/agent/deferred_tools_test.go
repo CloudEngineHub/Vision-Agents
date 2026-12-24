@@ -1,11 +1,13 @@
 package agent
 
 import (
+	"encoding/json"
 	"strings"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
 )
 
 // defersRefunds gives the agent lookup_order to offer and refund_last_order held back.
@@ -145,4 +147,116 @@ func (s *AgentSuite) TestAConversationRestoredIsOfferedTheToolsItHadLoaded() {
 	offered := offeredNames(s.agent.availableTools().Tools)
 	s.Equal("refund_last_order", offered[len(offered)-1])
 	s.False(strings.Contains(strings.Join(offered, ","), "refund_last_order,refund_last_order"))
+}
+
+// loads runs a load_tool call for names on a joined agent, the n-th tool to settle.
+func (s *AgentSuite) loads(n int, names ...string) {
+	arguments, _ := json.Marshal(map[string][]string{"names": names})
+	loaded := s.runsTool(llm.ToolCall{ID: "load", Name: harness.LoadToolName, Arguments: string(arguments)}, n)
+	s.Require().NoError(loaded.Err)
+}
+
+func (s *AgentSuite) TestACallersOwnRunCodeKeepsTheName() {
+	s.ownsTools("the caller's own")
+	s.tools.Tools = append(s.tools.Tools, harness.Tool{Name: sandbox.ToolName, Description: "mine"})
+	s.box = &codeBox{result: sandbox.Result{Output: "42\n"}}
+	s.joinText()
+
+	tools := s.agent.availableTools()
+	s.NoError(tools.Validate(), "the name is offered once")
+	tool, _ := tools.Lookup(sandbox.ToolName)
+	s.Equal("mine", tool.Description)
+
+	ran := s.runsTool(runCodeCall("run-1", "print(42)"), 1)
+	s.Equal("the caller's own", ran.Result)
+	s.Zero(s.box.runs(), "the router ran the code for a caller's own tool")
+}
+
+// A tool in a deferred group keeps its name as one in any other group does.
+func (s *AgentSuite) TestACallersDeferredRunCodeKeepsTheName() {
+	s.ownsTools("the caller's own")
+	s.tools.Deferred = []harness.Tool{{Name: sandbox.ToolName, Description: "mine", Parameters: map[string]any{"type": "object"}}}
+	s.box = &codeBox{result: sandbox.Result{Output: "42\n"}}
+	s.joinText()
+
+	_, offered := s.agent.availableTools().Lookup(sandbox.ToolName)
+	s.False(offered, "the router's run_code was offered in place of the caller's")
+
+	s.loads(1, sandbox.ToolName)
+	tools := s.agent.availableTools()
+	s.NoError(tools.Validate(), "the name is offered once")
+	tool, _ := tools.Lookup(sandbox.ToolName)
+	s.Equal("mine", tool.Description)
+
+	ran := s.runsTool(runCodeCall("run-1", "print(42)"), 2)
+	s.Equal("the caller's own", ran.Result)
+	s.Zero(s.box.runs(), "the router ran the code for a caller's own tool")
+}
+
+func (s *AgentSuite) TestACallersDeferredLoadSkillKeepsTheName() {
+	s.ownsTools("the caller's own")
+	s.tools.Deferred = []harness.Tool{{Name: harness.LoadSkillTool, Description: "mine", Parameters: map[string]any{"type": "object"}}}
+	s.skills = salesSkills()
+	s.joinText()
+
+	_, offered := s.agent.availableTools().Lookup(harness.LoadSkillTool)
+	s.False(offered, "the router's load_skill was offered in place of the caller's")
+
+	s.loads(1, harness.LoadSkillTool)
+	tools := s.agent.availableTools()
+	s.NoError(tools.Validate(), "the name is offered once")
+	tool, _ := tools.Lookup(harness.LoadSkillTool)
+	s.Equal("mine", tool.Description)
+
+	ran := s.runsTool(llm.ToolCall{ID: "skill", Name: harness.LoadSkillTool, Arguments: `{"name":"sales-moderation"}`}, 2)
+	s.Equal("the caller's own", ran.Result)
+}
+
+func (s *AgentSuite) TestACallersDeferredConfirmToolCallKeepsTheName() {
+	s.onFakeClock(func() {
+		s.ownsTools("the caller's own")
+		s.approves()
+		s.tools.Deferred = []harness.Tool{{Name: confirmTool, Description: "mine", Parameters: map[string]any{"type": "object"}}}
+		s.join(true)
+
+		_, offered := s.agent.availableTools().Lookup(confirmTool)
+		s.False(offered, "the router's confirm_tool_call was offered in place of the caller's")
+
+		s.loads(1, confirmTool)
+		tools := s.agent.availableTools()
+		s.NoError(tools.Validate(), "the name is offered once")
+		tool, _ := tools.Lookup(confirmTool)
+		s.Equal("mine", tool.Description)
+
+		ran := s.runsTool(llm.ToolCall{ID: "confirm", Name: confirmTool, Arguments: `{}`}, 2)
+		s.Equal("the caller's own", ran.Result)
+		asked := s.runner.asked()
+		s.Require().Len(asked, 1, "the caller's tool ran")
+		s.Equal(confirmTool, asked[0].Name)
+	})
+}
+
+// A deferred group whose tools take none of the router's names leaves its run_code offered.
+func (s *AgentSuite) TestADeferredToolOfAnotherNameLeavesTheRoutersRunCode() {
+	s.defersRefunds()
+	s.box = &codeBox{result: sandbox.Result{Output: "42\n"}}
+	s.joinText()
+
+	_, runs := s.agent.availableTools().Lookup(sandbox.ToolName)
+	s.True(runs)
+	ran := s.runsTool(runCodeCall("run-1", "print(42)"), 1)
+	s.Require().NoError(ran.Err)
+	s.Contains(ran.Result, "42")
+	s.Equal(1, s.box.runs(), "the router ran the code")
+	s.Empty(s.runner.asked())
+}
+
+// A deferred group whose tools take none of the router's names leaves its confirm_tool_call
+// offered.
+func (s *AgentSuite) TestADeferredToolOfAnotherNameLeavesTheRoutersConfirmToolCall() {
+	s.defersRefunds()
+	s.approves()
+	s.join(true)
+	_, confirms := s.agent.availableTools().Lookup(confirmTool)
+	s.True(confirms)
 }

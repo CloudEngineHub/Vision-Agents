@@ -95,6 +95,7 @@ func (s *PolicySuite) SequentialTests() map[string]bool {
 		"TestAReservationWaitingForItsTurnIsAnsweredWithinOneBound":           true,
 		"TestTheWaitForAPassAndTheScriptShareOneBound":                        true,
 		"TestAReservationThatGetsItsTurnLateHasTheRestOfItsBoundForTheScript": true,
+		"TestAFlushTotalCoversACheckWhoseReplyLandsAfterIt":                   true,
 	}
 }
 

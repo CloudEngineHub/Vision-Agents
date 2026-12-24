@@ -242,22 +242,20 @@ func grantKey(organization string, grant int64) string {
 
 // shareOf is what the shared Redis should hold of one hold, by key: nothing for one that is gone
 // or no longer shared.
-func (m *money) shareOf(key string, h *hold, now time.Time) map[string]string {
+func (m *money) shareOf(key string, h *hold, now time.Time) map[string]share {
 	if h == nil || h.micros <= 0 {
 		return nil
 	}
-	out := map[string]string{}
+	out := map[string]share{}
 	if until := m.sharedUntil(h); until.After(now) {
-		value := shareValue(h.micros, until, now)
 		for _, subject := range h.subjects {
-			out[holdKey(subject)] = value
+			out[holdKey(subject)] = share{micros: h.micros, until: until}
 		}
 	}
 	if until := m.grantSharedUntil(h); len(h.grants) > 0 && until.After(now) {
-		value := shareValue(h.micros, until, now)
 		organization := limitsOrganization(key)
 		for _, id := range h.grants {
-			out[grantKey(organization, id)] = value
+			out[grantKey(organization, id)] = share{micros: h.micros, until: until}
 		}
 	}
 	return out
@@ -283,6 +281,15 @@ type keyPlan struct {
 	args []string
 	// ids are the holds that change here, which are written once every key they change in is.
 	ids []uuid.UUID
+	// total is this router's total under the key, in the form totals.lua takes. version is the
+	// version that total carries.
+	total   string
+	version uint64
+}
+
+// exec is the script call of the plan: the key's holds and the routers' totals beside it.
+func (p *keyPlan) exec(key, instance string) rueidis.LuaExec {
+	return rueidis.LuaExec{Keys: []string{key, totalsKey(key)}, Args: append([]string{instance, p.total}, p.args...)}
 }
 
 // flushing is one dirty hold as a flush took it: which change, and every key it changes.
@@ -330,7 +337,7 @@ func (m *money) flushPass(ctx context.Context) {
 			defer func() { <-slots }()
 			execs := make([]rueidis.LuaExec, len(chunk))
 			for i, key := range chunk {
-				execs[i] = rueidis.LuaExec{Keys: []string{key}, Args: append([]string{m.instance}, plans[key].args...)}
+				execs[i] = plans[key].exec(key, m.instance)
 			}
 			call, cancel := context.WithTimeout(ctx, flushTimeout)
 			results := holdsScript.ExecMulti(call, m.settings.Holds, execs...)
@@ -370,11 +377,17 @@ func (m *money) flushPass(ctx context.Context) {
 	}
 }
 
-// planFlush takes, under m.mu, the changes of every dirty hold by key, and when a refresh is due
-// a call with no change for each key in use that has none.
+// planFlush plans, under m.mu, one call per shared key to write. A key gets a call when a hold
+// under it is dirty, when its total changed, or when a refresh is due and the key is in use. Every
+// call carries this router's total for its key.
 func (m *money) planFlush(now time.Time) (map[string]*keyPlan, map[uuid.UUID]flushing) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// All keys of this pass share one version, taken under m.mu. A total computed later gets a
+	// higher version, so a pass that lands late cannot overwrite it.
+	m.version++
+	version := m.version
+	m.totals.expire(now, version)
 	plans := map[string]*keyPlan{}
 	planFor := func(key string, slot remoteSlot) *keyPlan {
 		plan := plans[key]
@@ -402,11 +415,12 @@ func (m *money) planFlush(now time.Time) (map[string]*keyPlan, map[uuid.UUID]flu
 			h = acct.holds[id]
 		}
 		desired := m.shareOf(d.key, h, now)
+		m.totals.keep(id, desired, version)
 		field := id.String()
 		took := flushing{version: d.version, done: done}
-		for key, value := range desired {
+		for key, s := range desired {
 			plan := planFor(key, slotOf(d.key, key))
-			plan.args = append(plan.args, field, value)
+			plan.args = append(plan.args, field, shareValue(s.micros, s.until, now))
 			plan.ids = append(plan.ids, id)
 			took.keys = append(took.keys, key)
 			took.desired = append(took.desired, key)
@@ -455,6 +469,14 @@ func (m *money) planFlush(now time.Time) (map[string]*keyPlan, map[uuid.UUID]flu
 			}
 		}
 	}
+	for key := range m.totals.unsent {
+		planFor(key, remoteSlot{})
+	}
+	// Every call carries this router's total, even when nothing changed, so a totals hash that
+	// Redis lost is written back within one refresh for each key the refresh reads.
+	for key, plan := range plans {
+		plan.total, plan.version = m.totals.value(key, now, version), version
+	}
 	return plans, taken
 }
 
@@ -467,12 +489,14 @@ func slotOf(account, key string) remoteSlot {
 	return remoteSlot{account: account, counter: usage.CounterPrefix + strings.TrimPrefix(key, holdPrefix)}
 }
 
-// landFlush keeps, under m.mu, what the other routers hold under each key answered, and marks
-// written each hold whose every key was, unless it changed again meanwhile.
+// landFlush runs under m.mu once the calls return. For each answered key it stores what the other
+// routers hold and marks this router's total as written. It marks a hold written when all its keys
+// were, unless the hold changed meanwhile.
 func (m *money) landFlush(plans map[string]*keyPlan, taken map[uuid.UUID]flushing, answers map[string]int64, failed map[string]bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for key, others := range answers {
+		m.totals.written(key, plans[key].version)
 		slot := plans[key].slot
 		acct := m.accounts[slot.account]
 		if slot.account == "" || acct == nil {

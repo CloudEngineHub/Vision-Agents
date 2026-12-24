@@ -100,8 +100,7 @@ func (s *PolicySuite) sharedField(enforcer *Enforcer, id uuid.UUID) string {
 // router's hold of id: its micros, or "" when it holds nothing.
 func (s *PolicySuite) heldIn(organization string, enforcer *Enforcer, id uuid.UUID) string {
 	client := s.direct()
-	hash := HoldKey(usage.SubjectRef{OrganizationID: organization, Subject: usage.SubjectOrganization})
-	value, err := client.Do(s.ctx, client.B().Hget().Key(hash).Field(id.String()+":"+enforcer.money.instance).Build()).ToString()
+	value, err := client.Do(s.ctx, client.B().Hget().Key(orgKey(organization)).Field(id.String()+":"+enforcer.money.instance).Build()).ToString()
 	if rueidis.IsRedisNil(err) {
 		return ""
 	}
@@ -487,18 +486,7 @@ func (s *PolicySuite) TestAFlushPlannedBeforeARenewalLandsBeforeIt() {
 	time.Sleep(50 * time.Millisecond)
 	s.Empty(renewed, "the renewals wait for the pass")
 
-	execs := make([]rueidis.LuaExec, 0, len(plans))
-	for key, plan := range plans {
-		execs = append(execs, rueidis.LuaExec{Keys: []string{key}, Args: append([]string{a.money.instance}, plan.args...)})
-	}
-	for _, result := range holdsScript.ExecMulti(s.ctx, s.direct(), execs...) {
-		s.Require().NoError(result.Error())
-	}
-	answers := map[string]int64{}
-	for key := range plans {
-		answers[key] = 0
-	}
-	a.money.landFlush(plans, taken, answers, nil)
+	s.writePass(a, plans, taken)
 
 	for range leases {
 		s.NoError(<-renewed)
@@ -836,7 +824,7 @@ func (s *PolicySuite) hashesHolding(enforcer *Enforcer, id uuid.UUID) []string {
 	client := s.direct()
 	field := id.String() + ":" + enforcer.money.instance
 	var holding []string
-	s.eachHold(client, s.org, func(hash string) {
+	s.eachKey(client, holdPrefix, s.org, func(hash string) {
 		has, err := client.Do(s.ctx, client.B().Hexists().Key(hash).Field(field).Build()).AsBool()
 		s.Require().NoError(err)
 		if has {
@@ -949,11 +937,8 @@ func (s *PolicySuite) TestTheReserveScriptNeverLowersThisRoutersFieldForTheId() 
 	s.Require().NoError(err)
 	micros, expires, _ := strings.Cut(value, ":")
 	s.Equal("7000", micros, "the field keeps the larger amount")
-	at, err := client.Do(s.ctx, client.B().Time().Build()).AsStrSlice()
-	s.Require().NoError(err)
-	now, _ := strconv.ParseInt(at[0], 10, 64)
 	until, _ := strconv.ParseInt(expires, 10, 64)
-	s.Greater(until, now*1000+30_000, "and the later expiry, as the first was to live a minute")
+	s.Greater(until, s.redisMillis(client)+30_000, "and the later expiry, as the first was to live a minute")
 }
 
 // countedPair is unfundedPair with router a's round trips to Redis counted, once a has read

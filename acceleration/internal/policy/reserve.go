@@ -36,10 +36,13 @@ const reasonHoldsUnchecked = "holds_unchecked"
 // and Unheld tells it apart.
 var errUnheld = &refused{kind: ErrSpendCheckUnavailable, message: errUnshared.Error(), unchecked: true, unheld: true}
 
-// sharedCheck is one reservation of an organization with no paid credit while the shared Redis
-// checks it. It keeps the hold already counted here, with its amount and expiry at the start, the
-// balance less this router's other holds, the hold it replaced, and the flush pass in flight for
-// the same usage id, if any.
+// sharedCheck is one reservation of an organization with no paid credit, kept while the shared
+// Redis checks it.
+// It keeps the hold counted here (its amount and expiry at the start), the balance less this
+// router's other holds, the hold it replaced and the flush pass in flight for the same usage id, if
+// any.
+// hash is the key of the organization's shared holds. total is this router's total under that key,
+// the hold included.
 type sharedCheck struct {
 	key         string
 	id          uuid.UUID
@@ -51,6 +54,8 @@ type sharedCheck struct {
 	previousIn  *account
 	previousKey string
 	after       <-chan struct{}
+	hash        string
+	total       string
 }
 
 // checksShared reports whether a reservation of an organization with no paid credit is checked
@@ -151,6 +156,18 @@ func (m *money) startCheck(c sharedCheck) *sharedCheck {
 	// the hold has at this moment.
 	c.micros, c.expires = c.held.micros, c.held.expires
 	c.after = m.flushing[c.id]
+	// Raise the hold in this router's total now, so a flush planned during the check never sends a
+	// total without it.
+	// Reserve touched the hold under the same lock just before, so m.version is higher than that of
+	// any earlier pass.
+	now := time.Now()
+	c.hash = HoldKey(usage.SubjectRef{OrganizationID: limitsOrganization(c.key), Subject: usage.SubjectOrganization})
+	m.totals.expire(now, m.version)
+	// The share runs reserveTimeout past the hold, since an admitted reply can land that late and
+	// ends its hold field that much later.
+	// The script ignores the reply's total when a flush has already stored a newer one.
+	m.totals.raise(c.hash, c.id, share{micros: c.micros, until: c.expires.Add(reserveTimeout)}, m.version)
+	c.total = m.totals.value(c.hash, now, m.version)
 	return &c
 }
 
@@ -160,7 +177,6 @@ func (m *money) startCheck(c sharedCheck) *sharedCheck {
 // (reserveTimeout after the reservation started), the hold is given back and the reason and the
 // refusal are returned.
 func (m *money) checkShared(ctx context.Context, c *sharedCheck) (string, error) {
-	hash := HoldKey(usage.SubjectRef{OrganizationID: limitsOrganization(c.key), Subject: usage.SubjectOrganization})
 	var written bool
 	var err error
 	if c.after != nil {
@@ -171,7 +187,7 @@ func (m *money) checkShared(ctx context.Context, c *sharedCheck) (string, error)
 		}
 	}
 	if err == nil {
-		written, err = m.reserveShared(ctx, hash, c)
+		written, err = m.reserveShared(ctx, c)
 	}
 
 	m.mu.Lock()
@@ -181,7 +197,7 @@ func (m *money) checkShared(ctx context.Context, c *sharedCheck) (string, error)
 	}
 	// The script may have written the field even when no answer came back, so the next flush
 	// deletes it or writes what this router holds.
-	m.mayHold(c.id, hash)
+	m.mayHold(c.id, c.hash)
 	if err == nil && written {
 		return "", nil
 	}
@@ -216,11 +232,12 @@ func (m *money) putBack(id uuid.UUID, previous *hold, in *account, key string) {
 	m.holdOf[id] = key
 }
 
-// reserveShared runs reserve.lua for the hold, and says whether it was written.
-func (m *money) reserveShared(ctx context.Context, hash string, c *sharedCheck) (bool, error) {
+// reserveShared runs reserve.lua for the hold and this router's total, and says whether the hold
+// was written.
+func (m *money) reserveShared(ctx context.Context, c *sharedCheck) (bool, error) {
 	value := shareValue(c.micros, c.expires, time.Now())
-	answered, err := reserveScript.Exec(ctx, m.settings.Holds, []string{hash},
-		[]string{m.instance, c.id.String(), value, strconv.FormatInt(c.room, 10)}).AsIntSlice()
+	answered, err := reserveScript.Exec(ctx, m.settings.Holds, []string{c.hash, totalsKey(c.hash)},
+		[]string{m.instance, c.id.String(), value, strconv.FormatInt(c.room, 10), c.total}).AsIntSlice()
 	if err != nil {
 		return false, err
 	}

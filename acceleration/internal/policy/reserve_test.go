@@ -59,11 +59,12 @@ func (s *PolicySuite) direct() rueidis.Client {
 	return client
 }
 
-// eachHold calls visit with every shared hold hash of the organization, and nothing of anyone else's.
-func (s *PolicySuite) eachHold(client rueidis.Client, organization string, visit func(hash string)) {
+// eachKey calls visit with every key of the organization that starts with prefix, as the shared
+// holds (holdPrefix) or the routers' totals (holdTotalsPrefix), and nothing of anyone else's.
+func (s *PolicySuite) eachKey(client rueidis.Client, prefix, organization string, visit func(hash string)) {
 	var cursor uint64
 	for {
-		entry, err := client.Do(s.ctx, client.B().Scan().Cursor(cursor).Match(holdPrefix+":{"+organization+"}:*").Count(1000).Build()).AsScanEntry()
+		entry, err := client.Do(s.ctx, client.B().Scan().Cursor(cursor).Match(prefix+":{"+organization+"}:*").Count(1000).Build()).AsScanEntry()
 		s.Require().NoError(err)
 		for _, hash := range entry.Elements {
 			visit(hash)
@@ -79,7 +80,7 @@ func (s *PolicySuite) eachHold(client rueidis.Client, organization string, visit
 // it, and nothing of anyone else's.
 func (s *PolicySuite) dropHolds(client rueidis.Client, organization string) int {
 	dropped := 0
-	s.eachHold(client, organization, func(hash string) {
+	s.eachKey(client, holdPrefix, organization, func(hash string) {
 		s.Require().NoError(client.Do(s.ctx, client.B().Del().Key(hash).Build()).Error())
 		dropped++
 	})
@@ -90,7 +91,10 @@ func (s *PolicySuite) dropHolds(client rueidis.Client, organization string) int 
 func (s *PolicySuite) sharer(redis rueidis.Client, change ...func(*Settings)) *reading {
 	s.loadScripts()
 	enforcer := s.billed(append([]func(*Settings){sharing(redis)}, change...)...)
-	s.T().Cleanup(func() { s.dropHolds(s.direct(), s.org) })
+	s.T().Cleanup(func() {
+		s.dropHolds(s.direct(), s.org)
+		s.dropTotals(s.direct(), s.org)
+	})
 	s.joinTier(enforcer, s.app, s.org, openTier)
 	s.read(enforcer.Enforcer, s.org)
 	return enforcer
@@ -529,20 +533,12 @@ func (s *PolicySuite) TestTheScriptExpiresHoldsByRedisClock() {
 		return values
 	}
 
-	// redisNow is Redis's clock, in milliseconds.
-	redisNow := func() int64 {
-		clock, err := client.Do(s.ctx, client.B().Time().Build()).AsStrSlice()
-		s.Require().NoError(err)
-		seconds, _ := strconv.ParseInt(clock[0], 10, 64)
-		micros, _ := strconv.ParseInt(clock[1], 10, 64)
-		return seconds*1000 + micros/1000
-	}
 	// A second, so the other router's count lands before the expiry however slow the machine.
 	const ttl = 1000
 
-	before := redisNow()
+	before := s.redisMillis(client)
 	exec("a", "u1", "5:"+strconv.Itoa(ttl))
-	after := redisNow()
+	after := s.redisMillis(client)
 	stored, err := client.Do(s.ctx, client.B().Hget().Key(key).Field("u1:a").Build()).ToString()
 	s.Require().NoError(err)
 	expires, _ := strconv.ParseInt(strings.SplitN(stored, ":", 2)[1], 10, 64)
@@ -550,7 +546,7 @@ func (s *PolicySuite) TestTheScriptExpiresHoldsByRedisClock() {
 	s.LessOrEqual(expires, after+ttl)
 
 	s.Equal([]int64{5, 1}, exec("b"), "another router counts it")
-	for redisNow() <= expires {
+	for s.redisMillis(client) <= expires {
 		time.Sleep(10 * time.Millisecond)
 	}
 	s.Equal([]int64{0, 0}, exec("b"), "gone at its expiry, by Redis's clock")
@@ -602,9 +598,7 @@ func (s *PolicySuite) TestAFlushOfOneChunkIsOneRoundTrip() {
 	})
 	reserve := func(users int) {
 		for range users {
-			owner := s.owner()
-			owner.UserID = "user-" + uuid.NewString()
-			s.Require().NoError(enforcer.Reserve(owner, newID(), 1_000, time.Minute))
+			s.Require().NoError(enforcer.Reserve(s.userOwner(), newID(), 1_000, time.Minute))
 		}
 	}
 	// Loads the script, which Redis may not have yet.

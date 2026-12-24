@@ -207,6 +207,10 @@ func (s *HoldTotalsSuite) TestAReservationRenewalKeepsTheLargerFieldAsTheRelease
 	s.reserveParity([]string{"lease", "300:1000", "10000"}, []int64{1, 500})
 }
 
+func (s *HoldTotalsSuite) TestAReservationRenewalForMoreTakesTheLargerAmountAsTheReleaseBefore() {
+	s.reserveParity([]string{"mine", "8000:60000", "10000"}, []int64{1, 500})
+}
+
 func (s *HoldTotalsSuite) TestAnotherRoutersHoldOfTheSameIDIsNotCountedAsTheReleaseBefore() {
 	s.reserveParity([]string{"u1", "9800:60000", "10000"}, []int64{1, 200})
 }
@@ -243,7 +247,7 @@ func (s *HoldTotalsSuite) renewal() (kept string, totals string) {
 	holds, totals := s.keys()
 	s.seed(holds, "u1:a", "700:"+strconv.FormatInt(s.now()+600_000, 10))
 
-	answer, _ := s.run(reserveLua, []string{holds, totals}, "a", "u1", liveHold, "10000", "500:60000:1")
+	answer, _ := s.run(reserveLua, []string{holds, totals}, "a", "u1", liveHold, "10000", firstTotal)
 
 	s.Equal([]int64{1, 0}, answer)
 	kept = s.hash(holds)["u1:a"]
@@ -268,7 +272,7 @@ func (s *HoldTotalsSuite) TestARenewalForLessWritesATotalThatLivesAsLongAsTheHol
 func (s *HoldTotalsSuite) TestAReservationWithATotalSmallerThanItsHoldWritesTheHoldAsTheTotal() {
 	holds, totals := s.keys()
 
-	_, now := s.run(reserveLua, []string{holds, totals}, "a", "u2", liveHold, "10000", "100:1000:1")
+	_, now := s.run(reserveLua, []string{holds, totals}, "a", "u2", liveHold, "10000", "299:1000:1")
 
 	s.Equal("300:"+strconv.FormatInt(now+60_000, 10)+":1", s.hash(totals)["a"])
 }

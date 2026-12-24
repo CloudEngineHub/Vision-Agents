@@ -55,8 +55,8 @@ func ParseMode(value string) (Mode, error) {
 }
 
 const (
-	// HookAppHeader is the app a Stream webhook came from, written by the proxy only once
-	// it checked the webhook's signature with that app's secret.
+	// HookAppHeader is the header in which the proxy writes the app a Stream webhook came from. The
+	// router does not read it, since only the signed hook token (HookApp) is trusted to name the app.
 	HookAppHeader = "X-Stream-Hook-App"
 	// APIKeyParam is the query parameter carrying the public API key id on HTTP and WS.
 	APIKeyParam = "api_key"
@@ -112,6 +112,18 @@ const (
 	KindGuest Kind = "guest"
 	// KindAnonymous is an unauthenticated or anonymous caller with no verified user id.
 	KindAnonymous Kind = "anonymous"
+)
+
+// KindHook is the kind of token the proxy signs for a Stream hook whose signature it checked.
+// A hook token names no caller, so Kind.Valid rejects it and no API route accepts it.
+const KindHook Kind = "hook"
+
+// The JWT header and claims the router reads by name.
+const (
+	// headerKID is the JWT header that names the signing key.
+	headerKID  = "kid"
+	claimKind  = "kind"
+	claimAppID = "app_id"
 )
 
 // Valid reports whether k is one of the four recognised kinds.
@@ -438,7 +450,7 @@ func principalFromClaims(claims jwt.MapClaims, fixedOrg, fixedApp, apiKey string
 	orgID, appID := fixedOrg, fixedApp
 	if fromClaims {
 		orgID = stringClaim(claims, "organization_id")
-		appID = stringClaim(claims, "app_id")
+		appID = stringClaim(claims, claimAppID)
 	}
 	if appID == "" {
 		return Principal{}, ErrUnauthenticated
@@ -474,7 +486,7 @@ func principalFromClaims(claims jwt.MapClaims, fixedOrg, fixedApp, apiKey string
 //
 // A kind that is present and is not one of the four is refused, an empty one included.
 func claimedKind(claims jwt.MapClaims, readsKindless bool) (Kind, bool) {
-	if raw, said := claims["kind"]; said && raw != nil {
+	if raw, said := claims[claimKind]; said && raw != nil {
 		text, isText := raw.(string)
 		kind := Kind(strings.TrimSpace(text))
 		return kind, isText && kind.Valid()
@@ -540,7 +552,7 @@ func verifyHS256(token string, keys KeySet, requireKID bool) (jwt.MapClaims, err
 	if err != nil {
 		return nil, ErrUnauthenticated
 	}
-	kid, _ := unverified.Header["kid"].(string)
+	kid, _ := unverified.Header[headerKID].(string)
 	kid = strings.TrimSpace(kid)
 	if kid != "" {
 		secret, ok := keys.Lookup(kid)
@@ -567,6 +579,32 @@ func verifyHS256(token string, keys KeySet, requireKID bool) (jwt.MapClaims, err
 		}
 	}
 	return nil, ErrUnauthenticated
+}
+
+// HookApp is the app named by the proxy's hook token on r, or "" when r holds no valid one.
+// The kid is required because the proxy always sets one.
+func HookApp(r *http.Request, keys KeySet) string {
+	claims, err := verifyHS256(ExtractBearerToken(r), keys, true)
+	if err != nil || stringClaim(claims, claimKind) != string(KindHook) {
+		return ""
+	}
+	return stringClaim(claims, claimAppID)
+}
+
+// BearerKID is the key id in the header of the bearer token on r, read without checking the token,
+// and whether r holds a bearer token at all. Use it to say which key a refused token named, never
+// to trust it.
+func BearerKID(r *http.Request) (kid string, held bool) {
+	token := ExtractBearerToken(r)
+	if token == "" {
+		return "", false
+	}
+	unverified, _, err := jwt.NewParser().ParseUnverified(token, jwt.MapClaims{})
+	if err != nil {
+		return "", true
+	}
+	kid, _ = unverified.Header[headerKID].(string)
+	return strings.TrimSpace(kid), true
 }
 
 // IsWebSocketUpgrade reports whether r is a WebSocket upgrade handshake.

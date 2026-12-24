@@ -14,6 +14,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/activity"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/node"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/streamapp"
 )
@@ -162,17 +163,41 @@ func (s *Server) noteMessageCustomer(ctx context.Context, origin hookOrigin, cus
 	}
 }
 
-// vouchedHook is a hook the proxy checked the signature of with its app's secret.
+// vouchedHook is a hook the proxy checked the signature of with its app's secret. The proxy
+// names the app in a hook token signed with its key, since only that key proves the proxy sent it.
 func (s *Server) vouchedHook(r *http.Request, pathApp int64) (hookOrigin, bool) {
 	if _, forwarded := s.stream.Forwarded(); !forwarded || s.authMode != auth.Proxy {
 		return hookOrigin{}, false
 	}
-	app, ok := streamapp.ParseAppID(strings.TrimSpace(r.Header.Get(auth.HookAppHeader)))
-	if !ok || (pathApp != 0 && pathApp != app) || app == s.stream.DeploymentApp() {
+	app, ok := streamapp.ParseAppID(auth.HookApp(r, s.signingKeys))
+	if !ok {
+		s.noteRefusedHookToken(r)
 		return hookOrigin{}, false
 	}
-	customer := streamapp.CustomerOf(app)
-	return hookOrigin{customer: customer, app: app}, true
+	if app == s.stream.DeploymentApp() {
+		return hookOrigin{}, false
+	}
+	if pathApp != 0 && pathApp != app {
+		s.noteRefusedHookToken(r)
+		return hookOrigin{}, false
+	}
+	return hookOrigin{customer: streamapp.CustomerOf(app), app: app}, true
+}
+
+// noteRefusedHookToken logs, at most once a minute per route, that a hook came with a bearer token
+// the router could not take (it does not verify, names no app, or names another app than the
+// path), so a gateway key id the router lacks does not look like bad signatures. The route, the
+// key id and the request id are logged, never the token or its claims.
+func (s *Server) noteRefusedHookToken(r *http.Request) {
+	kid, held := auth.BearerKID(r)
+	if !held {
+		return
+	}
+	route := routeLabel(s.mux, r)
+	if s.hookTokenLogs.Due(route, time.Minute) {
+		s.logger.WarnContext(r.Context(), "refused the token of a hook and checked its signature instead",
+			"kid", quote.Value(kid), "route", route, "request_id", RequestIDFrom(r.Context()))
+	}
 }
 
 // verifyDeploymentHook checks a hook in deployment mode, where every hook is the

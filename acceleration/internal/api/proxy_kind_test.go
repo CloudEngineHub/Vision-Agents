@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
@@ -26,6 +27,30 @@ type ProxyKindSuite struct {
 
 func TestProxyKindSuite(t *testing.T) {
 	suite.Run(t, new(ProxyKindSuite))
+}
+
+// A proxy router without signing keys would answer every forwarded hook with a 401, so it refuses
+// to start instead.
+func TestAProxyServerNeedsSigningKeys(t *testing.T) {
+	_, err := NewServer(Options{
+		Permissions: testPermissions,
+		Routers:     map[routing.Modality]routing.Inspector{routing.LLM: idleInspector{}},
+		AuthMode:    auth.Proxy,
+		Logger:      slog.New(slog.DiscardHandler),
+	})
+
+	require.EqualError(t, err, "api: proxy mode requires signing keys")
+}
+
+func TestAServerOutsideProxyModeNeedsNoSigningKeys(t *testing.T) {
+	_, err := NewServer(Options{
+		Permissions: testPermissions,
+		Routers:     map[routing.Modality]routing.Inspector{routing.LLM: idleInspector{}},
+		AuthMode:    auth.NoAuth,
+		Logger:      slog.New(slog.DiscardHandler),
+	})
+
+	require.NoError(t, err)
 }
 
 func (s *ProxyKindSuite) SetupTest() {
@@ -45,6 +70,7 @@ func (s *ProxyKindSuite) router() *httptest.Server {
 		Routers:     map[routing.Modality]routing.Inspector{routing.LLM: idleInspector{}},
 		Auth:        authenticator,
 		AuthMode:    auth.Proxy,
+		SigningKeys: keys,
 		Logger:      slog.New(slog.DiscardHandler),
 	})
 	s.Require().NoError(err)

@@ -15,6 +15,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dispatch"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/node"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
@@ -308,7 +309,9 @@ type ShardHandoverAppSuite struct {
 	RouterSuite
 
 	here, there *dispatch.Worker
-	apiKey      string
+	// other is the node the suite hands calls to, in shard there.
+	other  *httptest.Server
+	apiKey string
 }
 
 func TestShardHandoverAppSuite(t *testing.T) {
@@ -321,7 +324,7 @@ func (s *ShardHandoverAppSuite) SetupSuite() {
 	s.shardRouting = shardmap.Map{Countries: map[string]string{"DE": "there"}}
 	s.RouterSuite.SetupSuite()
 	workers := dispatch.NewPool()
-	s.otherNodeDispatching(workers)
+	s.other = s.otherNodeDispatching(workers)
 	var release func()
 	s.useApp(s.numberedApp(streamAppID()))
 	s.here, release = s.dispatch.Register(s.customerID(), dispatch.Registration{Capacity: 1})
@@ -343,9 +346,8 @@ func (s *ShardHandoverAppSuite) rings(body string) {
 	s.Require().Equal(http.StatusOK, response.StatusCode)
 }
 
-// A call answered where it landed, though its number's shard has a node up, has its delivery
-// recorded, so Stream delivering it again is not answered a second time.
-func (s *ShardHandoverAppSuite) TestACallDeliveredAgainIsAnsweredOnce() {
+// ringsOnADENumber is the call.session_started of a new call on a DE number of the suite's app.
+func (s *ShardHandoverAppSuite) ringsOnADENumber() string {
 	ctx := context.Background()
 	e164, call := s.utils.number(), "line-"+s.utils.uuid()
 	s.Require().NoError(s.store.PhoneNumbers.Insert(ctx, &store.PhoneNumber{
@@ -354,9 +356,28 @@ func (s *ShardHandoverAppSuite) TestACallDeliveredAgainIsAnsweredOnce() {
 	s.Require().NoError(s.store.PhoneNumbers.Attach(ctx, s.customerID(), e164, store.NumberAttachment{
 		TrunkID: "trunk-" + s.utils.uuid(), StreamAppPK: s.appID(), CallType: "default", CallID: call,
 	}))
-	body := fmt.Sprintf(`{"type": "call.session_started", "call_cid": "default:%s", "session_id": %q,
+	return fmt.Sprintf(`{"type": "call.session_started", "call_cid": "default:%s", "session_id": %q,
   "created_at": %q, "call": {"id": %q, "type": "default", "custom": {}}}`,
 		call, "session-"+s.utils.uuid(), time.Now().UTC().Format(time.RFC3339Nano), call)
+}
+
+// handedOver is what node at answers a vouched call hook with no Stream signature, handed to it
+// as the node that got the hook first hands it, with the hook token it came with.
+func (s *ShardHandoverAppSuite) handedOver(body string, at *httptest.Server) *node.ForwardResponse {
+	request := s.request("/v1/phone/hooks/stream/"+strconv.FormatInt(s.appID(), 10), body, "")
+	vouched(request, s.appID(), s.apiKey)
+	credential, _ := s.sealer.Derive(node.CredentialPurpose)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	answer, err := node.NewForwarder(nil, credential).Ask(node.ToShard(ctx, "there"), at.Listener.Addr().String(), request, []byte(body))
+	s.Require().NoError(err)
+	return answer
+}
+
+// A call answered where it landed, though its number's shard has a node up, has its delivery
+// recorded, so Stream delivering it again is not answered a second time.
+func (s *ShardHandoverAppSuite) TestACallDeliveredAgainIsAnsweredOnce() {
+	body := s.ringsOnADENumber()
 
 	s.rings(body)
 	select {
@@ -371,6 +392,38 @@ func (s *ShardHandoverAppSuite) TestACallDeliveredAgainIsAnsweredOnce() {
 		s.Failf("the same delivery was answered twice", "call %s", again.CallID)
 	case again := <-s.there.Calls():
 		s.Failf("the same delivery was handed to another shard", "call %s", again.CallID)
+	case <-time.After(dropped):
+	}
+}
+
+// A hook handed to another node is checked again there, so that node vouches for it only when
+// its router holds the key id the gateway signed the token under.
+func (s *ShardHandoverAppSuite) TestAVouchedCallHandedToANodeHoldingTheKeyIsTakenThere() {
+	answer := s.handedOver(s.ringsOnADENumber(), s.other)
+
+	s.Equal(int32(http.StatusOK), answer.GetStatus(), "body: %s", answer.GetBody())
+	select {
+	case <-s.there.Calls():
+	case <-time.After(settleFor):
+		s.FailNow("the call never reached the worker of the node it was handed to")
+	}
+}
+
+func (s *ShardHandoverAppSuite) TestAVouchedCallHandedToANodeWithoutTheKeyIsRefusedThere() {
+	pool := dispatch.NewPool()
+	worker, release := pool.Register(s.customerID(), dispatch.Registration{Capacity: 1})
+	s.T().Cleanup(release)
+	keys, err := auth.ParseKeySet("another-gateway:" + suiteProxySigningKey)
+	s.Require().NoError(err)
+	lacking, _, _ := s.otherNodeHolding(pool, s.sealer, slog.New(slog.DiscardHandler),
+		func(o *Options) { o.SigningKeys = keys })
+
+	answer := s.handedOver(s.ringsOnADENumber(), lacking)
+
+	s.Equal(int32(http.StatusUnauthorized), answer.GetStatus(), "body: %s", answer.GetBody())
+	select {
+	case call := <-worker.Calls():
+		s.Failf("a hook the node could not vouch for was answered", "call %s", call.CallID)
 	case <-time.After(dropped):
 	}
 }

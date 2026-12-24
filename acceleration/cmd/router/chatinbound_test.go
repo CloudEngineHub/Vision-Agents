@@ -147,3 +147,50 @@ func (s *ChatInboundStartupSuite) TestTheAccessLineNamesTheRelease() {
 		return false
 	}, 30*time.Second, 50*time.Millisecond)
 }
+
+// A key set that does not read stops the router at start, in every auth mode, rather than leaving
+// it to refuse every hook the gateway sends.
+func (s *ChatInboundStartupSuite) TestASigningKeySetThatDoesNotReadStopsTheRouter() {
+	s.settings.Auth.Mode = string(auth.NoAuth)
+	s.settings.Auth.SigningKeys = "not-a-key-set"
+	s.settings.Addr = freeAddress(s.T())
+
+	s.start()
+
+	select {
+	case <-s.stopped:
+		s.ErrorContains(s.err, "auth.signing_keys")
+	case <-time.After(10 * time.Second):
+		s.Fail("the router started with a signing key set that does not read")
+	}
+}
+
+// The router hands its signing keys on to the API server, which refuses to start in proxy mode
+// without them.
+func (s *ChatInboundStartupSuite) TestAProxyRouterWithSigningKeysStarts() {
+	s.settings.Auth.Mode = string(auth.Proxy)
+	s.settings.Auth.SigningKeys = "v1:test-signing-key-at-least-32-bytes"
+	s.settings.Addr = freeAddress(s.T())
+
+	s.start()
+
+	client := http.Client{Timeout: time.Second, Transport: &http.Transport{}}
+	s.T().Cleanup(client.CloseIdleConnections)
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		select {
+		case <-s.stopped:
+			s.Require().NoError(s.err, "the router stopped instead of serving")
+			s.FailNow("the router stopped without an error")
+		default:
+		}
+		response, err := client.Get("http://" + s.settings.Addr + "/health")
+		if err == nil {
+			s.Require().NoError(response.Body.Close())
+			s.Equal(http.StatusOK, response.StatusCode)
+			return
+		}
+		s.Require().True(time.Now().Before(deadline), "the router never answered: %v", err)
+		time.Sleep(50 * time.Millisecond)
+	}
+}

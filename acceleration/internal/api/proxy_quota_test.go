@@ -119,6 +119,7 @@ func (s *ProxyQuotaSuite) router(trusted []netip.Prefix) *httptest.Server {
 		Routers:        map[routing.Modality]routing.Inspector{routing.LLM: idleInspector{}},
 		Auth:           proxyAuth,
 		AuthMode:       auth.Proxy,
+		SigningKeys:    keys,
 		Quota:          s.limiter,
 		TrustedProxies: trusted,
 		Logger:         slog.New(slog.DiscardHandler),

@@ -952,6 +952,7 @@ func (s *RouterSuite) SetupSuite() {
 		Live:            liveClient,
 		Auth:            s.authenticator(),
 		AuthMode:        s.authMode(),
+		SigningKeys:     s.proxyKeys(),
 		Permissions:     s.permissions,
 		ShardRouting:    s.shardRouting,
 		Shards:          s.shards,
@@ -1981,13 +1982,18 @@ func (s *RouterSuite) shippingWriter(gate routing.Gate, logger *slog.Logger) *ro
 	return writer
 }
 
+// proxyKeys are the keys the suite's proxy signs its tokens with.
+func (s *RouterSuite) proxyKeys() auth.KeySet {
+	keys, err := auth.ParseKeySet(suiteProxyKeyID + ":" + suiteProxySigningKey)
+	s.Require().NoError(err)
+	return keys
+}
+
 // authenticator resolves credentials the way the configured mode does: HS256 signing secret
 // lookup in api_key mode, HS256 signing keys in proxy mode, or unsigned JWTs in noauth mode.
 func (s *RouterSuite) authenticator() auth.Authenticator {
 	if s.proxied {
-		keys, err := auth.ParseKeySet(suiteProxyKeyID + ":" + suiteProxySigningKey)
-		s.Require().NoError(err)
-		authenticator, err := auth.New(auth.Options{Mode: auth.Proxy, SigningKeys: keys})
+		authenticator, err := auth.New(auth.Options{Mode: auth.Proxy, SigningKeys: s.proxyKeys()})
 		s.Require().NoError(err)
 		return authenticator
 	}
@@ -2280,6 +2286,7 @@ func (s *RouterSuite) otherNodeHolding(workers *dispatch.Pool, keyring *auth.Sea
 		Live:            s.live,
 		Auth:            s.authenticator(),
 		AuthMode:        s.authMode(),
+		SigningKeys:     s.proxyKeys(),
 		Permissions:     permissions,
 		Stream:          s.stream,
 		HookSecret:      suiteStreamSecret,

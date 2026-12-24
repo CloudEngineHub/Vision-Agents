@@ -177,7 +177,7 @@ type TokenClaims struct {
 func (c TokenClaims) toMap() jwt.MapClaims {
 	m := jwt.MapClaims{}
 	if c.Kind != "" {
-		m["kind"] = string(c.Kind)
+		m[claimKind] = string(c.Kind)
 	}
 	if c.UserID != "" {
 		m["user_id"] = c.UserID
@@ -198,7 +198,7 @@ func (c TokenClaims) toMap() jwt.MapClaims {
 		m["organization_tier"] = c.OrganizationTier
 	}
 	if c.AppID != "" {
-		m["app_id"] = c.AppID
+		m[claimAppID] = c.AppID
 	}
 	if c.AppName != "" {
 		m["app_name"] = c.AppName
@@ -235,7 +235,7 @@ func SignTokenHS256(kid, secret string, claims TokenClaims) (string, error) {
 	}
 	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, claims.toMap())
 	if kid != "" {
-		tok.Header["kid"] = kid
+		tok.Header[headerKID] = kid
 	}
 	signed, err := tok.SignedString([]byte(secret))
 	if err != nil {
@@ -293,7 +293,7 @@ func SignManageToken(kid, secret string, claims ManageClaims) (string, error) {
 		m["actor_name"] = claims.ActorName
 	}
 	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, m)
-	tok.Header["kid"] = kid
+	tok.Header[headerKID] = kid
 	signed, err := tok.SignedString([]byte(secret))
 	if err != nil {
 		return "", fmt.Errorf("auth: sign manage token: %w", err)

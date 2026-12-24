@@ -58,7 +58,7 @@ func (m manageAuth) AuthenticateManage(_ context.Context, r *http.Request, allow
 	if err != nil {
 		return ManagePrincipal{}, ErrUnauthenticated
 	}
-	kid, _ := unverified.Header["kid"].(string)
+	kid, _ := unverified.Header[headerKID].(string)
 	kid = strings.TrimSpace(kid)
 	if kid == "" {
 		return ManagePrincipal{}, ErrUnauthenticated

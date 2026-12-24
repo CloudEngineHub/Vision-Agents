@@ -646,7 +646,10 @@ var errAPIKeyNeedsKeyring = fmt.Errorf("auth.mode=%s needs a key encryption keyr
 //
 // secrets is the keyring newSecretSealer built, so a start unwraps its keys once; nil
 // refuses api_key, and the keyring is never read again here.
-func newAuthenticator(settings config.Config, configs *store.Store, secrets *auth.Sealer, logger *slog.Logger) (auth.Authenticator, error) {
+//
+// signingKeys is ROUTER_AUTH_SIGNING_KEYS, parsed once by the caller, which also hands it to the
+// API server for the hook token.
+func newAuthenticator(settings config.Config, signingKeys auth.KeySet, configs *store.Store, secrets *auth.Sealer, logger *slog.Logger) (auth.Authenticator, error) {
 	mode, err := auth.ParseMode(settings.Auth.Mode)
 	if err != nil {
 		return nil, err
@@ -662,15 +665,11 @@ func newAuthenticator(settings config.Config, configs *store.Store, secrets *aut
 			Development: settings.Development,
 		})
 	case auth.Proxy:
-		keys, err := auth.ParseKeySet(settings.Auth.SigningKeys)
-		if err != nil {
-			return nil, fmt.Errorf("auth.signing_keys: %w", err)
-		}
 		logger.Info("authenticating via gateway-signed HS256 JWTs",
-			"mode", auth.Proxy, "signing_keys", keys.Len())
+			"mode", auth.Proxy, "signing_keys", signingKeys.Len())
 		return auth.New(auth.Options{
 			Mode:        mode,
-			SigningKeys: keys,
+			SigningKeys: signingKeys,
 		})
 	case auth.Custom:
 		return nil, fmt.Errorf("auth.mode=%s has no authenticator in this binary: a deployment "+
@@ -1498,7 +1497,11 @@ func runProcess(settings config.Config, logger *slog.Logger, workerOnly bool) er
 		sessions.HostTools(workers)
 	}
 
-	authenticator, err := newAuthenticator(settings, configs, secrets, logger)
+	signingKeys, err := auth.ParseKeySet(settings.Auth.SigningKeys)
+	if err != nil {
+		return fmt.Errorf("auth.signing_keys: %w", err)
+	}
+	authenticator, err := newAuthenticator(settings, signingKeys, configs, secrets, logger)
 	if err != nil {
 		return err
 	}
@@ -1618,6 +1621,7 @@ func runProcess(settings config.Config, logger *slog.Logger, workerOnly bool) er
 		DLC:                   registrations,
 		Gate:                  dlcGate,
 		ManageKeys:            manageKeys,
+		SigningKeys:           signingKeys,
 		Dispatch:              workers,
 		Quota:                 limiter,
 		RunsPerApp:            settings.Runs.ConcurrentPerApp,

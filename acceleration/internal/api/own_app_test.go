@@ -62,9 +62,15 @@ func (s *RouterSuite) forwarded(apiKey string) {
 		appToken(jwt.MapClaims{"exp": time.Now().Add(24 * time.Hour).Unix()})))
 }
 
-// vouched marks a hook from an app as the gateway marks one whose signature it checked.
+// vouched marks a hook from an app the way the gateway marks one whose signature it checked. It
+// sends a hook token signed with the proxy's key.
 func vouched(request *http.Request, app int64, _ string) {
-	request.Header.Set(auth.HookAppHeader, strconv.FormatInt(app, 10))
+	token, err := auth.SignTokenHS256(suiteProxyKeyID, suiteProxySigningKey, auth.TokenClaims{
+		Kind: auth.KindHook, AppID: strconv.FormatInt(app, 10), ExpiresAt: time.Now().Add(time.Minute)})
+	if err != nil {
+		panic(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
 }
 
 func appToken(claims jwt.MapClaims) string {

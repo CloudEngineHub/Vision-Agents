@@ -242,7 +242,7 @@ func (s *AuthorizationsSuite) TestRemovingAProviderAppWithoutAClientPreservesRep
 	replacement := ConnectorOAuthClientRequest{ProviderAppID: newApp, SigningSecret: newSigning}
 
 	s.assertNonRevokingDeletePreservesPut("linq", replacement, func(StoredConnectorOAuthClient) {
-		_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", newApp)
+		_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", s.eventsIDOf("linq"))
 		s.Require().NoError(err)
 		s.Equal(newSigning, secret)
 	})
@@ -263,7 +263,7 @@ func (s *AuthorizationsSuite) TestRemovingAProviderAppWithoutAClientPreservesRot
 	replacement := ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: rotatedSigning}
 
 	s.assertNonRevokingDeletePreservesPut("linq", replacement, func(StoredConnectorOAuthClient) {
-		_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", app)
+		_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", s.eventsIDOf("linq"))
 		s.Require().NoError(err)
 		s.Equal(rotatedSigning, secret)
 	})
@@ -288,7 +288,7 @@ func (s *AuthorizationsSuite) TestRemovingAProviderAppWithoutAClientStopsDeleteW
 	var got StoredConnectorOAuthClient
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, oauthClientPath("linq"), nil, &got))
 	s.Equal(app, got.ProviderAppID)
-	_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", app)
+	_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", s.eventsIDOf("linq"))
 	s.Require().NoError(err)
 	s.Equal(signing, secret)
 }
@@ -728,12 +728,7 @@ func (s *AuthorizationsSuite) TestReconnectRevokesPreviousGrantBeforeRestoringMC
 }
 
 func (s *AuthorizationsSuite) assertForcedDeleteWarnLine(message, connector string) {
-	var found []string
-	for line := range strings.Lines(s.logged.String()) {
-		if strings.Contains(line, `msg="`+message+`"`) && strings.Contains(line, " connector="+connector+" ") {
-			found = append(found, line)
-		}
-	}
+	found := s.logged.linesOfConnector(message, connector)
 	s.Require().Len(found, 1)
 	s.Contains(found[0], "level=WARN")
 	s.Contains(found[0], "app_id="+s.customerID())

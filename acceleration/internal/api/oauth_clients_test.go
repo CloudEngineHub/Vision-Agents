@@ -6,11 +6,15 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -99,6 +103,7 @@ func (s *OAuthClientsSuite) TestTheSecretIsNeverInAnAnswer() {
 // A put without provider_app_id and signing_secret answers with exactly the fields it did
 // before them, and stores no app and no signing secret: the control for AI-906.
 func (s *OAuthClientsSuite) TestAPutWithoutAProviderAppAnswersAndStoresAsBefore() {
+	s.servePublicURL()
 	status, body := s.serverClient.call(http.MethodPut, oauthClientPath("github"), confidentialClient("secret-"+s.utils.uuid()))
 
 	s.Require().Equal(http.StatusCreated, status)
@@ -126,7 +131,7 @@ func (s *OAuthClientsSuite) TestAPutWithAProviderAppAndItsSigningSecretIsTheAppT
 		slackApp(app, signing), &answered))
 
 	s.Equal(app, answered.ProviderAppID)
-	record, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "slack_bot", app)
+	record, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "slack_bot", s.eventsIDOf("slack_bot"))
 	s.Require().NoError(err)
 	s.Equal(signing, secret)
 	s.Equal(s.customerID(), record.CustomerID)
@@ -164,33 +169,96 @@ func (s *OAuthClientsSuite) TestTheSigningSecretIsNeverInAnAnswerNorInTheLog() {
 	s.Equal(http.StatusBadRequest, refused)
 	s.Equal(http.StatusBadRequest, unnamed)
 	s.Equal(http.StatusBadRequest, unknown)
-	s.Equal(http.StatusConflict, taken)
+	s.Equal(http.StatusCreated, taken)
 	for _, body := range []string{string(createdBody), string(replacedBody), string(refusedBody), string(unnamedBody), string(unknownBody), string(takenBody)} {
 		s.NotContains(body, signing)
 	}
-	for _, body := range []string{string(createdBody), string(replacedBody)} {
+	for _, body := range []string{string(createdBody), string(replacedBody), string(takenBody)} {
 		s.NotContains(body, "signing_secret")
 	}
 	s.NotContains(s.logged.String(), signing)
 }
 
-// One customer per app: the second customer naming it is a 409, and the app stays the first's.
-func (s *OAuthClientsSuite) TestASecondCustomerClaimingTheSameAppIsAConflict() {
+// Two apps may save the same provider app id. Each record gets its own events URL, and each URL
+// opens only its own record's signing secret.
+func (s *OAuthClientsSuite) TestTwoAppsSaveTheSameProviderAppEachWithItsOwnEventsURL() {
+	s.servePublicURL()
 	app := s.slackAppID()
-	s.put("slack_bot", slackApp(app, "first-signing"))
-	first := s.customerID()
+	var first, second ConnectorOAuthClient
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("slack_bot"),
+		slackApp(app, "first-signing"), &first))
+	firstCustomer := s.customerID()
 	s.useApp(s.data.createApp())
 
-	status, failure := s.serverClient.failure(http.MethodPut, oauthClientPath("slack_bot"), slackApp(app, "second-signing"))
+	status := s.serverClient.do(http.MethodPut, oauthClientPath("slack_bot"), slackApp(app, "second-signing"), &second)
 
-	s.Equal(http.StatusConflict, status)
-	s.Equal(errProviderAppTaken.Message, failure)
-	record, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "slack_bot", app)
+	s.Equal(http.StatusCreated, status)
+	s.Equal(app, second.ProviderAppID)
+	s.NotEqual(first.EventsURL, second.EventsURL)
+	for _, saved := range []struct {
+		eventsURL, customer, signing string
+	}{{first.EventsURL, firstCustomer, "first-signing"}, {second.EventsURL, s.customerID(), "second-signing"}} {
+		eventsID, found := strings.CutPrefix(saved.eventsURL, s.eventsURL("slack_bot", ""))
+		s.Require().True(found, saved.eventsURL)
+		record, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "slack_bot", eventsID)
+		s.Require().NoError(err)
+		s.Equal(saved.customer, record.CustomerID)
+		s.Equal(saved.signing, secret)
+	}
+}
+
+// The answers of a put naming a provider app id that another app's record saved before events
+// ids holds are the answers for an id nobody uses, for each kind of connector that takes a
+// provider app id: slack_bot and linq (events from the app), telnyx (events, no client) and github
+// (a client, no events).
+func (s *OAuthClientsSuite) TestAProviderAppIDARecordSavedBeforeEventsIDsHoldsAnswersAsAnUnusedOne() {
+	s.servePublicURL()
+	held := s.slackAppID()
+	s.savedBeforeEventsIDs("slack_bot", "theirs", held, "their-signing")
+	heldLinq := "line-" + s.utils.uuid()
+	s.savedBeforeEventsIDs("linq", "", heldLinq, "whsec_theirs")
+	heldGithub := s.slackAppID()
+	s.savedBeforeEventsIDs("github", "their-client", heldGithub, "")
+	heldTelnyx := "line-" + s.utils.uuid()
+	s.savedBeforeEventsIDs("telnyx", "", heldTelnyx, "")
+	holder := s.customerID()
+
+	slackSteps := []ConnectorOAuthClientRequest{slackApp("", "s1"), slackApp("", ""), slackApp("", "s2")}
+	linqSteps := []ConnectorOAuthClientRequest{{}, {SigningSecret: "whsec_a"}, {}, {SigningSecret: "whsec_b"}}
+	githubSteps := []ConnectorOAuthClientRequest{confidentialClient("s1"), confidentialClient("s2")}
+	telnyxSteps := []ConnectorOAuthClientRequest{{}, {SigningSecret: telnyxSigningSecret}, {}}
+	linqID := func() string { return "line-" + s.utils.uuid() }
+	for _, scenario := range []struct {
+		name, connector string
+		setup           func()
+		steps           []ConnectorOAuthClientRequest
+		held            string
+		unused          func() string
+	}{
+		{"new slack record", "slack_bot", nil, slackSteps, held, s.slackAppID},
+		{"legacy client-only record", "slack_bot", func() { s.savedBeforeEventsIDs("slack_bot", "mine", "", "") }, slackSteps, held, s.slackAppID},
+		{"legacy record with another app", "slack_bot", func() { s.savedBeforeEventsIDs("slack_bot", "mine", s.slackAppID(), "mine-signing") }, slackSteps, held, s.slackAppID},
+		{"new linq record", "linq", nil, linqSteps, heldLinq, linqID},
+		{"legacy linq record with another id", "linq", func() { s.savedBeforeEventsIDs("linq", "", linqID(), "whsec_mine") }, linqSteps, heldLinq, linqID},
+		{"new github record", "github", nil, githubSteps, heldGithub, s.slackAppID},
+		{"legacy github client-only record", "github", func() { s.savedBeforeEventsIDs("github", "mine", "", "") }, githubSteps, heldGithub, s.slackAppID},
+		{"legacy github record with another app", "github", func() { s.savedBeforeEventsIDs("github", "mine", s.slackAppID(), "") }, githubSteps, heldGithub, s.slackAppID},
+		{"new telnyx record", "telnyx", nil, telnyxSteps, heldTelnyx, linqID},
+		{"legacy telnyx record with another id", "telnyx", func() { s.savedBeforeEventsIDs("telnyx", "", linqID(), "") }, telnyxSteps, heldTelnyx, linqID},
+	} {
+		used := s.answersOfPuts(scenario.connector, scenario.setup, scenario.steps, scenario.held)
+		fresh := s.answersOfPuts(scenario.connector, scenario.setup, scenario.steps, scenario.unused())
+		s.Equal(fresh, used, scenario.name)
+	}
+	// The holder still gets its own events on its legacy URL, with its own secret.
+	record, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "slack_bot", held)
 	s.Require().NoError(err)
-	s.Equal(first, record.CustomerID)
-	s.Equal("first-signing", secret)
-	_, err = s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "slack_bot")
-	s.ErrorIs(err, store.ErrNoConnectorOAuthClient, "nothing stored for the second customer")
+	s.Equal(holder, record.CustomerID)
+	s.Equal("their-signing", secret)
+	record, secret, err = ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", heldLinq)
+	s.Require().NoError(err)
+	s.Equal(holder, record.CustomerID)
+	s.Equal("whsec_theirs", secret)
 }
 
 // A put replaces the record whole: put again without the signing secret, the app takes no
@@ -240,7 +308,8 @@ func (s *OAuthClientsSuite) TestALinqAccountIsAProviderAppWithoutAClient() {
 
 	s.Empty(answered.ClientID)
 	s.Equal(app, answered.ProviderAppID)
-	record, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", app)
+	s.Empty(answered.EventsURL, "this router has no ROUTER_PUBLIC_URL")
+	record, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", s.eventsIDOf("linq"))
 	s.Require().NoError(err)
 	s.Equal(signing, secret)
 	s.Equal(s.customerID(), record.CustomerID)
@@ -279,30 +348,142 @@ func (s *OAuthClientsSuite) TestAConnectorWithoutOAuth2CodeRefusesEachFieldOfACl
 	}
 }
 
-// A put that left out the signing secret used to replace the stored record with one that has
-// none, and every event of the app answered 404 from then on.
+// A put of the provider app alone over a record that holds its signing secret is refused, since it
+// would erase the secret and the events of the app would answer 401.
 func (s *OAuthClientsSuite) TestAProviderAppPutWithoutItsSigningSecretKeepsTheStoredOne() {
+	s.servePublicURL()
 	app, signing := "line-"+s.utils.uuid(), "whsec_"+s.utils.uuid()
-	s.put("linq", ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: signing})
+	var created, withSecret ConnectorOAuthClient
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("linq"),
+		ConnectorOAuthClientRequest{ProviderAppID: app}, &created))
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, oauthClientPath("linq"),
+		ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: signing}, &withSecret))
+	s.NotEmpty(created.EventsURL)
+	s.Equal(created.EventsURL, withSecret.EventsURL)
+	before, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "linq")
+	s.Require().NoError(err)
 
 	status, failure := s.serverClient.failureDetail(http.MethodPut, oauthClientPath("linq"),
 		ConnectorOAuthClientRequest{ProviderAppID: app})
 
-	noEvents := `the connector with ID "linq" gets no events without this field: send it`
+	kept := `the connector with ID "linq" has a signing secret that this put would erase: send signing_secret to replace it`
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "validation_failed", DocURL: "https://getstream.io/agents/docs/api/errors/#validation_failed",
-		Message:         "validation failed: " + noEvents + " (body.signing_secret)",
-		ExceptionFields: map[string]string{"signing_secret": noEvents},
+		Message:         "validation failed: " + kept + " (body.signing_secret)",
+		ExceptionFields: map[string]string{"signing_secret": kept},
 	}, failure)
-	_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", app)
+	after, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "linq")
+	s.Require().NoError(err)
+	s.Equal(before, after, "nothing is written")
+	_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", s.eventsIDOf("linq"))
 	s.Require().NoError(err)
 	s.Equal(signing, secret)
+}
+
+// The refusal names the connector of the put, not a fixed one, and a connector without a client
+// is refused the same way.
+func (s *OAuthClientsSuite) TestAProviderAppPutThatWouldEraseTheSigningSecretNamesItsOwnConnector() {
+	app := "profile-" + s.utils.uuid()
+	s.put("telnyx", ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: telnyxSigningSecret})
+
+	status, failure := s.serverClient.failureDetail(http.MethodPut, oauthClientPath("telnyx"),
+		ConnectorOAuthClientRequest{ProviderAppID: app})
+
+	kept := `the connector with ID "telnyx" has a signing secret that this put would erase: send signing_secret to replace it`
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(map[string]string{"signing_secret": kept}, failure.ExceptionFields)
+}
+
+// A put of the provider app alone is refused by the write, and the read that tells why the write
+// was refused can fail. That is a failure of the router, not a client that cannot be replaced.
+func (s *OAuthClientsSuite) TestAProviderAppPutWhoseRefusalCannotBeReadIsAFailure() {
+	app := "line-" + s.utils.uuid()
+	s.put("linq", ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: "whsec_" + s.utils.uuid()})
+	s.failQueries(`"coc"."registration" FROM`)
+
+	status, failure := s.serverClient.failureDetail(http.MethodPut, oauthClientPath("linq"),
+		ConnectorOAuthClientRequest{ProviderAppID: app})
+
+	s.Equal(http.StatusInternalServerError, status)
+	s.Equal("internal_error", failure.Code)
+}
+
+// Only a record that holds a signing secret refuses the put. A record without one takes it, and a
+// put that sends the new secret rotates it.
+func (s *OAuthClientsSuite) TestAProviderAppPutWithoutItsSigningSecretIsTakenWhenNoneIsStored() {
+	app := "line-" + s.utils.uuid()
+	s.put("linq", ConnectorOAuthClientRequest{ProviderAppID: app})
+	events := s.eventsIDOf("linq")
+
+	s.Equal(http.StatusOK, s.serverClient.do(http.MethodPut, oauthClientPath("linq"), ConnectorOAuthClientRequest{ProviderAppID: app}, nil))
+	s.Equal(http.StatusOK, s.serverClient.do(http.MethodPut, oauthClientPath("linq"),
+		ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: "whsec_1"}, nil))
+	s.Equal(http.StatusOK, s.serverClient.do(http.MethodPut, oauthClientPath("linq"),
+		ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: "whsec_2"}, nil))
+
+	s.Equal(events, s.eventsIDOf("linq"))
+	_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", events)
+	s.Require().NoError(err)
+	s.Equal("whsec_2", secret)
+}
+
+// Only a put of the provider app alone is refused. A put that sends a client behaves as before:
+// slack_bot takes the client and its app without the signing secret, and the stored secret is
+// erased.
+func (s *OAuthClientsSuite) TestAClientPutWithoutTheSigningSecretStillReplacesIt() {
+	app := s.slackAppID()
+	s.put("slack_bot", slackApp(app, "old-signing"))
+	events := s.eventsIDOf("slack_bot")
+
+	s.Equal(http.StatusOK, s.serverClient.do(http.MethodPut, oauthClientPath("slack_bot"), slackApp(app, ""), nil))
+
+	_, _, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "slack_bot", events)
+	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
+}
+
+// A put with the signing secret and a put without it run at the same time on a record that has no
+// secret. Either order leaves the secret stored. The put without it answers 200 if it ran first and
+// 400 if the secret was already saved.
+func (s *OAuthClientsSuite) TestAProviderAppPutWithAndWithoutItsSigningSecretNeverEraseTheSecret() {
+	app := "line-" + s.utils.uuid()
+	for round := range 8 {
+		s.put("linq", ConnectorOAuthClientRequest{ProviderAppID: app})
+		signing := fmt.Sprintf("whsec_%d_%s", round, s.utils.uuid())
+		with := s.serverClient.request(http.MethodPut, oauthClientPath("linq"), ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: signing})
+		without := s.serverClient.request(http.MethodPut, oauthClientPath("linq"), ConnectorOAuthClientRequest{ProviderAppID: app})
+		var withStatus, withoutStatus int
+		var withErr, withoutErr error
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			withStatus, withErr = s.statusOf(with)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			withoutStatus, withoutErr = s.statusOf(without)
+		}()
+		close(start)
+		wg.Wait()
+
+		s.Require().NoError(withErr)
+		s.Require().NoError(withoutErr)
+		s.Equal(http.StatusOK, withStatus)
+		s.Contains([]int{http.StatusOK, http.StatusBadRequest}, withoutStatus)
+		_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", s.eventsIDOf("linq"))
+		s.Require().NoError(err, "round %d", round)
+		s.Equal(signing, secret, "round %d: the put without it answered %d", round, withoutStatus)
+		s.Require().Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, oauthClientPath("linq"), nil, nil))
+	}
 }
 
 // The events route finds the app by provider_app_id, so a put without it is refused too.
 func (s *OAuthClientsSuite) TestAProviderAppPutWithoutItsIDIsRefused() {
 	status, failure := s.serverClient.failureDetail(http.MethodPut, oauthClientPath("telnyx"),
-		ConnectorOAuthClientRequest{SigningSecret: "c2lnbmluZw=="})
+		ConnectorOAuthClientRequest{SigningSecret: telnyxSigningSecret})
 
 	noEvents := `the connector with ID "telnyx" gets no events without this field: send it`
 	s.Equal(http.StatusBadRequest, status)
@@ -314,17 +495,17 @@ func (s *OAuthClientsSuite) TestAProviderAppPutWithoutItsIDIsRefused() {
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
 }
 
-// A put with a client and without the signing secret is refused for both, in one answer.
-func (s *OAuthClientsSuite) TestAWhatsAppPutWithAClientAndNoSigningSecretNamesBoth() {
+// A put with a client and without the signing secret is refused for the client alone, since the
+// signing secret may come later.
+func (s *OAuthClientsSuite) TestAWhatsAppPutWithAClientAndNoSigningSecretNamesTheClientOnly() {
 	status, failure := s.serverClient.failureDetail(http.MethodPut, oauthClientPath("whatsapp"),
 		ConnectorOAuthClientRequest{ClientID: "the-apps-client", ProviderAppID: "1" + strings.Repeat("0", 14)})
 
 	unused := `the connector with ID "whatsapp" takes no OAuth client: remove this field`
-	noEvents := `the connector with ID "whatsapp" gets no events without this field: send it`
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "validation_failed", DocURL: "https://getstream.io/agents/docs/api/errors/#validation_failed",
-		Message:         "validation failed: " + unused + " (body.client_id); " + noEvents + " (body.signing_secret)",
-		ExceptionFields: map[string]string{"client_id": unused, "signing_secret": noEvents},
+		Message:         "validation failed: " + unused + " (body.client_id)",
+		ExceptionFields: map[string]string{"client_id": unused},
 	}, failure)
 	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "whatsapp")
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
@@ -332,15 +513,184 @@ func (s *OAuthClientsSuite) TestAWhatsAppPutWithAClientAndNoSigningSecretNamesBo
 
 // A put with only the provider app creates the record, and a second put replaces it.
 func (s *OAuthClientsSuite) TestAProviderAppAloneIsCreatedThenReplaced() {
-	sent := ConnectorOAuthClientRequest{ProviderAppID: "profile-" + s.utils.uuid(), SigningSecret: "c2lnbmluZw=="}
+	sent := ConnectorOAuthClientRequest{ProviderAppID: "profile-" + s.utils.uuid(), SigningSecret: telnyxSigningSecret}
 
 	s.Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("telnyx"), sent, nil))
+	events := s.eventsIDOf("telnyx")
 	sent.SigningSecret = "cm90YXRlZA=="
 	s.Equal(http.StatusOK, s.serverClient.do(http.MethodPut, oauthClientPath("telnyx"), sent, nil))
 
-	_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "telnyx", sent.ProviderAppID)
+	s.Equal(events, s.eventsIDOf("telnyx"), "a rotated secret keeps the events URL")
+	_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "telnyx", events)
 	s.Require().NoError(err)
 	s.Equal("cm90YXRlZA==", secret)
+}
+
+// Linq gives its signing secret only after the events URL is set at Linq, so a put of the provider
+// app alone answers with the record's own events URL, and GET shows the same URL.
+func (s *OAuthClientsSuite) TestAProviderAppPutAloneAnswersWithItsOwnEventsURL() {
+	s.servePublicURL()
+	var answered ConnectorOAuthClient
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("linq"),
+		ConnectorOAuthClientRequest{ProviderAppID: "line-" + s.utils.uuid()}, &answered))
+	var stored StoredConnectorOAuthClient
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, oauthClientPath("linq"), nil, &stored))
+
+	s.Equal(s.eventsURL("linq", s.eventsIDOf("linq")), answered.EventsURL)
+	s.Equal(answered.EventsURL, stored.EventsURL)
+	s.False(stored.HasSigningSecret)
+}
+
+func (s *OAuthClientsSuite) TestPuttingTheSigningSecretLaterKeepsTheEventsURL() {
+	s.servePublicURL()
+	app, signing := "line-"+s.utils.uuid(), "whsec_"+s.utils.uuid()
+	var first, second ConnectorOAuthClient
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("linq"),
+		ConnectorOAuthClientRequest{ProviderAppID: app}, &first))
+
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, oauthClientPath("linq"),
+		ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: signing}, &second))
+
+	s.Equal(s.eventsURL("linq", s.eventsIDOf("linq")), first.EventsURL)
+	s.Equal(first.EventsURL, second.EventsURL)
+	_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", s.eventsIDOf("linq"))
+	s.Require().NoError(err)
+	s.Equal(signing, secret)
+}
+
+// A put that keeps the provider app of a record saved before events ids keeps the record on its
+// provider app URL, so the URL set up at the provider keeps working after a secret rotation.
+func (s *OAuthClientsSuite) TestARecordSavedBeforeEventsIDsKeepsItsProviderAppURL() {
+	s.servePublicURL()
+	legacy := s.providerApp("slack_bot", core.ClientCustomer, "client-secret", "old-signing")
+	legacyURL := s.eventsURL("slack_bot", legacy.ProviderAppID)
+	var before StoredConnectorOAuthClient
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, oauthClientPath("slack_bot"), nil, &before))
+
+	var answered ConnectorOAuthClient
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, oauthClientPath("slack_bot"),
+		slackApp(legacy.ProviderAppID, "rotated-signing"), &answered))
+
+	s.Equal(legacyURL, before.EventsURL)
+	s.Equal(legacyURL, answered.EventsURL)
+	_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "slack_bot", legacy.ProviderAppID)
+	s.Require().NoError(err)
+	s.Equal("rotated-signing", secret)
+}
+
+// A put that changes the provider app of a record saved before events ids moves the record to its
+// own events URL. The old URL stops serving it, and the new one opens the secret put with it.
+func (s *OAuthClientsSuite) TestAPutOfAnotherProviderAppMovesARecordSavedBeforeEventsIDsToItsOwnURL() {
+	s.servePublicURL()
+	legacy := s.providerApp("slack_bot", core.ClientCustomer, "client-secret", "old-signing")
+	moved := s.slackAppID()
+
+	var answered ConnectorOAuthClient
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, oauthClientPath("slack_bot"),
+		slackApp(moved, "new-signing"), &answered))
+
+	events := s.eventsIDOf("slack_bot")
+	s.Equal(s.eventsURL("slack_bot", events), answered.EventsURL)
+	for _, old := range []string{legacy.ProviderAppID, moved} {
+		_, _, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "slack_bot", old)
+		s.ErrorIs(err, store.ErrNoConnectorOAuthClient, old)
+	}
+	record, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "slack_bot", events)
+	s.Require().NoError(err)
+	s.Equal("new-signing", secret)
+	s.Equal(moved, record.ProviderAppID)
+}
+
+// A put without provider_app_id leaves the record without an events URL, and a later put of a
+// provider app gets a new one.
+func (s *OAuthClientsSuite) TestAPutWithoutTheProviderAppClearsTheEventsURL() {
+	s.servePublicURL()
+	app := s.slackAppID()
+	var first, cleared, again ConnectorOAuthClient
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("slack_bot"), slackApp(app, ""), &first))
+
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, oauthClientPath("slack_bot"), slackApp("", ""), &cleared))
+	var stored StoredConnectorOAuthClient
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, oauthClientPath("slack_bot"), nil, &stored))
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, oauthClientPath("slack_bot"), slackApp(app, ""), &again))
+
+	s.Empty(cleared.EventsURL)
+	s.Empty(stored.EventsURL)
+	s.NotEmpty(first.EventsURL)
+	s.NotEmpty(again.EventsURL)
+	s.NotEqual(first.EventsURL, again.EventsURL)
+}
+
+// github gets no events from the app's own provider app, so its record shows no events URL.
+func (s *OAuthClientsSuite) TestARecordOfAConnectorThatGetsNoEventsHasNoEventsURL() {
+	s.servePublicURL()
+	sent := confidentialClient("secret")
+	sent.ProviderAppID = s.slackAppID()
+	var answered ConnectorOAuthClient
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("github"), sent, &answered))
+	var stored StoredConnectorOAuthClient
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, oauthClientPath("github"), nil, &stored))
+
+	s.Equal(sent.ProviderAppID, stored.ProviderAppID)
+	s.Empty(answered.EventsURL)
+	s.Empty(stored.EventsURL)
+}
+
+// github gets no events from the app's own provider app, but its record still gets an events id,
+// so no record of any connector is held by the app that named its provider app first.
+func (s *OAuthClientsSuite) TestARecordOfAConnectorThatGetsNoEventsGetsAnEventsID() {
+	sent := confidentialClient("secret")
+	sent.ProviderAppID = s.slackAppID()
+
+	s.put("github", sent)
+
+	record, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "github")
+	s.Require().NoError(err)
+	s.Equal(sent.ProviderAppID, record.ProviderAppID)
+	s.Len(record.EventsID, 26)
+}
+
+// Two apps may save the same provider app id of a connector that gets no events too: both answer
+// 201, without an events URL, and each record holds its own events id.
+func (s *OAuthClientsSuite) TestTwoAppsSaveTheSameProviderAppOfAConnectorThatGetsNoEvents() {
+	s.servePublicURL()
+	sent := confidentialClient("secret")
+	sent.ProviderAppID = s.slackAppID()
+	var first, second ConnectorOAuthClient
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("github"), sent, &first))
+	firstID := s.eventsIDOf("github")
+	s.useApp(s.data.createApp())
+
+	status := s.serverClient.do(http.MethodPut, oauthClientPath("github"), sent, &second)
+
+	s.Equal(http.StatusCreated, status)
+	s.Equal(sent.ProviderAppID, second.ProviderAppID)
+	s.Empty(first.EventsURL)
+	s.Empty(second.EventsURL)
+	s.NotEqual(firstID, s.eventsIDOf("github"))
+}
+
+func (s *OAuthClientsSuite) TestAProviderAppAloneIsRefusedForAConnectorThatGetsNoEvents() {
+	status, failure := s.serverClient.failure(http.MethodPut, oauthClientPath("github"),
+		ConnectorOAuthClientRequest{ProviderAppID: s.slackAppID()})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(`client_id must not be empty: for a connector that does not use "oauth2_code", `+
+		"you can set only provider_app_id and signing_secret", failure)
+	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "github")
+	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
+}
+
+// Only the router makes an events id, so a put that names one is refused.
+func (s *OAuthClientsSuite) TestAPutCannotNameItsEventsID() {
+	for _, name := range []string{"events_id", "events_url"} {
+		status := s.serverClient.do(http.MethodPut, oauthClientPath("linq"),
+			map[string]string{"provider_app_id": "line-" + s.utils.uuid(), name: rand.Text()}, nil)
+
+		s.Equal(http.StatusBadRequest, status, name)
+		_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "linq")
+		s.ErrorIs(err, store.ErrNoConnectorOAuthClient, name)
+	}
 }
 
 // A put without client_id on an oauth2_code connector still answers with the same 400.
@@ -451,6 +801,144 @@ func (s *OAuthClientsSuite) TestAnAppMarkedInternalSavesTheInternalConnectorsCli
 		confidentialClient("secret-"+s.utils.uuid()), &created))
 	s.Equal(ConnectorClientRegistrationMethod(core.ClientCustomer), created.Registration)
 	s.Equal("the-apps-client", created.ClientID)
+}
+
+// The record of an internal connector stays readable after the app loses internal_connectors, as
+// it was before events URLs.
+func (s *OAuthClientsSuite) TestReadingARecordOfAConnectorTheAppNoLongerSeesStillAnswers() {
+	s.servePublicURL()
+	app := s.slackAppID()
+	_, err := s.store.GlobalDB().ExecContext(context.Background(), `INSERT INTO connector_oauth_clients
+    (customer_id, connector_id, registration, client_id, provider_app_id) VALUES (?, ?, 'customer', 'the-apps-client', ?)`,
+		s.customerID(), internaltest.ID, app)
+	s.Require().NoError(err)
+
+	var stored StoredConnectorOAuthClient
+	status := s.serverClient.do(http.MethodGet, oauthClientPath(internaltest.ID), nil, &stored)
+
+	s.Equal(http.StatusOK, status)
+	s.Equal(app, stored.ProviderAppID)
+	s.Empty(stored.EventsURL)
+	s.Empty(s.eventsURLUnreadLines(internaltest.ID), "an app that cannot see the connector is no failure")
+}
+
+// A GET read no connector before events URLs, so one that cannot be read still answers the record.
+// Every record with a provider app saved by this release has an events id, so the record keeps its events URL.
+// The router logs the failure once.
+func (s *OAuthClientsSuite) TestReadingTheClientWhenTheConnectorCannotBeReadStillAnswersItsEventsURL() {
+	s.servePublicURL()
+	app := "line-" + s.utils.uuid()
+	s.put("linq", ConnectorOAuthClientRequest{ProviderAppID: app})
+	eventsURL := s.eventsURL("linq", s.eventsIDOf("linq"))
+	s.failQueries(`FROM "connector_definitions"`)
+
+	var stored StoredConnectorOAuthClient
+	status := s.serverClient.do(http.MethodGet, oauthClientPath("linq"), nil, &stored)
+
+	s.Equal(http.StatusOK, status)
+	s.Equal(app, stored.ProviderAppID)
+	s.Equal(eventsURL, stored.EventsURL)
+	logged := s.eventsURLUnreadLines("linq")
+	s.Require().Len(logged, 1)
+	s.Contains(logged[0], "level=WARN")
+}
+
+// A record saved before events ids may be of a connector that gets no events, so when the connector
+// cannot be read its GET answers as before events URLs: without one. The router logs the failure
+// once.
+func (s *OAuthClientsSuite) TestReadingARecordSavedBeforeEventsIDsWhenTheConnectorCannotBeReadAnswersWithoutItsEventsURL() {
+	s.servePublicURL()
+	app := "line-" + s.utils.uuid()
+	s.savedBeforeEventsIDs("linq", "", app, "whsec_saved")
+	s.failQueries(`FROM "connector_definitions"`)
+
+	var stored StoredConnectorOAuthClient
+	status := s.serverClient.do(http.MethodGet, oauthClientPath("linq"), nil, &stored)
+
+	s.Equal(http.StatusOK, status)
+	s.Equal(app, stored.ProviderAppID)
+	s.True(stored.HasSigningSecret)
+	s.Empty(stored.EventsURL)
+	logged := s.eventsURLUnreadLines("linq")
+	s.Require().Len(logged, 1)
+	s.Contains(logged[0], "level=WARN")
+}
+
+// A record of a connector that gets no events has an events id like every record saved by this
+// release, so when the connector cannot be read its GET answers the events URL of that id. The
+// router logs the failure once.
+func (s *OAuthClientsSuite) TestReadingAClientOfAConnectorThatGetsNoEventsWhenTheConnectorCannotBeReadAnswersItsEventsURL() {
+	s.servePublicURL()
+	sent := confidentialClient("secret")
+	sent.ProviderAppID = s.slackAppID()
+	s.put("github", sent)
+	eventsURL := s.eventsURL("github", s.eventsIDOf("github"))
+	s.failQueries(`FROM "connector_definitions"`)
+
+	var stored StoredConnectorOAuthClient
+	status := s.serverClient.do(http.MethodGet, oauthClientPath("github"), nil, &stored)
+
+	s.Equal(http.StatusOK, status)
+	s.Equal(sent.ProviderAppID, stored.ProviderAppID)
+	s.Equal(eventsURL, stored.EventsURL)
+	s.Len(s.eventsURLUnreadLines("github"), 1)
+}
+
+// A record that names no provider app has no events URL, so reading it needs no connector.
+func (s *OAuthClientsSuite) TestReadingAClientWithoutAProviderAppNeedsNoConnectorRead() {
+	s.servePublicURL()
+	s.put("github", confidentialClient("secret-"+s.utils.uuid()))
+	s.failQueries(`FROM "connector_definitions"`)
+
+	var stored StoredConnectorOAuthClient
+	status := s.serverClient.do(http.MethodGet, oauthClientPath("github"), nil, &stored)
+
+	s.Equal(http.StatusOK, status)
+	s.Equal("github", stored.ConnectorID)
+	s.Empty(stored.EventsURL)
+	s.Empty(s.eventsURLUnreadLines("github"))
+}
+
+// Every GET of a record with a provider app reads the connector again while the store is down, so the
+// line logs once a minute for each app, and another app's GET still logs its own.
+func (s *OAuthClientsSuite) TestTheLineOfAConnectorThatCannotBeReadIsLoggedOncePerApp() {
+	first, second := s.data.createApp(), s.data.createApp()
+	for _, app := range []testApp{first, second} {
+		s.useApp(app)
+		s.put("linq", ConnectorOAuthClientRequest{ProviderAppID: "line-" + s.utils.uuid()})
+	}
+	s.failQueries(`FROM "connector_definitions"`)
+
+	for _, app := range []testApp{first, first, first, second, second} {
+		s.useApp(app)
+		s.Equal(http.StatusOK, s.serverClient.do(http.MethodGet, oauthClientPath("linq"), nil, nil))
+	}
+
+	s.useApp(first)
+	s.Len(s.eventsURLUnreadLines("linq"), 1)
+	s.useApp(second)
+	s.Len(s.eventsURLUnreadLines("linq"), 1)
+}
+
+// A caller that hangs up while the connector is read is no failure of the router: nothing is logged,
+// and the minute of its line is not used up, so a GET that fails afterwards logs.
+func (s *OAuthClientsSuite) TestACallerThatHangsUpOnTheConnectorReadIsNotLogged() {
+	s.servePublicURL()
+	s.put("linq", ConnectorOAuthClientRequest{ProviderAppID: "line-" + s.utils.uuid()})
+	ctx, hangUp := context.WithCancel(s.T().Context())
+	s.hangUpOnQuery(`FROM "connector_definitions"`, hangUp)
+	request := httptest.NewRequestWithContext(ctx, http.MethodGet, s.serverClient.requestURL("", oauthClientPath("linq")), nil)
+	request.Header = s.serverClient.header
+	answer := httptest.NewRecorder()
+
+	s.server.Config.Handler.ServeHTTP(answer, request)
+
+	s.Equal(http.StatusOK, answer.Code)
+	s.Empty(s.eventsURLUnreadLines("linq"))
+	s.failing.hangUp.Store(nil)
+	s.failQueries(`FROM "connector_definitions"`)
+	s.Equal(http.StatusOK, s.serverClient.do(http.MethodGet, oauthClientPath("linq"), nil, nil))
+	s.Len(s.eventsURLUnreadLines("linq"), 1)
 }
 
 func (s *OAuthClientsSuite) TestAnAppNotMarkedInternalCannotSaveTheInternalConnectorsClient() {
@@ -927,6 +1415,74 @@ func (s *OAuthClientsSuite) providerApp(connector string, registration core.Clie
 	return *record
 }
 
+// savedBeforeEventsIDs writes a record of the current app as it was saved before events ids: with
+// no events id, as the store takes a put that names none.
+func (s *OAuthClientsSuite) savedBeforeEventsIDs(connector, clientID, providerApp, signing string) {
+	record := &store.ConnectorOAuthClient{CustomerID: s.customerID(), ConnectorID: connector,
+		Registration: core.ClientCustomer, ClientID: clientID, ProviderAppID: providerApp}
+	if signing != "" {
+		var err error
+		record.SigningSecretSealed, err = s.sealer.SealWithAAD(signing, providerAppAAD(record.CustomerID, connector, providerApp))
+		s.Require().NoError(err)
+		record.SigningKEKVersion = s.sealer.CurrentVersion()
+	}
+	_, err := s.store.ConnectorOAuthClients.Upsert(context.Background(), record)
+	s.Require().NoError(err)
+}
+
+// telnyxSigningSecret is the base64 text of a signing secret a telnyx record takes.
+const telnyxSigningSecret = "c2lnbmluZw=="
+
+var maskedAnswerParts = regexp.MustCompile(`"(created_at|updated_at|duration)":"[^"]*"|/[A-Z2-7]{26}"|"provider_app_id":"[^"]*"|"connector_id":"[^"]*"|app_[0-9a-f-]+|line-[0-9a-f-]+|A[0-9A-F]{32}`)
+
+// answersOfPuts runs the steps as a new app, after a setup of that app's own record, each with the
+// provider app id id. It returns the answer to each step and to the GET after it, with the ids masked.
+func (s *OAuthClientsSuite) answersOfPuts(connector string, setup func(), steps []ConnectorOAuthClientRequest, id string) []string {
+	s.useApp(s.data.createApp())
+	if setup != nil {
+		setup()
+	}
+	var answers []string
+	for _, step := range steps {
+		step.ProviderAppID = id
+		status, body := s.serverClient.call(http.MethodPut, oauthClientPath(connector), step)
+		var got ConnectorOAuthClient
+		_ = json.Unmarshal(body, &got)
+		if got.EventsURL != "" {
+			s.False(strings.HasSuffix(got.EventsURL, "/"+id), "events_url ends in the provider app id: %s", got.EventsURL)
+		}
+		answers = append(answers, http.StatusText(status)+" "+maskedAnswerParts.ReplaceAllString(string(body), "X"))
+		status, body = s.serverClient.call(http.MethodGet, oauthClientPath(connector), nil)
+		answers = append(answers, "GET "+http.StatusText(status)+" "+maskedAnswerParts.ReplaceAllString(string(body), "X"))
+	}
+	return answers
+}
+
+// eventsURLUnreadLines are the lines saying the router could not read connector to give the events
+// URL of the test app's record. Tests run in parallel and share the log, so lines of other apps are
+// left out.
+func (s *OAuthClientsSuite) eventsURLUnreadLines(connector string) []string {
+	var found []string
+	for _, line := range s.logged.linesOfConnector(eventsURLUnreadLog, connector) {
+		if strings.Contains(line, " app_id="+s.customerID()+" ") {
+			found = append(found, line)
+		}
+	}
+	return found
+}
+
+// statusOf sends request and returns the status of its answer. It asserts nothing, so it may run
+// off the test's goroutine.
+func (s *OAuthClientsSuite) statusOf(request *http.Request) (int, error) {
+	response, err := s.server.Client().Do(request)
+	if err != nil {
+		return 0, err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(io.Discard, response.Body)
+	return response.StatusCode, err
+}
+
 // put is the app's backend putting its own client for connector.
 func (s *OAuthClientsSuite) put(connector string, client ConnectorOAuthClientRequest) {
 	status, payload := s.serverClient.call(http.MethodPut, oauthClientPath(connector), client)
@@ -1013,6 +1569,39 @@ func githubManifest() core.ResolvedManifest {
 	return core.ResolvedManifest{ConnectorID: "github", Builtin: true, Client: core.ClientPolicy{Env: "GITHUB"}}
 }
 
+// servePublicURL gives the router the test's server as ROUTER_PUBLIC_URL for one test.
+func (s *RouterSuite) servePublicURL() {
+	public := s.router.publicURL
+	s.T().Cleanup(func() { s.router.publicURL = public })
+	s.router.publicURL = s.server.URL
+}
+
+// eventsRoute is the part of an events URL after the provider app path, for a record of connector
+// whose URL ends in last. Every events URL and path the tests use is built from it.
+func eventsRoute(connector, last string) string {
+	return connector + "/" + last
+}
+
+// eventsPath is the path of the events URL of a record of connector whose URL ends in last.
+func eventsPath(connector, last string) string {
+	return providerAppEventsPath + eventsRoute(connector, last)
+}
+
+// eventsURL is the events URL the test's router answers for a record of connector. The URL ends in
+// last.
+func (s *RouterSuite) eventsURL(connector, last string) string {
+	return s.server.URL + eventsPath(connector, last)
+}
+
+// eventsIDOf is the events id the test's app's record for the connector holds, the last segment
+// of the record's events URL.
+func (s *RouterSuite) eventsIDOf(connector string) string {
+	record, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), connector)
+	s.Require().NoError(err)
+	s.Require().True(store.IsEventsID(record.EventsID), "the put gave the record an events id")
+	return record.EventsID
+}
+
 func oauthClientPath(connector string) string {
 	return "/v1/agents/connectors/" + connector + "/oauth-client"
 }
@@ -1066,7 +1655,7 @@ func (s *OAuthClientsOffSuite) TestThePutAnswersAsBeforeAndStoresNothing() {
 	}
 	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "slack_bot")
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
-	s.Equal(http.StatusNotFound, s.unauthenticatedClient.do(http.MethodPost, providerAppEventsPath+"slack_bot/"+app,
+	s.Equal(http.StatusNotFound, s.unauthenticatedClient.do(http.MethodPost, eventsPath("slack_bot", app),
 		map[string]string{"type": "url_verification", "challenge": "c"}, nil))
 }
 
@@ -1090,14 +1679,14 @@ func (s *OAuthClientsOffSuite) TestATelnyxAccountAndItsEventsAnswerAsOnBase() {
 	app := "profile-" + s.utils.uuid()
 
 	status, body := s.serverClient.call(http.MethodPut, oauthClientPath("telnyx"),
-		ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: "c2lnbmluZw=="})
+		ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: telnyxSigningSecret})
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Contains(string(body), `"error":{"message":"validation failed: expected required property client_id to be present (body)","type":"invalid_request","code":"validation_failed","doc_url":"https://getstream.io/agents/docs/api/errors/#validation_failed","exception_fields":{"client_id":"Enter a value."}}}`)
 	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "telnyx")
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
 
-	request, err := http.NewRequest(http.MethodPost, s.server.URL+providerAppEventsPath+"telnyx/"+app,
+	request, err := http.NewRequest(http.MethodPost, s.eventsURL("telnyx", app),
 		strings.NewReader(`{"data":{"event_type":"message.received"}}`))
 	s.Require().NoError(err)
 	request.Header.Set("Content-Type", "application/json")
@@ -1128,7 +1717,7 @@ func (s *OAuthClientsOffSuite) TestAWhatsAppAppItsEventsAndItsHandshakeAnswerAsO
 	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "whatsapp")
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
 
-	route := s.server.URL + providerAppEventsPath + "whatsapp/" + app
+	route := s.eventsURL("whatsapp", app)
 	answer := func(method, target string, payload io.Reader) (*http.Response, string) {
 		request, err := http.NewRequest(method, target, payload)
 		s.Require().NoError(err)
@@ -1168,7 +1757,7 @@ func (s *OAuthClientsOffSuite) TestAStoredWhatsAppAppIsStillAnsweredAsOnBaseByTh
 
 	s.Require().NoError(err)
 
-	response, err := http.Get(s.server.URL + providerAppEventsPath + "whatsapp/" + app + "?hub.mode=subscribe&hub.verify_token=" + app + "&hub.challenge=987")
+	response, err := http.Get(s.eventsURL("whatsapp", app) + "?hub.mode=subscribe&hub.verify_token=" + app + "&hub.challenge=987")
 	s.Require().NoError(err)
 	defer response.Body.Close()
 	read, err := io.ReadAll(response.Body)
@@ -1187,7 +1776,7 @@ func (s *OAuthClientsOffSuite) TestARecordsOwnEventsURLAnswersAsTheProviderAppUR
 	}
 	_, err := s.store.ConnectorOAuthClients.Upsert(context.Background(), record)
 	s.Require().NoError(err)
-	route := s.server.URL + providerAppEventsPath + "whatsapp/" + record.EventsID
+	route := s.eventsURL("whatsapp", record.EventsID)
 	answer := func(method, target string) (int, string) {
 		request, err := http.NewRequest(method, target, strings.NewReader(`{"object":"whatsapp_business_account","entry":[]}`))
 		s.Require().NoError(err)
@@ -1220,6 +1809,6 @@ func (s *OAuthClientsOffSuite) TestALinqAccountIsNotStoredAndItsEventsRouteTakes
 	s.Contains(string(body), `"code":"not_configured"`)
 	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "linq")
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
-	s.Equal(http.StatusNotFound, s.unauthenticatedClient.do(http.MethodPost, providerAppEventsPath+"linq/"+app,
+	s.Equal(http.StatusNotFound, s.unauthenticatedClient.do(http.MethodPost, eventsPath("linq", app),
 		map[string]string{"event_type": "message.received"}, nil))
 }

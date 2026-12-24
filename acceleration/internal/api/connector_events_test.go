@@ -534,24 +534,25 @@ func (s *ConnectorEventsSuite) deliver(connector string, request *http.Request) 
 // deliverToApp sends request to the events route of the slack app appID, as Slack does for an
 // app's own Slack app.
 func (s *ConnectorEventsSuite) deliverToApp(appID string, request *http.Request) (int, string) {
-	status, answer, _ := s.post(providerAppEventsPath+"slack/"+appID, request)
+	status, answer, _ := s.post(eventsPath("slack", appID), request)
 	return status, answer
 }
 
 // ownSlackApp is the test app's own Slack app for slack, put as its backend puts it: a client,
-// the app's id and the secret Slack signs the app's events with.
-func (s *RouterSuite) ownSlackApp() (appID, signingSecret string) {
+// the app's id and the secret Slack signs the app's events with. It returns the last segment of
+// the app's events URL and the secret.
+func (s *RouterSuite) ownSlackApp() (events, signingSecret string) {
 	return s.ownSlackAppOf("slack", ownSlackClient, "client-secret")
 }
 
 // ownSlackAppOf does what ownSlackApp does, for connector, with the OAuth client clientID and its secret.
-func (s *RouterSuite) ownSlackAppOf(connector, clientID, clientSecret string) (appID, signingSecret string) {
-	appID = "A" + strings.ToUpper(strings.ReplaceAll(s.utils.uuid(), "-", ""))
+func (s *RouterSuite) ownSlackAppOf(connector, clientID, clientSecret string) (events, signingSecret string) {
+	appID := "A" + strings.ToUpper(strings.ReplaceAll(s.utils.uuid(), "-", ""))
 	signingSecret = "synthetic-own-app-signing-" + s.utils.uuid()
 	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath(connector), ConnectorOAuthClientRequest{
 		ClientID: clientID, ClientSecret: clientSecret, ProviderAppID: appID, SigningSecret: signingSecret,
 	}, nil))
-	return appID, signingSecret
+	return s.eventsIDOf(connector), signingSecret
 }
 
 func (s *RouterSuite) post(path string, request *http.Request) (int, string, http.Header) {

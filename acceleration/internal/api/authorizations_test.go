@@ -3358,16 +3358,20 @@ func (l *lockedLog) lines(message, connection string) []string {
 	return found
 }
 
-// gaveUpReading are the lines of l that say a delete of connector gave up reading its grants.
-func (l *lockedLog) gaveUpReading(connector string) []string {
+// linesOfConnector are the lines of l with message that name connector.
+func (l *lockedLog) linesOfConnector(message, connector string) []string {
 	var found []string
 	for line := range strings.Lines(l.String()) {
-		if strings.Contains(line, `msg="a connector delete gave up reading the connector's grants"`) &&
-			strings.Contains(line, " connector="+connector+" ") {
+		if strings.Contains(line, `msg="`+message+`"`) && strings.Contains(line, " connector="+connector+" ") {
 			found = append(found, line)
 		}
 	}
 	return found
+}
+
+// gaveUpReading are the lines of l that say a delete of connector gave up reading its grants.
+func (l *lockedLog) gaveUpReading(connector string) []string {
+	return l.linesOfConnector("a connector delete gave up reading the connector's grants", connector)
 }
 
 // accessLine is the access line of the request sent under requestID. It is logged once the answer

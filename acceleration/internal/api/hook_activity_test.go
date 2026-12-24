@@ -168,9 +168,9 @@ func (s *EventForwardingSuite) TestAProviderAppsEventIsCountedUnderItsCustomer()
 	body := s.interaction(`{"type":"block_actions","team":{"id":"` + s.workspace + `"},"user":{"id":"U0000ALICE"},` +
 		`"trigger_id":"synthetic.trigger","actions":[]}`)
 
-	forged, _, _ := s.slack.DeliverInteraction(s.eventsURL(), "not the app's secret", body)
+	forged, _, _ := s.slack.DeliverInteraction(s.slackBotEventsURL(), "not the app's secret", body)
 	s.Require().Equal(http.StatusUnauthorized, forged)
-	signed, _, _ := s.slack.DeliverInteraction(s.eventsURL(), s.secret, body)
+	signed, _, _ := s.slack.DeliverInteraction(s.slackBotEventsURL(), s.secret, body)
 	s.Require().Equal(http.StatusOK, signed)
 
 	s.Equal(int64(0), s.countedOnce(activity.AreaHooksIn, store.AuditSourceAPI).refused)

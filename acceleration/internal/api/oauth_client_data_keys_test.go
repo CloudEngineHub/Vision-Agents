@@ -112,7 +112,7 @@ func (s *OAuthClientDataKeysSuite) TestTheEventsRoutesOpenASigningSecretUnderThe
 	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
 	mac := hmac.New(sha256.New, []byte("signing-secret"))
 	mac.Write([]byte("v0:" + timestamp + ":" + body))
-	event := httptest.NewRequest(http.MethodPost, providerAppEventsPath+"slack_bot/"+slackApp, strings.NewReader(body))
+	event := httptest.NewRequest(http.MethodPost, eventsPath("slack_bot", slackApp), strings.NewReader(body))
 	event.Header.Set("Content-Type", "application/json")
 	event.Header.Set("X-Slack-Request-Timestamp", timestamp)
 	event.Header.Set("X-Slack-Signature", "v0="+hex.EncodeToString(mac.Sum(nil)))
@@ -121,7 +121,9 @@ func (s *OAuthClientDataKeysSuite) TestTheEventsRoutesOpenASigningSecretUnderThe
 	s.Equal(http.StatusOK, answer.Code, answer.Body.String())
 	s.Equal("slack-challenge", answer.Body.String())
 
-	handshake := httptest.NewRequest(http.MethodGet, providerAppEventsPath+"whatsapp/"+whatsappApp+
+	whatsappRecord, err := s.db.ConnectorOAuthClients.Get(s.T().Context(), s.app, "whatsapp")
+	s.Require().NoError(err)
+	handshake := httptest.NewRequest(http.MethodGet, eventsPath("whatsapp", whatsappRecord.EventsID)+
 		"?hub.mode=subscribe&hub.verify_token="+whatsappApp+"&hub.challenge=1158201444", nil)
 	answer = httptest.NewRecorder()
 	server.Handler().ServeHTTP(answer, handshake)
@@ -165,27 +167,27 @@ func (s *OAuthClientDataKeysSuite) TestAVerifiedEventOnAConnectorsOwnRouteIsAnsw
 // An unsigned request on the public route must not make the router create the app's data key
 // or rewrite the row: only a request that verified moves the signing secret.
 func (s *OAuthClientDataKeysSuite) TestAnUnsignedEventMovesNothingAndAVerifiedOneMovesTheSigningSecret() {
-	providerApp := s.put(nil, "client-secret", "signing-secret")
+	events := s.put(nil, "client-secret", "signing-secret")
 	before := s.row()
 	keys := s.keys(true)
 	server := s.eventsServer(keys)
 	wraps := s.kms.Wraps()
 
-	s.Equal(http.StatusUnauthorized, s.postEvent(server, providerApp, []byte("not-the-secret")).Code)
-	handshake := httptest.NewRequest(http.MethodGet, providerAppEventsPath+"slack_bot/"+providerApp, nil)
+	s.Equal(http.StatusUnauthorized, s.postEvent(server, events, []byte("not-the-secret")).Code)
+	handshake := httptest.NewRequest(http.MethodGet, eventsPath("slack_bot", events), nil)
 	server.Handler().ServeHTTP(httptest.NewRecorder(), handshake)
 
 	s.Equal(before, s.row())
 	s.Equal(wraps, s.kms.Wraps(), "no data key was created")
 
-	s.Equal(http.StatusOK, s.postEvent(server, providerApp, []byte("signing-secret")).Code)
+	s.Equal(http.StatusOK, s.postEvent(server, events, []byte("signing-secret")).Code)
 	s.Equal(new(1), s.row().SigningSecretDataKeyVersion)
 	s.Nil(s.row().SecretDataKeyVersion, "the client secret moves on its own use")
 }
 
 func (s *OAuthClientDataKeysSuite) TestAPutSealsBothSecretsUnderTheAppsDataKey() {
 	keys := s.keys(true)
-	providerApp := s.put(keys, "client-secret", "signing-secret")
+	events := s.put(keys, "client-secret", "signing-secret")
 
 	row := s.row()
 	s.Equal(new(1), row.SecretDataKeyVersion)
@@ -197,7 +199,7 @@ func (s *OAuthClientDataKeysSuite) TestAPutSealsBothSecretsUnderTheAppsDataKey()
 	clientOpens, signingOpens := s.kekOpens()
 
 	s.Equal("client-secret", s.lookup(keys).Secret)
-	_, signing, err := s.useProviderApp(s.sealer, keys, "slack_bot", providerApp)
+	_, signing, err := s.useProviderApp(s.sealer, keys, "slack_bot", events)
 	s.Require().NoError(err)
 	s.Equal("signing-secret", signing)
 	s.Equal(row, s.row(), "a use of a secret under the data key rewrites nothing")
@@ -208,14 +210,14 @@ func (s *OAuthClientDataKeysSuite) TestAPutSealsBothSecretsUnderTheAppsDataKey()
 // fails here.
 func (s *OAuthClientDataKeysSuite) TestASecretSealedUnderTheDataKeyIsBoundToItsKindAppAndRow() {
 	key := appkeystest.AddKey(s.T(), s.db, s.kms, s.app, 1)
-	providerApp := s.put(s.keys(true), "client-secret", "signing-secret")
+	s.put(s.keys(true), "client-secret", "signing-secret")
 	row := s.row()
 
 	s.Equal("client-secret", s.openUnder(key, row.SecretSealed, clientSecretKind,
 		fmt.Appendf(nil, "accelerate:connector-oauth-client:v1:%d:%s:9:slack_bot", len(s.app), s.app)))
 	s.Equal("signing-secret", s.openUnder(key, row.SigningSecretSealed, signingSecretKind,
 		fmt.Appendf(nil, "accelerate:connector-provider-app-signing-secret:v1:%d:%s:9:slack_bot:%d:%s",
-			len(s.app), s.app, len(providerApp), providerApp)))
+			len(s.app), s.app, len(row.ProviderAppID), row.ProviderAppID)))
 }
 
 func (s *OAuthClientDataKeysSuite) TestTheRoutersAppsAreSealedUnderTheAppsDataKey() {
@@ -231,12 +233,12 @@ func (s *OAuthClientDataKeysSuite) TestTheRoutersAppsAreSealedUnderTheAppsDataKe
 }
 
 func (s *OAuthClientDataKeysSuite) TestARouterKeySecretMovesUnderTheDataKeyOnItsFirstUseAndCountsOnce() {
-	providerApp := s.put(nil, "client-secret", "signing-secret")
+	events := s.put(nil, "client-secret", "signing-secret")
 	keys := s.keys(true)
 	clientOpens, signingOpens := s.kekOpens()
 
 	s.Equal("client-secret", s.lookup(keys).Secret)
-	_, signing, err := s.useProviderApp(s.sealer, keys, "slack_bot", providerApp)
+	_, signing, err := s.useProviderApp(s.sealer, keys, "slack_bot", events)
 	s.Require().NoError(err)
 	s.Equal("signing-secret", signing)
 
@@ -248,7 +250,7 @@ func (s *OAuthClientDataKeysSuite) TestARouterKeySecretMovesUnderTheDataKeyOnIts
 	s.Equal(1, row.KEKVersion)
 	s.Equal(1, row.SigningKEKVersion)
 	s.Equal("client-secret", s.lookup(keys).Secret)
-	_, signing, err = s.useProviderApp(s.sealer, keys, "slack_bot", providerApp)
+	_, signing, err = s.useProviderApp(s.sealer, keys, "slack_bot", events)
 	s.Require().NoError(err)
 	s.Equal("signing-secret", signing)
 	s.Equal(clientOpens+1, appkeystest.KEKOpens(s.T(), clientSecretKind), "the second use opens under the data key")
@@ -258,7 +260,7 @@ func (s *OAuthClientDataKeysSuite) TestARouterKeySecretMovesUnderTheDataKeyOnIts
 // Before sealing is on, the routers only learn to open data-key secrets (README, step 2), so
 // a use moves nothing and warns about nothing.
 func (s *OAuthClientDataKeysSuite) TestWithSealingOffAUseMovesNothing() {
-	providerApp := s.put(nil, "client-secret", "signing-secret")
+	events := s.put(nil, "client-secret", "signing-secret")
 	before := s.row()
 	keys := s.keys(false)
 	// The suite runs before the package's parallel suites start, so no other test logs here.
@@ -268,7 +270,7 @@ func (s *OAuthClientDataKeysSuite) TestWithSealingOffAUseMovesNothing() {
 	s.T().Cleanup(func() { slog.SetDefault(previous) })
 
 	s.Equal("client-secret", s.lookup(keys).Secret)
-	_, _, err := s.useProviderApp(s.sealer, keys, "slack_bot", providerApp)
+	_, _, err := s.useProviderApp(s.sealer, keys, "slack_bot", events)
 	s.Require().NoError(err)
 
 	s.Equal(before, s.row())
@@ -279,7 +281,7 @@ func (s *OAuthClientDataKeysSuite) TestWithSealingOffAUseMovesNothing() {
 // key versions 1 and 1, the secrets open under the router's key with these AADs, and a use
 // under the current key version rewrites nothing.
 func (s *OAuthClientDataKeysSuite) TestWithoutDataKeysTheSecretsAreSealedAndOpenedAsBefore() {
-	providerApp := s.put(nil, "client-secret", "signing-secret")
+	events := s.put(nil, "client-secret", "signing-secret")
 
 	row := s.row()
 	s.Equal(1, row.KEKVersion)
@@ -292,11 +294,11 @@ func (s *OAuthClientDataKeysSuite) TestWithoutDataKeysTheSecretsAreSealedAndOpen
 	s.Equal("client-secret", secret)
 	signing, err := s.sealer.OpenWithAADVersion(row.SigningSecretSealed,
 		fmt.Appendf(nil, "accelerate:connector-provider-app-signing-secret:v1:%d:%s:9:slack_bot:%d:%s",
-			len(s.app), s.app, len(providerApp), providerApp), 1)
+			len(s.app), s.app, len(row.ProviderAppID), row.ProviderAppID), 1)
 	s.Require().NoError(err)
 	s.Equal("signing-secret", signing)
 	s.Equal("client-secret", s.lookup(nil).Secret)
-	_, signing, err = s.useProviderApp(s.sealer, nil, "slack_bot", providerApp)
+	_, signing, err = s.useProviderApp(s.sealer, nil, "slack_bot", events)
 	s.Require().NoError(err)
 	s.Equal("signing-secret", signing)
 	s.Equal(row, s.row())
@@ -305,7 +307,7 @@ func (s *OAuthClientDataKeysSuite) TestWithoutDataKeysTheSecretsAreSealedAndOpen
 // Without data keys, a secret under an older key version still moves to the current one on
 // use, as on the base.
 func (s *OAuthClientDataKeysSuite) TestWithoutDataKeysAnOlderKeyVersionIsSealedAgainOnUse() {
-	providerApp := s.put(nil, "client-secret", "signing-secret")
+	events := s.put(nil, "client-secret", "signing-secret")
 	rotated := s.rotated()
 
 	found, ok, err := ConnectorClients(s.db, rotated, nil, func(string) string { return "" })(s.T().Context(),
@@ -313,7 +315,7 @@ func (s *OAuthClientDataKeysSuite) TestWithoutDataKeysAnOlderKeyVersionIsSealedA
 	s.Require().NoError(err)
 	s.Require().True(ok)
 	s.Equal("client-secret", found.Secret)
-	_, _, err = s.useProviderApp(rotated, nil, "slack_bot", providerApp)
+	_, _, err = s.useProviderApp(rotated, nil, "slack_bot", events)
 	s.Require().NoError(err)
 
 	row := s.row()
@@ -326,14 +328,14 @@ func (s *OAuthClientDataKeysSuite) TestWithoutDataKeysAnOlderKeyVersionIsSealedA
 // A secret that moves from an older router key under the data key keeps the keyring's current
 // version beside it, because the table's CHECK needs one with every sealed secret.
 func (s *OAuthClientDataKeysSuite) TestASecretMovedUnderTheDataKeyKeepsTheCurrentKeyVersion() {
-	providerApp := s.put(nil, "client-secret", "signing-secret")
+	events := s.put(nil, "client-secret", "signing-secret")
 	rotated, keys := s.rotated(), s.keys(true)
 
 	found, _, err := ConnectorClients(s.db, rotated, keys, func(string) string { return "" })(s.T().Context(),
 		core.ConnectionRef{CustomerID: s.app}, core.ResolvedManifest{ConnectorID: "slack_bot"}, core.ClientCustomer)
 	s.Require().NoError(err)
 	s.Equal("client-secret", found.Secret)
-	_, _, err = s.useProviderApp(rotated, keys, "slack_bot", providerApp)
+	_, _, err = s.useProviderApp(rotated, keys, "slack_bot", events)
 	s.Require().NoError(err)
 
 	row := s.row()
@@ -346,7 +348,7 @@ func (s *OAuthClientDataKeysSuite) TestASecretMovedUnderTheDataKeyKeepsTheCurren
 // A data-key secret is not stale when the keyring moves on: sealing it again under the router's
 // key would undo the data key.
 func (s *OAuthClientDataKeysSuite) TestAnOlderKeyVersionBesideADataKeySecretIsLeftAlone() {
-	providerApp := s.put(s.keys(true), "client-secret", "signing-secret")
+	events := s.put(s.keys(true), "client-secret", "signing-secret")
 	before := s.row()
 	rotated, keys := s.rotated(), s.keys(false)
 
@@ -354,7 +356,7 @@ func (s *OAuthClientDataKeysSuite) TestAnOlderKeyVersionBesideADataKeySecretIsLe
 		core.ConnectionRef{CustomerID: s.app}, core.ResolvedManifest{ConnectorID: "slack_bot"}, core.ClientCustomer)
 	s.Require().NoError(err)
 	s.Equal("client-secret", found.Secret)
-	_, _, err = s.useProviderApp(rotated, keys, "slack_bot", providerApp)
+	_, _, err = s.useProviderApp(rotated, keys, "slack_bot", events)
 	s.Require().NoError(err)
 
 	s.Equal(before, s.row())
@@ -363,12 +365,12 @@ func (s *OAuthClientDataKeysSuite) TestAnOlderKeyVersionBesideADataKeySecretIsLe
 // A rollback turns sealing off and keeps the KMS key (README): the data-key secrets still
 // open, and a put seals under the router's key again.
 func (s *OAuthClientDataKeysSuite) TestWithSealingTurnedOffADataKeySecretStillOpensAndAPutUsesTheRoutersKey() {
-	providerApp := s.put(s.keys(true), "client-secret", "signing-secret")
+	events := s.put(s.keys(true), "client-secret", "signing-secret")
 	before := s.row()
 	keys := s.keys(false)
 
 	s.Equal("client-secret", s.lookup(keys).Secret)
-	_, signing, err := s.useProviderApp(s.sealer, keys, "slack_bot", providerApp)
+	_, signing, err := s.useProviderApp(s.sealer, keys, "slack_bot", events)
 	s.Require().NoError(err)
 	s.Equal("signing-secret", signing)
 	s.Equal(before, s.row())
@@ -400,7 +402,7 @@ func (s *OAuthClientDataKeysSuite) TestAPutWhileKMSIsDownSealsUnderTheRoutersKey
 // key version still moves to the current one, so a KMS outage does not hold back a keyring
 // rotation.
 func (s *OAuthClientDataKeysSuite) TestAUseWhileKMSIsDownKeepsTheRoutersKeyAndStillRewraps() {
-	providerApp := s.put(nil, "client-secret", "signing-secret")
+	events := s.put(nil, "client-secret", "signing-secret")
 	keys, rotated := s.keys(true), s.rotated()
 	s.kms.Fail(errors.New("kms: the test's outage"))
 
@@ -408,7 +410,7 @@ func (s *OAuthClientDataKeysSuite) TestAUseWhileKMSIsDownKeepsTheRoutersKeyAndSt
 		core.ConnectionRef{CustomerID: s.app}, core.ResolvedManifest{ConnectorID: "slack_bot"}, core.ClientCustomer)
 	s.Require().NoError(err)
 	s.Equal("client-secret", found.Secret)
-	_, _, err = s.useProviderApp(rotated, keys, "slack_bot", providerApp)
+	_, _, err = s.useProviderApp(rotated, keys, "slack_bot", events)
 	s.Require().NoError(err)
 
 	row := s.row()
@@ -421,7 +423,7 @@ func (s *OAuthClientDataKeysSuite) TestAUseWhileKMSIsDownKeepsTheRoutersKeyAndSt
 // A data key KMS cannot unwrap is the key's fault, not the client's: the transport then
 // answers with fixed text (core.KeyFault), never with the KMS error.
 func (s *OAuthClientDataKeysSuite) TestADataKeySecretKMSCannotOpenIsAKeyFault() {
-	providerApp := s.put(s.keys(true), "client-secret", "signing-secret")
+	events := s.put(s.keys(true), "client-secret", "signing-secret")
 	outage := "kms: the test's outage " + rand.Text()
 	keys := s.keys(true)
 	s.kms.Fail(errors.New(outage))
@@ -429,19 +431,19 @@ func (s *OAuthClientDataKeysSuite) TestADataKeySecretKMSCannotOpenIsAKeyFault() 
 	_, _, err := s.lookupErr(keys)
 	s.ErrorIs(err, core.ErrKeyUnavailable)
 	s.NotContains(core.KeyFault(err).Error(), outage)
-	_, _, err = s.useProviderApp(s.sealer, keys, "slack_bot", providerApp)
+	_, _, err = s.useProviderApp(s.sealer, keys, "slack_bot", events)
 	s.ErrorIs(err, core.ErrKeyUnavailable)
 }
 
 // A router whose auth.app_keys_kms_key was removed cannot open a data-key secret, which is a
 // fault of its keys too.
 func (s *OAuthClientDataKeysSuite) TestADataKeySecretWithoutDataKeysIsAKeyFault() {
-	providerApp := s.put(s.keys(true), "client-secret", "signing-secret")
+	events := s.put(s.keys(true), "client-secret", "signing-secret")
 
 	_, _, err := s.lookupErr(nil)
 	s.ErrorIs(err, core.ErrKeyUnavailable)
 	s.ErrorIs(err, appkeys.ErrNoKeys)
-	_, _, err = s.useProviderApp(s.sealer, nil, "slack_bot", providerApp)
+	_, _, err = s.useProviderApp(s.sealer, nil, "slack_bot", events)
 	s.ErrorIs(err, core.ErrKeyUnavailable)
 }
 
@@ -449,21 +451,21 @@ func (s *OAuthClientDataKeysSuite) TestADataKeySecretWithoutDataKeysIsAKeyFault(
 // the router's key, even though the blob is one the router's key opens. Such a row is what a
 // build from before data keys leaves when it replaces a data-key secret.
 func (s *OAuthClientDataKeysSuite) TestASecretUnderAMissingDataKeyVersionFailsClosed() {
-	providerApp := s.put(nil, "client-secret", "signing-secret")
+	events := s.put(nil, "client-secret", "signing-secret")
 	s.nameDataKeyVersion(7)
 	keys := s.keys(true)
 
 	found, _, err := s.lookupErr(keys)
 	s.Error(err)
 	s.Empty(found.Secret)
-	_, signing, err := s.useProviderApp(s.sealer, keys, "slack_bot", providerApp)
+	_, signing, err := s.useProviderApp(s.sealer, keys, "slack_bot", events)
 	s.Error(err)
 	s.Empty(signing)
 }
 
 // A data key that cannot be read from the store fails the open too, with no fallback.
 func (s *OAuthClientDataKeysSuite) TestASecretWhoseDataKeyCannotBeReadFailsClosed() {
-	providerApp := s.put(nil, "client-secret", "signing-secret")
+	events := s.put(nil, "client-secret", "signing-secret")
 	appkeystest.AddKey(s.T(), s.db, s.kms, s.app, 1)
 	s.nameDataKeyVersion(1)
 	closed, err := store.Open(testenv.Database(os.Getenv("ROUTER_POSTGRES_DSN"), "api_oauthkeys"))
@@ -475,7 +477,7 @@ func (s *OAuthClientDataKeysSuite) TestASecretWhoseDataKeyCannotBeReadFailsClose
 	found, _, err := s.lookupErr(keys)
 	s.Error(err)
 	s.Empty(found.Secret)
-	_, signing, err := s.useProviderApp(s.sealer, keys, "slack_bot", providerApp)
+	_, signing, err := s.useProviderApp(s.sealer, keys, "slack_bot", events)
 	s.Error(err)
 	s.Empty(signing)
 }
@@ -531,12 +533,12 @@ func (s *OAuthClientDataKeysSuite) eventsServer(dataKeys *appkeys.Keys) *Server 
 }
 
 // postEvent posts a Slack url_verification to the provider app's events route, signed with key.
-func (s *OAuthClientDataKeysSuite) postEvent(server *Server, providerApp string, key []byte) *httptest.ResponseRecorder {
+func (s *OAuthClientDataKeysSuite) postEvent(server *Server, events string, key []byte) *httptest.ResponseRecorder {
 	body := `{"type":"url_verification","challenge":"slack-challenge"}`
 	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
 	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte("v0:" + timestamp + ":" + body))
-	event := httptest.NewRequest(http.MethodPost, providerAppEventsPath+"slack_bot/"+providerApp, strings.NewReader(body))
+	event := httptest.NewRequest(http.MethodPost, eventsPath("slack_bot", events), strings.NewReader(body))
 	event.Header.Set("Content-Type", "application/json")
 	event.Header.Set("X-Slack-Request-Timestamp", timestamp)
 	event.Header.Set("X-Slack-Signature", "v0="+hex.EncodeToString(mac.Sum(nil)))
@@ -563,14 +565,14 @@ func (s *OAuthClientDataKeysSuite) server(dataKeys *appkeys.Keys) *Server {
 }
 
 // put is the test's app putting its own Slack app for slack_bot through a router with
-// dataKeys, and returns the provider app id.
+// dataKeys, and returns the last segment of the record's events URL.
 func (s *OAuthClientDataKeysSuite) put(dataKeys *appkeys.Keys, clientSecret, signingSecret string) string {
 	providerApp := "A" + rand.Text()
 	request := &oauthClientRequest{ID: "slack_bot", Body: ConnectorOAuthClientRequest{ClientID: "the-apps-client",
 		ClientSecret: clientSecret, ProviderAppID: providerApp, SigningSecret: signingSecret}}
 	_, err := s.server(dataKeys).setConnectorOAuthClient(reqctx.WithCustomer(s.T().Context(), s.app), request)
 	s.Require().NoError(err)
-	return providerApp
+	return s.row().EventsID
 }
 
 // row is the test's app's record for slack_bot as stored.

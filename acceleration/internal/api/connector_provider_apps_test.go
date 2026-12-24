@@ -325,7 +325,7 @@ func (s *ConnectorProviderAppsSuite) TestConnectingSlackCreatesOneAppNamedForThe
 	s.True(manifest.Settings.TokenRotationEnabled)
 	s.Equal([]string{providerAppPublicURL + ConnectorCallbackPath}, manifest.OAuthConfig.RedirectURLs)
 	s.Require().NotNil(manifest.Settings.EventSubscriptions, "the events URL is set once the app id is known")
-	s.Equal(providerAppPublicURL+providerAppEventsPath+"slack_bot/"+app.AppID, manifest.Settings.EventSubscriptions.RequestURL)
+	s.Equal(providerAppPublicURL+eventsPath("slack_bot", app.AppID), manifest.Settings.EventSubscriptions.RequestURL)
 	s.Equal([]string{"message.channels", "message.im", "tokens_revoked"}, manifest.Settings.EventSubscriptions.BotEvents,
 		"slack_bot.yaml's channel.subscriptions")
 	s.Equal(1, app.Updates, "created without the URL, then updated with it")

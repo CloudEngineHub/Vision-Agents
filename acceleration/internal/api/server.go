@@ -469,6 +469,10 @@ type Server struct {
 	// chatWriterLogs throttles the two warnings that chatWriterKind logs when it cannot read a writer's kind,
 	// to once a minute per app and read. Every message of a channel asks again while the store or Chat is down.
 	chatWriterLogs quota.Throttle
+	// eventsURLLogs throttles the line a GET of an OAuth client logs when the connector cannot be read
+	// to give the events URL, to once a minute per app. Every GET of a record with a provider app
+	// reads it again while the store is down.
+	eventsURLLogs quota.Throttle
 	// connectorSecrets seals consent attempts; credentials stores what a consent got. Both
 	// are nil when connectors are off.
 	connectorSecrets *auth.Sealer

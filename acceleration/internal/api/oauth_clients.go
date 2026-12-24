@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -41,6 +42,7 @@ const (
 	unreadGrantLog            = "could not read whether a connection's grant is revoked"
 	oauthClientLockTimeoutLog = "could not lock the connector's OAuth client in time"
 	oauthClientListTimeoutLog = "could not list the connector's grants in time"
+	eventsURLUnreadLog        = "could not read the connector to give the events URL of its OAuth client"
 )
 
 // Both series start at 0 when the router starts, so a dashboard has a series to read before
@@ -63,9 +65,9 @@ var errClientIDRequired = APIError{Type: ErrorTypeInvalidRequest, Code: codeVali
 	Message: "validation failed: expected required property client_id to be present (body)"}.
 	WithExceptionFields(map[string]string{"client_id": "Enter a value."})
 
-// errProviderAppTaken is the answer to a record naming a provider app another customer's
-// record of the connector already names (store.ErrProviderAppTaken). 409: the request
-// conflicts with the state of the resource (RFC 9110 section 15.5.10).
+// The managed and operator provider app paths answer with errProviderAppTaken
+// (store.ErrProviderAppTaken) when another customer's record has no events id and names the same
+// provider app.
 var errProviderAppTaken = conflict("another app already uses this provider app")
 
 // ConnectorOAuthClient is the OAuth client an app registered with a provider itself, as the
@@ -78,6 +80,7 @@ type ConnectorOAuthClient struct {
 	// Left out when the record names no app, so the answer to a put without one is what it
 	// was before provider apps.
 	ProviderAppID string    `json:"provider_app_id,omitempty" doc:"The ID of the app at the provider."`
+	EventsURL     string    `json:"events_url,omitempty" readOnly:"true" format:"uri" doc:"The URL where your provider app sends its events. Set it at the provider, for example as the Request URL of a Slack app or the Callback URL of a Meta webhook. It is absent if ROUTER_PUBLIC_URL is not set, the record has no provider_app_id, or the connector gets no events from your own provider app."`
 	CreatedAt     time.Time `json:"created_at" readOnly:"true"`
 	UpdatedAt     time.Time `json:"updated_at" readOnly:"true" doc:"When the client was last set."`
 }
@@ -96,6 +99,7 @@ type StoredConnectorOAuthClient struct {
 	ClientID         string                            `json:"client_id" doc:"The client ID at the provider. It is empty for a provider app with no OAuth client, for example a Linq account."`
 	AuthMethod       ConnectorOAuthClientAuthMethod    `json:"auth_method,omitempty" doc:"The auth method of the client. It is absent if the record has no auth method. Then the client uses the client.auth_method of the connector, or the router selects the auth method if the connector has none."`
 	ProviderAppID    string                            `json:"provider_app_id,omitempty" doc:"The ID of the app at the provider."`
+	EventsURL        string                            `json:"events_url,omitempty" format:"uri" doc:"The URL where your provider app sends its events. Set it at the provider, for example as the Request URL of a Slack app or the Callback URL of a Meta webhook. It is absent if ROUTER_PUBLIC_URL is not set, the record has no provider_app_id, or the connector gets no events from your own provider app."`
 	HasClientSecret  bool                              `json:"has_client_secret" doc:"If true, the router stores a client secret for the client."`
 	HasSigningSecret bool                              `json:"has_signing_secret" doc:"If true, the router stores a signing secret for the events of the provider app."`
 	CreatedAt        time.Time                         `json:"created_at"`
@@ -126,10 +130,10 @@ func (*StoredConnectorOAuthClient) TransformSchema(_ huma.Registry, schema *huma
 // (internal/channels/telnyx.go). Both are bounded at client_id's 2048, which is not measured
 // for them either.
 type ConnectorOAuthClientRequest struct {
-	ClientID      string                         `json:"client_id,omitempty" minLength:"1" maxLength:"2048" pattern:"^[ -~]+$" patternDescription:"printable ASCII, RFC 6749 Appendix A.1" doc:"The client ID at the provider. For a connector that does not use oauth2_code, you can set only provider_app_id and signing_secret, with no client_id."`
+	ClientID      string                         `json:"client_id,omitempty" minLength:"1" maxLength:"2048" pattern:"^[ -~]+$" patternDescription:"printable ASCII, RFC 6749 Appendix A.1" doc:"The client ID at the provider. For a connector that does not use oauth2_code, you can set only provider_app_id and signing_secret, with no client_id. You can set signing_secret later."`
 	ClientSecret  string                         `json:"client_secret,omitempty" maxLength:"2048" pattern:"^[ -~]+$" patternDescription:"printable ASCII, RFC 6749 Appendix A.2" writeOnly:"true" doc:"The client secret. The router encrypts it and never returns it. For the auth method none, it must be empty. For client_secret_basic and client_secret_post, it must not be empty."`
 	AuthMethod    ConnectorOAuthClientAuthMethod `json:"auth_method,omitempty" doc:"The auth method of the client. It replaces the client.auth_method of the connector. By default, the client uses the client.auth_method of the connector. If the connector has none, the router selects the auth method."`
-	ProviderAppID string                         `json:"provider_app_id,omitempty" maxLength:"2048" pattern:"^[A-Za-z0-9._~-]+$" patternDescription:"RFC 3986 section 2.3 unreserved characters, except the values . and .." doc:"The ID of the app at the provider, for example a Slack app ID (A012ABCD0A0). The router gets the events of the app at /v1/connectors/events/{id}/{provider_app_id}. It must not be \".\" or \"..\". If another app uses the same provider app, the response is a 409."`
+	ProviderAppID string                         `json:"provider_app_id,omitempty" maxLength:"2048" pattern:"^[A-Za-z0-9._~-]+$" patternDescription:"RFC 3986 section 2.3 unreserved characters, except the values . and .." doc:"The ID of the app at the provider, for example a Slack app ID (A012ABCD0A0). The router accepts the events of this app at events_url. It must not be \".\" or \"..\"."`
 	SigningSecret string                         `json:"signing_secret,omitempty" maxLength:"2048" pattern:"^[ -~]+$" patternDescription:"printable ASCII" writeOnly:"true" doc:"The secret that the provider uses to sign the events of the app, for example the signing secret of a Slack app. If you set it, provider_app_id must not be empty and the connector must get events from your own provider app. The router encrypts it and never returns it."`
 }
 
@@ -189,10 +193,11 @@ func (s *Server) registerOAuthClients(route *apirouting.Router) {
 			"A connection uses a new client_secret from its next token refresh. If you change client_id, the " +
 			"connections that the old client connected cannot refresh their tokens: connect them again. " +
 			"If the client.registration of the connector does not include customer, the response is a 400. " +
-			"With provider_app_id and signing_secret, the record is also your own provider app. The router " +
-			"verifies the events at /v1/connectors/events/{id}/{provider_app_id} with the signing secret, and " +
-			"only your app gets them. For a connector that does not use oauth2_code, you can set only " +
-			"provider_app_id and signing_secret. A client device cannot call it.",
+			"With provider_app_id, the record is also your own provider app. If the connector gets events from your own provider app, the response has its events_url. " +
+			"The router checks each event sent to events_url with signing_secret, and the event reaches only your app. " +
+			"For a connector that does not use oauth2_code, you can set only provider_app_id and signing_secret. " +
+			"If the record already has a signing secret, a put without client_id and signing_secret is a 400, so the put cannot erase the stored secret. " +
+			"A client device cannot call it.",
 		// Huma describes the body of the default status (200) alone, so 201 names it here.
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The updated OAuth client"},
@@ -270,6 +275,12 @@ func (s *Server) setConnectorOAuthClient(ctx context.Context, request *oauthClie
 		AuthMethod:    core.ClientAuthMethod(sent.AuthMethod),
 		ProviderAppID: sent.ProviderAppID,
 	}
+	// The router sends an events id with every put that names a provider app. The store saves it only
+	// on a new record or when the provider app changes, so a record keeps the events URL already set
+	// up at the provider.
+	if sent.ProviderAppID != "" {
+		record.EventsID = rand.Text()
+	}
 	// The app the customer acts in now is the record's pin when this put creates it; a put
 	// that replaces the record keeps the pin it has (store.ConnectorOAuthClients.Upsert).
 	if s.stream != nil {
@@ -299,13 +310,15 @@ func (s *Server) setConnectorOAuthClient(ctx context.Context, request *oauthClie
 	if errors.Is(err, store.ErrNoConnectorDefinition) {
 		return nil, apierr.ConnectorNotFound(quote.Value(request.ID))
 	}
+	// A put of the provider app alone would erase the stored signing secret, so the events of the app
+	// would answer 401.
+	if errors.Is(err, store.ErrSigningSecretKept) {
+		return nil, validationError(field.Errors{{Field: "body.signing_secret", Message: signingSecretKeptMessage(definition.ID)}})
+	}
 	// 409: the request conflicts with the state of the resource (RFC 9110 section 15.5.10).
 	if errors.Is(err, store.ErrOAuthClientRegistration) {
 		return nil, conflict(fmt.Sprintf("the router created the OAuth client of the connector with ID %q, "+
 			"or this deployment registered it: you cannot replace it", quote.Value(request.ID)))
-	}
-	if errors.Is(err, store.ErrProviderAppTaken) {
-		return nil, errProviderAppTaken
 	}
 	if err != nil {
 		return nil, err
@@ -316,7 +329,9 @@ func (s *Server) setConnectorOAuthClient(ctx context.Context, request *oauthClie
 	if created {
 		status = http.StatusCreated
 	}
-	return &oauthClientResponse{Status: status, Body: toOAuthClient(*record)}, nil
+	answered := toOAuthClient(*record)
+	answered.EventsURL = providerAppEventsURL(s.publicURL, definition.Manifest.ReadsProviderAppEvents(), *record)
+	return &oauthClientResponse{Status: status, Body: answered}, nil
 }
 
 // getConnectorOAuthClient reads the record of the caller's client for a connector, of
@@ -342,11 +357,38 @@ func (s *Server) getConnectorOAuthClient(ctx context.Context, request *getOAuthC
 		ClientID:         record.ClientID,
 		AuthMethod:       ConnectorOAuthClientAuthMethod(record.AuthMethod),
 		ProviderAppID:    record.ProviderAppID,
+		EventsURL:        s.oauthClientEventsURL(ctx, record),
 		HasClientSecret:  len(record.SecretSealed) > 0,
 		HasSigningSecret: len(record.SigningSecretSealed) > 0,
 		CreatedAt:        record.CreatedAt,
 		UpdatedAt:        record.UpdatedAt,
 	}}, nil
+}
+
+// oauthClientEventsURL is the events URL of a stored record, read against the connector's
+// latest definition. A record without a provider app has none, so it costs no definition read.
+// A GET read no definition before events URLs, so it still answers the record when the definition
+// cannot be read.
+func (s *Server) oauthClientEventsURL(ctx context.Context, record store.ConnectorOAuthClient) string {
+	if record.ProviderAppID == "" {
+		return ""
+	}
+	definition, err := s.store.ConnectorDefinitions.Latest(ctx, record.CustomerID, record.ConnectorID)
+	// An app that lost internal_connectors can no longer see an internal connector. The router
+	// still reads the record of the app and returns it without an events URL.
+	if errors.Is(err, store.ErrNoConnectorDefinition) {
+		return ""
+	}
+	if err != nil {
+		// A caller that hung up is no failure of the router, and a store that is down fails every GET.
+		if ctx.Err() == nil && s.eventsURLLogs.Due(record.CustomerID, time.Minute) {
+			s.logger.WarnContext(ctx, eventsURLUnreadLog, "connector", quote.Value(record.ConnectorID), "error", err)
+		}
+		// Every record with a provider app saved by this release has an events id, so a record
+		// with one keeps its events URL.
+		return providerAppEventsURL(s.publicURL, record.EventsID != "", record)
+	}
+	return providerAppEventsURL(s.publicURL, definition.Manifest.ReadsProviderAppEvents(), record)
 }
 
 // oauthClientLockWait bounds shared OAuth client lock waits, since deleteConnectorOAuthClient
@@ -625,6 +667,19 @@ func (s *Server) markConnectionsRevoked(ctx context.Context, connections []store
 	_ = group.Wait()
 }
 
+// noEventsWithoutField is the refusal of a provider app put that leaves out a field the app's
+// events need.
+func noEventsWithoutField(connectorID string) string {
+	return fmt.Sprintf("the connector with ID %q gets no events without this field: send it", quote.Value(connectorID))
+}
+
+// signingSecretKeptMessage is the refusal of a provider app put with no signing secret over a
+// record that holds one: nothing is written, and the secret is replaced only by sending a new one.
+func signingSecretKeptMessage(connectorID string) string {
+	return fmt.Sprintf("the connector with ID %q has a signing secret that this put would erase: send signing_secret to replace it",
+		quote.Value(connectorID))
+}
+
 // checkOAuthClient is why the connector cannot use the client sent, or nil. The method checked
 // is the one a consent would use: the client's, else the manifest's (preregisteredMethod in
 // oauth2code/client.go).
@@ -635,11 +690,12 @@ func checkOAuthClient(manifest core.Manifest, sent ConnectorOAuthClientRequest) 
 		(!slices.Contains(manifest.Schemes, oauth2code.Name) && !manifest.ReadsProviderAppEvents()) {
 		return stack.Wrap(fmt.Errorf("the connector with ID %q does not accept your own OAuth client", quote.Value(manifest.ID)))
 	}
-	// The events route takes no events for a provider app without its signing secret.
+	// Without oauth2_code the record is only a provider app, so it needs a provider app id. The
+	// signing secret may come later, since some providers give it only after the events URL is set.
 	if !slices.Contains(manifest.Schemes, oauth2code.Name) {
 		id := quote.Value(manifest.ID)
 		unused := fmt.Sprintf("the connector with ID %q takes no OAuth client: remove this field", id)
-		noEventsWithout := fmt.Sprintf("the connector with ID %q gets no events without this field: send it", id)
+		noEventsWithout := noEventsWithoutField(manifest.ID)
 		var errs field.Errors
 		for _, sentField := range []struct {
 			name    string
@@ -650,7 +706,6 @@ func checkOAuthClient(manifest core.Manifest, sent ConnectorOAuthClientRequest) 
 			{"client_secret", sent.ClientSecret != "", false},
 			{"auth_method", sent.AuthMethod != "", false},
 			{"provider_app_id", sent.ProviderAppID == "", true},
-			{"signing_secret", sent.SigningSecret == "", true},
 		} {
 			if !sentField.refused {
 				continue

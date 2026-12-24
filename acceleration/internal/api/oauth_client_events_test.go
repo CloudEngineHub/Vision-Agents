@@ -24,11 +24,10 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
-// OAuthClientEventsSuite is the events URL of a record that has an events id:
-// POST and GET /v1/connectors/events/{connector_id}/{events_id}, the route a record without one
-// is served on by its provider app id. Nothing mints an events id yet, so each record is written
-// through the store with one. What reaches a customer is read at the customer's event
-// destinations, which take every event.
+// OAuthClientEventsSuite tests the events route of a record that has an events id: POST and GET
+// /v1/connectors/events/{connector_id}/{events_id}. A record without one is served on its provider
+// app id. Most records are written through the store, so a test picks their events ids. A test
+// reads what reached the customer at the customer's event destinations, which take every event.
 type OAuthClientEventsSuite struct {
 	RouterSuite
 
@@ -79,6 +78,42 @@ func (s *OAuthClientEventsSuite) TestTwoRecordsThatShareAProviderAppIDEachTakeOn
 	s.Equal(mineBody, s.forwardedTo(mineTarget, 1)[0].body)
 	s.Equal(theirsBody, s.forwardedTo(theirsTarget, 1)[0].body)
 	s.Never(func() bool { return len(mineTarget.requests()) > 1 || len(theirsTarget.requests()) > 1 }, dropped, 20*time.Millisecond)
+}
+
+// Two apps put the same Slack app id through the API. An event signed with one app's secret and
+// posted to the events_url that app was answered reaches only that app.
+func (s *OAuthClientEventsSuite) TestAnEventToTheEventsURLAPutAnsweredReachesOnlyThatApp() {
+	s.servePublicURL()
+	// The app SetupTest made already has a Slack app, so the test starts with apps that have none.
+	s.useApp(s.data.createApp())
+	app, mineSecret := slackAppID(), s.secret()
+	var mine, theirs ConnectorOAuthClient
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("slack_bot"), slackApp(app, mineSecret), &mine))
+	mineTarget := s.everyEvent("slack_bot")
+	s.useApp(s.data.createApp())
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("slack_bot"), slackApp(app, s.secret()), &theirs))
+	theirsTarget := s.everyEvent("slack_bot")
+	body := s.slackReaction(app)
+
+	status, _, _ := s.post(strings.TrimPrefix(mine.EventsURL, s.server.URL), s.signedWith(body, time.Now(), mineSecret))
+
+	s.Equal(http.StatusOK, status)
+	s.NotEqual(mine.EventsURL, theirs.EventsURL)
+	s.Equal(body, s.forwardedTo(mineTarget, 1)[0].body)
+	s.Never(func() bool { return len(theirsTarget.requests()) > 0 }, dropped, 20*time.Millisecond)
+}
+
+// A record put with only its provider app has an events URL, which takes no event until the
+// signing secret is put.
+func (s *OAuthClientEventsSuite) TestTheEventsURLOfARecordPutWithoutASigningSecretIsRefusedAsUnsigned() {
+	s.servePublicURL()
+	var saved ConnectorOAuthClient
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("linq"),
+		ConnectorOAuthClientRequest{ProviderAppID: "line-" + s.utils.uuid()}, &saved))
+
+	last, found := strings.CutPrefix(saved.EventsURL, s.eventsURL("linq", ""))
+	s.Require().True(found, saved.EventsURL)
+	s.refusedAsUnsigned("linq/" + last)
 }
 
 func (s *OAuthClientEventsSuite) TestAnEventSignedWithAnotherRecordsSecretIsRefusedOnThisRecordsURL() {
@@ -173,7 +208,7 @@ func (s *OAuthClientEventsSuite) TestAnEventsIDOfAnotherConnectorIsRefusedEvenWh
 	record := s.withEventsID("whatsapp", metaAppID(), secret)
 	target := s.everyEvent("slack_bot")
 
-	status, body, _ := s.post(providerAppEventsPath+"slack_bot/"+record.EventsID,
+	status, body, _ := s.post(eventsPath("slack_bot", record.EventsID),
 		s.signedWith(s.slackReaction(record.ProviderAppID), time.Now(), secret))
 
 	s.Equal(http.StatusUnauthorized, status)
@@ -222,7 +257,7 @@ provider_app_id, events_id, signing_secret_sealed, signing_kek_version) VALUES (
 func (s *OAuthClientEventsSuite) TestARecordThatCannotBeReadIsAFailure() {
 	s.failQueries(byEventsID)
 
-	status, _, _ := s.post(providerAppEventsPath+"slack_bot/"+rand.Text(),
+	status, _, _ := s.post(eventsPath("slack_bot", rand.Text()),
 		s.signedWith([]byte(`{"type":"event_callback"}`), time.Now(), "synthetic-signing"))
 
 	s.Equal(http.StatusInternalServerError, status)
@@ -262,7 +297,7 @@ func (s *OAuthClientEventsSuite) TestARecordWithAnEventsIDIsNotServedOnTheProvid
 	record := s.withEventsID("slack_bot", slackAppID(), secret)
 	target := s.everyEvent("slack_bot")
 
-	status, body, _ := s.post(providerAppEventsPath+"slack_bot/"+record.ProviderAppID,
+	status, body, _ := s.post(eventsPath("slack_bot", record.ProviderAppID),
 		s.signedWith(s.slackReaction(record.ProviderAppID), time.Now(), secret))
 
 	s.Equal(http.StatusUnauthorized, status)
@@ -278,7 +313,7 @@ func (s *OAuthClientEventsSuite) TestARecordWithoutAnEventsIDIsServedWhenItsProv
 	target := s.everyEvent("slack_bot")
 	body := s.slackReaction(legacy.ProviderAppID)
 
-	status, _, _ := s.post(providerAppEventsPath+"slack_bot/"+legacy.ProviderAppID, s.signedWith(body, time.Now(), secret))
+	status, _, _ := s.post(eventsPath("slack_bot", legacy.ProviderAppID), s.signedWith(body, time.Now(), secret))
 
 	s.Equal(http.StatusOK, status)
 	s.Equal(body, s.forwardedTo(target, 1)[0].body)
@@ -295,8 +330,8 @@ func (s *OAuthClientEventsSuite) TestAnEventsIDWinsOverTheSameProviderAppIDOfAnO
 	newTarget := s.everyEvent("slack_bot")
 	body := s.slackReaction(id)
 
-	refused, _, _ := s.post(providerAppEventsPath+"slack_bot/"+id, s.signedWith(s.slackReaction(id), time.Now(), oldSecret))
-	accepted, _, _ := s.post(providerAppEventsPath+"slack_bot/"+id, s.signedWith(body, time.Now(), newSecret))
+	refused, _, _ := s.post(eventsPath("slack_bot", id), s.signedWith(s.slackReaction(id), time.Now(), oldSecret))
+	accepted, _, _ := s.post(eventsPath("slack_bot", id), s.signedWith(body, time.Now(), newSecret))
 
 	s.Equal(http.StatusUnauthorized, refused)
 	s.Equal(http.StatusOK, accepted)
@@ -310,7 +345,7 @@ func (s *OAuthClientEventsSuite) TestARecordWithoutAnEventsIDIsStillServedOnTheP
 	target := s.everyEvent("slack_bot")
 	body := s.slackReaction(legacy.ProviderAppID)
 
-	status, _, _ := s.post(providerAppEventsPath+"slack_bot/"+legacy.ProviderAppID, s.signedWith(body, time.Now(), secret))
+	status, _, _ := s.post(eventsPath("slack_bot", legacy.ProviderAppID), s.signedWith(body, time.Now(), secret))
 
 	s.Equal(http.StatusOK, status)
 	s.Equal(body, s.forwardedTo(target, 1)[0].body)
@@ -469,10 +504,10 @@ func metaAppID() string {
 
 // eventsRouteOf is the record's own events URL under the provider app path.
 func eventsRouteOf(record store.ConnectorOAuthClient) string {
-	return record.ConnectorID + "/" + record.EventsID
+	return eventsRoute(record.ConnectorID, record.EventsID)
 }
 
 // eventsPathOf is the path of the record's own events URL.
 func eventsPathOf(record store.ConnectorOAuthClient) string {
-	return providerAppEventsPath + eventsRouteOf(record)
+	return eventsPath(record.ConnectorID, record.EventsID)
 }

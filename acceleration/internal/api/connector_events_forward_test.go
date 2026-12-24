@@ -80,7 +80,7 @@ func (s *EventForwardingSuite) TestABlockActionsReachesTheDestinationWithSlacksB
 	body := s.interaction(`{"type":"block_actions","team":{"id":"` + s.workspace + `"},"user":{"id":"U0000ALICE"},` +
 		`"trigger_id":"synthetic.trigger","actions":[{"action_id":"approve","block_id":"b1","type":"button","value":"yes"}]}`)
 
-	status, _, sent := s.slack.DeliverInteraction(s.eventsURL(), s.secret, body)
+	status, _, sent := s.slack.DeliverInteraction(s.slackBotEventsURL(), s.secret, body)
 
 	s.Require().Equal(http.StatusOK, status)
 	got := s.forwardedTo(target, 1)[0]
@@ -599,7 +599,7 @@ func (s *EventForwardingSuite) TestAnEventOfTheAppsOwnSlackAppReachesItsSlackDes
 	s.createDestination("slack", target.URL, store.ForwardAll)
 	body := s.reaction()
 
-	status, _ := s.slack.Deliver(s.server.URL+providerAppEventsPath+"slack/"+appID, secret, body, 0)
+	status, _ := s.slack.Deliver(s.eventsURL("slack", appID), secret, body, 0)
 
 	s.Require().Equal(http.StatusOK, status)
 	s.Equal(body, s.forwardedTo(target, 1)[0].body, "the raw body, byte for byte")
@@ -712,13 +712,14 @@ func (s *EventForwardingSuite) pendingForwards() int {
 	return count
 }
 
-func (s *EventForwardingSuite) eventsURL() string {
-	return s.server.URL + providerAppEventsPath + "slack_bot/" + s.app.ProviderAppID
+// slackBotEventsURL is the events URL of the suite's slack_bot app.
+func (s *EventForwardingSuite) slackBotEventsURL() string {
+	return s.eventsURL("slack_bot", s.app.ProviderAppID)
 }
 
 // deliver posts a Slack event to the test app's events URL, signed with its secret.
 func (s *EventForwardingSuite) deliver(body []byte, retry int) (int, string) {
-	return s.slack.Deliver(s.eventsURL(), s.secret, body, retry)
+	return s.slack.Deliver(s.slackBotEventsURL(), s.secret, body, retry)
 }
 
 // event is a Slack event_callback in the test's workspace (https://docs.slack.dev/apis/events-api/),

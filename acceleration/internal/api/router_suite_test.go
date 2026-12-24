@@ -2869,9 +2869,8 @@ func (c *testClient) requestURL(base, path string) string {
 	return u.String()
 }
 
-// call is do without decoding, for a test reading the error it was answered with.
-// raw is a request's whole answer, headers and all, its body already read.
-func (c *testClient) raw(method, path string, body any) *http.Response {
+// request is the client's request with body as JSON, not yet sent.
+func (c *testClient) request(method, path string, body any) *http.Request {
 	require := c.suite.Require()
 	payload := bytes.NewReader(nil)
 	if body != nil {
@@ -2883,7 +2882,14 @@ func (c *testClient) raw(method, path string, body any) *http.Response {
 	require.NoError(err)
 	request.Header = c.header.Clone()
 	request.Header.Set("Content-Type", "application/json")
-	response, err := c.suite.server.Client().Do(request)
+	return request
+}
+
+// call is do without decoding, for a test reading the error it was answered with.
+// raw is a request's whole answer, headers and all, its body already read.
+func (c *testClient) raw(method, path string, body any) *http.Response {
+	require := c.suite.Require()
+	response, err := c.suite.server.Client().Do(c.request(method, path, body))
 	require.NoError(err)
 	defer response.Body.Close()
 	read, err := readAll(response)
@@ -2894,18 +2900,7 @@ func (c *testClient) raw(method, path string, body any) *http.Response {
 
 func (c *testClient) call(method, path string, body any) (int, []byte) {
 	require := c.suite.Require()
-	payload := bytes.NewReader(nil)
-	if body != nil {
-		encoded, err := encode(body)
-		require.NoError(err)
-		payload = bytes.NewReader(encoded)
-	}
-	request, err := http.NewRequest(method, c.requestURL(c.base(), path), payload)
-	require.NoError(err)
-	request.Header = c.header.Clone()
-	request.Header.Set("Content-Type", "application/json")
-
-	response, err := c.suite.server.Client().Do(request)
+	response, err := c.suite.server.Client().Do(c.request(method, path, body))
 	require.NoError(err)
 	defer response.Body.Close()
 	answered, err := readAll(response)

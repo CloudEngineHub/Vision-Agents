@@ -86,7 +86,7 @@ func (s *SlackChannelSuite) TestAnEventForAProviderAppNobodyHoldsIsLoggedAtInfo(
 	before := len(s.logged.String())
 	unknown := "A0000UNKNOWN" + strings.ToUpper(strings.ReplaceAll(s.utils.uuid(), "-", ""))[:8]
 
-	status, _ := s.slack.Deliver(s.server.URL+providerAppEventsPath+"slack_bot/"+unknown, s.secret,
+	status, _ := s.slack.Deliver(s.eventsURL("slack_bot", unknown), s.secret,
 		s.message("U0000ALICE", "synthetic unknown text", "1759740000.004600", ""), 0)
 
 	s.Equal(http.StatusUnauthorized, status)

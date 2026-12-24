@@ -147,9 +147,9 @@ func (s *SlackChannelSuite) TestAMessageIsWrittenIntoANewThreadChannelAsThePerso
 	s.Equal(s.config.ID, custom[ConfigField], "the channel names the agent that answers in it")
 }
 
-// AI-906: the app's backend puts its own Slack app through the oauth-client PUT, and Slack's
-// events for that app, signed with the secret put, reach the bridge. The app the put replaced
-// takes none.
+// The app's backend puts its own Slack app through the oauth-client PUT. Slack's events for that
+// app, signed with the secret from the put, reach the bridge at the record's new events URL. The
+// old URL of the replaced app takes none.
 func (s *SlackChannelSuite) TestAnAppPutThroughTheAPIHasItsSignedEventsWrittenIntoAThreadChannel() {
 	replaced, replacedSecret := s.app.ProviderAppID, s.secret
 	s.app.ProviderAppID = "A" + strings.ToUpper(strings.ReplaceAll(s.utils.uuid(), "-", ""))
@@ -159,12 +159,13 @@ func (s *SlackChannelSuite) TestAnAppPutThroughTheAPIHasItsSignedEventsWrittenIn
 		ProviderAppID: s.app.ProviderAppID, SigningSecret: s.secret,
 	}, nil))
 
-	status, _ := s.deliver(s.message("U0000ALICE", "Can you check the build?", "1759740000.000100", ""), 0)
+	status, _ := s.slack.Deliver(s.eventsURL("slack_bot", s.eventsIDOf("slack_bot")), s.secret,
+		s.message("U0000ALICE", "Can you check the build?", "1759740000.000100", ""), 0)
 
 	s.Equal(http.StatusOK, status)
 	stored := s.written(s.threadChannel("C0000CHAN:1759740000.000100"), 1)
 	s.Equal("Can you check the build?", stored[0]["text"])
-	stale, _ := s.slack.Deliver(s.server.URL+providerAppEventsPath+"slack_bot/"+replaced, replacedSecret,
+	stale, _ := s.slack.Deliver(s.eventsURL("slack_bot", replaced), replacedSecret,
 		s.message("U0000ALICE", "still there?", "1759740000.000200", ""), 0)
 	s.Equal(http.StatusUnauthorized, stale, "the app the put replaced takes no events")
 }
@@ -462,7 +463,7 @@ func (s *SlackChannelSuite) TestAnEventSignedWithAnotherAppsSecretIsRefusedOnThi
 	other := s.providerApp("synthetic-signing-" + s.utils.uuid())
 	body := s.message("U0000ALICE", "Can you check the build?", "1759740000.000100", "")
 
-	status, answer := s.slack.Deliver(s.server.URL+providerAppEventsPath+"slack_bot/"+other.ProviderAppID, s.secret, body, 0)
+	status, answer := s.slack.Deliver(s.eventsURL("slack_bot", other.ProviderAppID), s.secret, body, 0)
 
 	s.Equal(http.StatusUnauthorized, status)
 	s.Contains(answer, `"code":"unauthenticated"`)
@@ -1194,7 +1195,7 @@ func (s *SlackChannelSuite) answering(connectionID string) store.AgentConfig {
 
 // deliver posts a Slack event to the test app's events URL, signed with its secret.
 func (s *SlackChannelSuite) deliver(body []byte, retry int) (int, string) {
-	return s.slack.Deliver(s.server.URL+providerAppEventsPath+"slack_bot/"+s.app.ProviderAppID, s.secret, body, retry)
+	return s.slack.Deliver(s.eventsURL("slack_bot", s.app.ProviderAppID), s.secret, body, retry)
 }
 
 // event is a Slack event_callback in the test's workspace (https://docs.slack.dev/apis/events-api/),

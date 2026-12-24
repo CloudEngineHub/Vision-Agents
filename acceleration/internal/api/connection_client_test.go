@@ -36,7 +36,8 @@ func (s *AuthorizationsSuite) failQueries(marker string) {
 }
 
 // ownSlackAtFake creates a Slack built-in connector on the fake provider and registers the app's own
-// Slack app with the fake's client. It returns the connector name, the Slack app's id and its signing secret.
+// Slack app with the fake's client. It returns the connector name, the last segment of the Slack app's events URL
+// and its signing secret.
 func (s *AuthorizationsSuite) ownSlackAtFake() (connector, appID, signingSecret string) {
 	s.provider.Use(fakeprovider.CommaScopes, fakeprovider.SlackUserToken)
 	connector = s.slackBuiltInAtFake()
@@ -51,7 +52,7 @@ func (s *AuthorizationsSuite) assertEndedOnlyByTheAppsOwnEvents(connector, appID
 	s.Require().Equal(http.StatusOK, status, answer)
 	s.Equal(ConnectionStatus(store.ConnectionConnected), s.get(id).Status, "Stream's Slack app did not issue the grant")
 
-	status, answer, _ = s.post(providerAppEventsPath+connector+"/"+appID,
+	status, answer, _ = s.post(eventsPath(connector, appID),
 		s.signedWith(revocation(s.provider.TeamID, user), time.Now(), signingSecret))
 	s.Require().Equal(http.StatusOK, status, answer)
 	s.Equal(ConnectionStatus(store.ConnectionNeedsReauthorization), s.get(id).Status, "the app's own Slack app issued the grant")

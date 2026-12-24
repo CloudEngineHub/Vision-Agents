@@ -328,43 +328,31 @@ func TestAConnectorThatReadsAClientOrAProviderAppsEventsStillTakesAPut(t *testin
 	require.NoError(t, checkOAuthClient(manifest("github"), ConnectorOAuthClientRequest{ClientID: "client", ClientSecret: "secret"}))
 }
 
-// Each missing field is refused with a text that names that field, not the other one.
-func TestAMissingProviderAppFieldIsNamedByItsOwnRefusal(t *testing.T) {
+// The events URL needs the provider app id. The signing secret may come later, since a provider
+// such as Linq gives it only after the URL is set, so a put without it is accepted here.
+func TestAProviderAppPutWithoutItsIDIsRefusedAndNamesThatFieldOnly(t *testing.T) {
 	raw, err := fs.ReadFile(providers.FS, "linq.yaml")
 	require.NoError(t, err)
 	manifest, err := core.ParseManifest(raw)
 	require.NoError(t, err)
 
-	for _, missing := range []string{"provider_app_id", "signing_secret"} {
-		sent := ConnectorOAuthClientRequest{ProviderAppID: "app", SigningSecret: "secret"}
-		if missing == "provider_app_id" {
-			sent.ProviderAppID = ""
-		} else {
-			sent.SigningSecret = ""
-		}
+	for _, secret := range []string{"", "secret"} {
+		failure, ok := errors.AsType[APIError](checkOAuthClient(manifest, ConnectorOAuthClientRequest{SigningSecret: secret}))
 
-		failure, ok := errors.AsType[APIError](checkOAuthClient(manifest, sent))
-
-		require.True(t, ok, missing)
-		require.Equal(t, map[string]string{missing: `the connector with ID "linq" gets no events without this field: send it`}, failure.ExceptionFields(), missing)
+		require.True(t, ok, secret)
+		require.Equal(t, map[string]string{"provider_app_id": `the connector with ID "linq" gets no events without this field: send it`}, failure.ExceptionFields(), secret)
 	}
 }
 
-// A put with neither field names both, so each is refused on its own and not only when the
-// other is sent.
-func TestAPutWithNeitherProviderAppFieldNamesBoth(t *testing.T) {
+// A put with the provider app id and no signing secret is accepted: the signing secret is not
+// required to save the record (D12).
+func TestAProviderAppPutWithoutItsSigningSecretIsAccepted(t *testing.T) {
 	raw, err := fs.ReadFile(providers.FS, "linq.yaml")
 	require.NoError(t, err)
 	manifest, err := core.ParseManifest(raw)
 	require.NoError(t, err)
 
-	failure, ok := errors.AsType[APIError](checkOAuthClient(manifest, ConnectorOAuthClientRequest{}))
-
-	require.True(t, ok)
-	require.Equal(t, map[string]string{
-		"provider_app_id": `the connector with ID "linq" gets no events without this field: send it`,
-		"signing_secret":  `the connector with ID "linq" gets no events without this field: send it`,
-	}, failure.ExceptionFields())
+	require.NoError(t, checkOAuthClient(manifest, ConnectorOAuthClientRequest{ProviderAppID: "app"}))
 }
 
 // Only the operator's registration on a channel signed with the provider app's secret counts as

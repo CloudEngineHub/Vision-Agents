@@ -22,6 +22,8 @@ func TestConnectorOAuthClientValidate(t *testing.T) {
 	require.NoError(t, (&ConnectorOAuthClient{CustomerID: "acme-app", ConnectorID: "acme_chat", Registration: core.ClientOperator,
 		ProviderAppID: "A012ABCD0A0", SigningSecretSealed: []byte("signing"), SigningKEKVersion: 1}).Validate(),
 		"a provider app with a signing secret alone needs no client id")
+	require.NoError(t, (&ConnectorOAuthClient{CustomerID: "acme-app", ConnectorID: "acme_line", Registration: core.ClientCustomer,
+		ProviderAppID: "line-1"}).Validate(), "a provider app alone needs no client id and no signing secret yet")
 	withEventsID := valid()
 	withEventsID.EventsID = rand.Text()
 	require.NoError(t, withEventsID.Validate(), "an events id is what crypto/rand.Text returns")
@@ -33,7 +35,9 @@ func TestConnectorOAuthClientValidate(t *testing.T) {
 		{"customer_id", func(c *ConnectorOAuthClient) { c.CustomerID = "" }},
 		{"connector_id", func(c *ConnectorOAuthClient) { c.ConnectorID = "" }},
 		{"registration", func(c *ConnectorOAuthClient) { c.Registration = core.ClientDCR }},
-		{"client_id", func(c *ConnectorOAuthClient) { c.ClientID, c.SigningSecretSealed, c.SigningKEKVersion = "", nil, 0 }},
+		{"client_id", func(c *ConnectorOAuthClient) {
+			c.Registration, c.ClientID, c.ProviderAppID, c.SigningSecretSealed, c.SigningKEKVersion = core.ClientCustomer, "", "", nil, 0
+		}},
 		{"kek_version", func(c *ConnectorOAuthClient) { c.KEKVersion = 0 }},
 		{"kek_version", func(c *ConnectorOAuthClient) { c.SecretSealed = nil }},
 		{"provider_app_id", func(c *ConnectorOAuthClient) { c.ProviderAppID = "" }},

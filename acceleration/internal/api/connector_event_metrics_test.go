@@ -113,7 +113,7 @@ func (s *ConnectorEventsSuite) TestACustomConnectorsEventIsCountedAsCustom() {
 	s.Require().NoError(err)
 	before := eventsOf("custom", eventRefused)
 
-	response, err := http.Post(s.server.URL+providerAppEventsPath+connector+"/"+appID, "application/json",
+	response, err := http.Post(s.eventsURL(connector, appID), "application/json",
 		strings.NewReader(`{"synthetic":"custom"}`))
 	s.Require().NoError(err)
 	s.Require().NoError(response.Body.Close())
@@ -133,7 +133,7 @@ func (s *SlackChannelSuite) TestAMessageOnTheProviderAppRouteIsCountedHandledUnd
 	seedSlackAgentConfig(&s.RouterSuite, connector, bot.ConnectionID)
 	before := eventsOf(connector, eventHandled)
 
-	status, _ := s.slack.Deliver(s.server.URL+providerAppEventsPath+connector+"/"+app.ProviderAppID, s.secret,
+	status, _ := s.slack.Deliver(s.eventsURL(connector, app.ProviderAppID), s.secret,
 		s.message("U0000ALICE", "synthetic counted text", "1759740000.009100", ""), 0)
 	s.Require().Equal(http.StatusOK, status)
 	s.written(s.threadChannel("C0000CHAN:1759740000.009100"), 1)
@@ -147,7 +147,7 @@ func (s *SlackChannelSuite) TestAMessageOnTheProviderAppRouteIsCountedHandledUnd
 // no series under the id it names.
 func (s *SlackChannelSuite) TestAnEventOnTheProviderAppRouteOfAnIdNobodyDefinedIsNotCounted() {
 	unknown := "no_such_connector_" + strings.ReplaceAll(s.utils.uuid(), "-", "")
-	status, _ := s.slack.Deliver(s.server.URL+providerAppEventsPath+unknown+"/A"+s.utils.uuid(), s.secret,
+	status, _ := s.slack.Deliver(s.eventsURL(unknown, "A"+s.utils.uuid()), s.secret,
 		[]byte(`{"synthetic":"unknown"}`), 0)
 	s.Equal(http.StatusUnauthorized, status)
 	s.Zero(eventSeries(unknown), "a provider app nobody holds")
@@ -171,7 +171,7 @@ provider_app_id, signing_secret_sealed, signing_kek_version) VALUES (?, ?, ?, ?,
 	})
 
 	before := len(s.logged.String())
-	status, _ = s.slack.Deliver(s.server.URL+providerAppEventsPath+connector+"/"+appID, secret, []byte(`{"synthetic":"gone"}`), 0)
+	status, _ = s.slack.Deliver(s.eventsURL(connector, appID), secret, []byte(`{"synthetic":"gone"}`), 0)
 
 	s.Equal(http.StatusUnauthorized, status)
 	s.Zero(eventSeries(connector), "an event no definition reads is not counted")
@@ -196,7 +196,7 @@ func (s *EventForwardingSuite) TestAnEventTheForwarderFailsOnIsCountedFailed() {
 	s.T().Cleanup(func() { s.router.eventForwarder, s.router.connectorEvents = working, workingEvents })
 	failed, unhandled := eventsOf(connector, eventFailed), eventsOf(connector, eventUnhandled)
 
-	status, _ := s.slack.Deliver(s.server.URL+providerAppEventsPath+connector+"/"+app.ProviderAppID, s.secret, s.reaction(), 0)
+	status, _ := s.slack.Deliver(s.eventsURL(connector, app.ProviderAppID), s.secret, s.reaction(), 0)
 
 	s.Equal(http.StatusInternalServerError, status)
 	s.Equal(failed+1, eventsOf(connector, eventFailed))

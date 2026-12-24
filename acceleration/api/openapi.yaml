@@ -3762,7 +3762,7 @@ components:
           type: array
         provider_app:
           $ref: '#/components/schemas/ConnectorProviderAppFields'
-          description: Your own app at the provider. It sends its events to the router. Set its ID and secret as provider_app_id and signing_secret in the OAuth client of the connector. At the provider, set the events URL to events_url_prefix followed by the ID. It is absent if the connector reads no events from your own app.
+          description: Your own app at the provider. It sends its events to the router. Set its ID and secret as provider_app_id and signing_secret in the OAuth client of the connector. At the provider, set the events URL to the events_url of that OAuth client. It is absent if the connector reads no events from your own app.
           readOnly: true
         rate_limit_per:
           $ref: '#/components/schemas/ConnectorRateLimitScope'
@@ -4175,6 +4175,11 @@ components:
           format: date-time
           readOnly: true
           type: string
+        events_url:
+          description: The URL where your provider app sends its events. Set it at the provider, for example as the Request URL of a Slack app or the Callback URL of a Meta webhook. It is absent if ROUTER_PUBLIC_URL is not set, the record has no provider_app_id, or the connector gets no events from your own provider app.
+          format: uri
+          readOnly: true
+          type: string
         provider_app_id:
           description: The ID of the app at the provider.
           type: string
@@ -4209,7 +4214,7 @@ components:
           $ref: '#/components/schemas/ConnectorOAuthClientAuthMethod'
           description: The auth method of the client. It replaces the client.auth_method of the connector. By default, the client uses the client.auth_method of the connector. If the connector has none, the router selects the auth method.
         client_id:
-          description: The client ID at the provider. For a connector that does not use oauth2_code, you can set only provider_app_id and signing_secret, with no client_id.
+          description: The client ID at the provider. For a connector that does not use oauth2_code, you can set only provider_app_id and signing_secret, with no client_id. You can set signing_secret later.
           maxLength: 2048
           minLength: 1
           pattern: ^[ -~]+$
@@ -4223,7 +4228,7 @@ components:
           type: string
           writeOnly: true
         provider_app_id:
-          description: The ID of the app at the provider, for example a Slack app ID (A012ABCD0A0). The router gets the events of the app at /v1/connectors/events/{id}/{provider_app_id}. It must not be "." or "..". If another app uses the same provider app, the response is a 409.
+          description: The ID of the app at the provider, for example a Slack app ID (A012ABCD0A0). The router accepts the events of this app at events_url. It must not be "." or "..".
           maxLength: 2048
           pattern: ^[A-Za-z0-9._~-]+$
           patternDescription: RFC 3986 section 2.3 unreserved characters, except the values . and ..
@@ -4297,7 +4302,7 @@ components:
       description: Your own app at the provider. The router checks the events of this app with its signing secret.
       properties:
         events_url_prefix:
-          description: 'The URL where your provider app sends events, without the ID of the app: ROUTER_PUBLIC_URL followed by /v1/connectors/events/{id}/, where {id} is the ID of the connector. Add your provider_app_id at the end. For a Meta app, it is the Callback URL of the webhook. For a Slack app, it is the Request URL under Event Subscriptions. It is absent if ROUTER_PUBLIC_URL is not set.'
+          description: 'The first part of the URL where your provider app sends events: ROUTER_PUBLIC_URL, then /v1/connectors/events/{id}/, where {id} is the ID of the connector. The events_url of the OAuth client of the connector is this prefix followed by an ID that the router chose for the OAuth client. If you saved the OAuth client before the router chose IDs and have not changed its provider_app_id since, it is this prefix followed by your provider_app_id. Set the events_url at the provider, not the prefix. It is absent if ROUTER_PUBLIC_URL is not set.'
           format: uri
           type: string
         id_description:
@@ -11324,6 +11329,10 @@ components:
         created_at:
           format: date-time
           type: string
+        events_url:
+          description: The URL where your provider app sends its events. Set it at the provider, for example as the Request URL of a Slack app or the Callback URL of a Meta webhook. It is absent if ROUTER_PUBLIC_URL is not set, the record has no provider_app_id, or the connector gets no events from your own provider app.
+          format: uri
+          type: string
         has_client_secret:
           description: If true, the router stores a client secret for the client.
           type: boolean
@@ -17870,7 +17879,7 @@ paths:
           $ref: '#/components/responses/Unavailable'
       summary: Get the OAuth client of a connector
     put:
-      description: 'Stores your own OAuth client at the provider of the connector. A consent of a connection to the connector uses this client first. If you set the client again, the new client replaces the old client. A connection uses a new client_secret from its next token refresh. If you change client_id, the connections that the old client connected cannot refresh their tokens: connect them again. If the client.registration of the connector does not include customer, the response is a 400. With provider_app_id and signing_secret, the record is also your own provider app. The router verifies the events at /v1/connectors/events/{id}/{provider_app_id} with the signing secret, and only your app gets them. For a connector that does not use oauth2_code, you can set only provider_app_id and signing_secret. A client device cannot call it.'
+      description: 'Stores your own OAuth client at the provider of the connector. A consent of a connection to the connector uses this client first. If you set the client again, the new client replaces the old client. A connection uses a new client_secret from its next token refresh. If you change client_id, the connections that the old client connected cannot refresh their tokens: connect them again. If the client.registration of the connector does not include customer, the response is a 400. With provider_app_id, the record is also your own provider app. If the connector gets events from your own provider app, the response has its events_url. The router checks each event sent to events_url with signing_secret, and the event reaches only your app. For a connector that does not use oauth2_code, you can set only provider_app_id and signing_secret. If the record already has a signing secret, a put without client_id and signing_secret is a 400, so the put cannot erase the stored secret. A client device cannot call it.'
       operationId: setConnectorOAuthClient
       parameters:
         - description: The ID of the connector, for example github or custom_crm.

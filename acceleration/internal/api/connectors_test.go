@@ -331,16 +331,27 @@ func (s *ConnectorsSuite) TestAnAppMarkedInternalListsAndReadsTheInternalConnect
 
 // An app not marked internal, whether its settings say nothing or say false, lists every
 // built-in an internal app does but the internal connector, and reading that one is a 404.
+// Other suites seed and remove built-ins while this one runs, so the lists are compared on the
+// built-ins an internal app listed before and after the other app's read.
 func (s *ConnectorsSuite) TestAnAppNotMarkedInternalNeitherListsNorReadsTheInternalConnector() {
-	s.useApp(s.data.createAppAdmitting(store.AppSettings{InternalConnectors: new(true)}))
-	everything := connectorIDs(s.list("").Items)
-	s.Require().Contains(everything, internaltest.ID)
-	public := slices.DeleteFunc(slices.Clone(everything), func(id string) bool { return id == internaltest.ID })
-	s.seedBuiltIn()
+	internal := s.data.createAppAdmitting(store.AppSettings{InternalConnectors: new(true)})
+	s.useApp(internal)
+	own := s.seedBuiltIn()
 
 	for _, settings := range []store.AppSettings{{}, {InternalConnectors: new(false)}} {
-		s.useApp(s.data.createAppAdmitting(settings))
-		s.Equal(public, s.knownTo(everything, s.list("").Items))
+		s.useApp(internal)
+		before := connectorIDs(s.list("").Items)
+		s.Require().Contains(before, internaltest.ID)
+		app := s.data.createAppAdmitting(settings)
+		s.useApp(app)
+		listed := s.list("").Items
+		s.useApp(internal)
+		kept := keptBetween(before, connectorIDs(s.list("").Items))
+		s.Require().Contains(kept, own)
+		public := slices.DeleteFunc(slices.Clone(kept), func(id string) bool { return id == internaltest.ID })
+
+		s.Equal(public, s.knownTo(kept, listed))
+		s.useApp(app)
 		status, _ := s.serverClient.failure(http.MethodGet, "/v1/agents/connectors/"+internaltest.ID, nil)
 		s.Equal(http.StatusNotFound, status)
 	}
@@ -926,10 +937,9 @@ func (s *ConnectorsSuite) TestTheListIsTheBuiltInsThenTheAppsOwnEachById() {
 	s.Equal([]string{first, second}, connectorIDs(listed.Items[custom:]))
 }
 
-// Every app lists the same built-ins, and other suites seed new ones while this one runs, so a walk
-// can list an id the whole list did not have. The walk is therefore compared on the ids of the
-// whole list, which it must list once each and in order. The test seeds a built-in itself after the
-// first page, so it does not depend on another suite doing it at the right moment.
+// Other suites seed and remove built-ins while this one runs, so the walk is compared only on the ids the
+// whole list holds before and after the walk. The walk must list each of those once, in order. The test seeds
+// one built-in itself after the first page, so it does not need another suite to.
 func (s *ConnectorsSuite) TestPagingWalksTheWholeListWithoutRepeatingOrSkipping() {
 	for range 3 {
 		s.create(s.customConnector(s.customID()))
@@ -955,7 +965,9 @@ func (s *ConnectorsSuite) TestPagingWalksTheWholeListWithoutRepeatingOrSkipping(
 		s.Require().NotNil(listed.NextCursor)
 		cursor = *listed.NextCursor
 	}
-	s.Equal(whole, s.knownTo(whole, walked))
+	kept := keptBetween(whole, connectorIDs(s.list("").Items))
+	s.Require().Contains(kept, "slack")
+	s.Equal(kept, s.knownTo(kept, walked))
 }
 
 func (s *ConnectorsSuite) TestACursorThisListDidNotHandOutIsRefused() {
@@ -1931,19 +1943,26 @@ func (s *ConnectorsSuite) walkList(client *testClient, q string, visit func(raw 
 }
 
 // seedBuiltIn adds a built-in connector, as a router start with its file does and as the suites
-// that connect to a fake provider do. Every app lists it from then on.
-func (s *ConnectorsSuite) seedBuiltIn() {
+// that connect to a fake provider do. Every app lists it from then on. It returns the id.
+func (s *ConnectorsSuite) seedBuiltIn() string {
 	id := "fake" + s.suffix()
 	manifest := "id: " + id + "\nrevision: 1\nname: Fake\nendpoints:\n  mcp: https://8.8.8.8/mcp\n" +
 		"schemes: [oauth2_code]\nclient:\n  registration: [dcr]\ntool_sources:\n  - kind: mcp\n    endpoint: mcp\n"
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(),
 		fstest.MapFS{id + ".yaml": {Data: []byte(manifest)}}))
+	return id
 }
 
-// knownTo is the ids of listed that are in ids, in the order listed. A list read later than ids may
-// hold more built-ins than it, and these are the ones both reads can be compared on.
+// knownTo is the ids of listed that are in ids, in the order listed. A list read between two others
+// may hold more built-ins than the first, and these are the ones the reads can be compared on.
 func (s *ConnectorsSuite) knownTo(ids []string, listed []Connector) []string {
 	return slices.DeleteFunc(connectorIDs(listed), func(id string) bool { return !slices.Contains(ids, id) })
+}
+
+// keptBetween is the ids of before that after lists too, in the order of before. Another suite may seed or remove
+// a built-in at any time, so a list read between the two can only be held to the ids both have.
+func keptBetween(before, after []string) []string {
+	return slices.DeleteFunc(slices.Clone(before), func(id string) bool { return !slices.Contains(after, id) })
 }
 
 func connectorIDs(definitions []Connector) []string {

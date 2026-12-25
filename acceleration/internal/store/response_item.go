@@ -69,7 +69,7 @@ func (i *AgentResponseItem) Validate() error {
 // tool was offered, what its definition and the call cost in tokens. Anything else the
 // payload carries, the arguments above all, goes. An error is kept as having happened, not
 // as its text.
-var redactedToolKeys = []string{"call_id", "product", "sdk", "loading", "definition_tokens", "summary_tokens", "tokens"}
+var redactedToolKeys = []string{"call_id", "parent_call_id", "product", "sdk", "loading", "definition_tokens", "summary_tokens", "tokens"}
 
 // Redact takes out what a tool item carried of the call itself: its text (the result, or
 // a search's query), its arguments, and the wording of its error. What is left still says
@@ -176,6 +176,7 @@ UPDATE agent_response_items AS t SET
     text = '',
     payload = jsonb_strip_nulls(jsonb_build_object(
         'call_id', t.payload->'call_id',
+        'parent_call_id', t.payload->'parent_call_id',
         'product', t.payload->'product',
         'sdk', t.payload->'sdk',
         'loading', t.payload->'loading',

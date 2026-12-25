@@ -304,6 +304,11 @@ type Spec struct {
 	// Agents are the app's other text agents a text session may hand work to as tools,
 	// from the config's agents.
 	Agents []store.ChildAgent
+	// within is the session an inline subagent works inside, nil for any other session.
+	within *parentTools
+	// maxCostMicros is what a run's model calls may cost before Manager.Run ends it. Zero is
+	// no limit.
+	maxCostMicros int64
 	// RunDeadline is when the run this session answers is given up, and zero for a session
 	// that is no run. Nothing it hands work to is given longer.
 	RunDeadline time.Time

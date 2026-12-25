@@ -166,6 +166,11 @@ func modelTargets(config, prior store.AgentConfig) []modelTarget {
 		named = append(named, modelTarget{field: fmt.Sprintf("llm_fallbacks[%d]", i), path: fmt.Sprintf("llm_fallbacks.%d", i),
 			modality: routing.LLM, target: target, stored: stored, listed: true})
 	}
+	for i, child := range config.Agents {
+		stored := slices.ContainsFunc(prior.Agents, func(was store.ChildAgent) bool { return was.LLM == child.LLM })
+		named = append(named, modelTarget{field: fmt.Sprintf("agents[%d].llm", i), path: fmt.Sprintf("agents.%d.llm", i),
+			modality: routing.LLM, target: child.LLM, stored: stored})
+	}
 	return named
 }
 

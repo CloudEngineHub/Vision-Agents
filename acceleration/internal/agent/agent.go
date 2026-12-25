@@ -247,6 +247,9 @@ type Options struct {
 	// MaxToolRounds is the reply to a tool result, since the caller last spoke, made to
 	// answer rather than reach for another tool. Zero is maxToolRounds; negative is no limit.
 	MaxToolRounds int
+	// SpendToolRound asks whoever shares out the tool rounds for the one with turn's calls in
+	// it, before each call, and false refuses the call. Nil when the agent's rounds are its own.
+	SpendToolRound func(turn string) bool
 	// Overwrites is what whoever opened the session asked to change about how the model
 	// answers, written over every turn. Only the safe knobs are here -- effort, length,
 	// randomness, verbosity -- because instructions and tools belong to the agent and a

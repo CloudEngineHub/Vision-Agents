@@ -1575,7 +1575,7 @@ func textSubagentComplaint(config *store.AgentConfig, asked *string) (string, bo
 		return "", true
 	}
 	if value(asked) != "" {
-		return fmt.Sprintf("subagent must be empty when mode is %q", store.AgentModeText), false
+		return fmt.Sprintf("subagent must be empty when mode is %q: give a text agent its subagents in agents", store.AgentModeText), false
 	}
 	config.Models.Subagent = ""
 	return "", true
@@ -2294,7 +2294,7 @@ type deleteAgentConfigRequest struct {
 
 // AgentConfigRequest is the AgentConfigRequest schema.
 type AgentConfigRequest struct {
-	Agents             *[]ChildAgent            `json:"agents,omitempty" maxItems:"16" doc:"The text agents of the app that this text agent can give work to, as tools of its model. Each agent must be a text agent that has no agents. The list must not contain this agent. If you do not set it in an update, the stored list does not change."`
+	Agents             *[]ChildAgent            `json:"agents,omitempty" maxItems:"16" doc:"The subagents of a text agent, as tools of its model. An item names another text agent of the app (config), or has the instructions of a subagent that works with the tools of this agent. A subagent cannot have agents. The list must not contain this agent. If you do not set it in an update, the stored list does not change."`
 	ChatChannels       *[]AgentChatChannel      `json:"chat_channels,omitempty" maxItems:"16" doc:"The Stream Chat channel types in your Stream app where the agent answers, in addition to agent channels. The types must be unique and must not be agent. If you do not set it in an update, the stored list does not change."`
 	Dispatch           *AgentDispatch           `json:"dispatch,omitempty"`
 	EpisodeCards       *EpisodeCardsMode        `json:"episode_cards,omitempty" doc:"What the agent does with episode cards (a card with the summary of each conversation with a person) for its phone calls, app chat conversations and channel threads. Defaults to off. If you do not set it in an update, the stored value does not change."`
@@ -2369,7 +2369,7 @@ func (*AgentIdentity) TransformSchema(_ huma.Registry, schema *huma.Schema) *hum
 
 // AgentConfig is the AgentConfig schema.
 type AgentConfig struct {
-	Agents             *[]ChildAgent            `json:"agents,omitempty" doc:"The text agents of the app that this agent can give work to."`
+	Agents             *[]ChildAgent            `json:"agents,omitempty" doc:"The subagents that this text agent can give work to."`
 	ChatChannels       *[]AgentChatChannel      `json:"chat_channels,omitempty" doc:"The Stream Chat channel types where the agent answers, in addition to agent channels."`
 	CreatedAt          time.Time                `json:"created_at"`
 	Dispatch           *AgentDispatch           `json:"dispatch,omitempty"`

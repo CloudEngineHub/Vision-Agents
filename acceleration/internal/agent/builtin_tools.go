@@ -1,5 +1,12 @@
 package agent
 
+import (
+	"slices"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
+)
+
 // builtInTools are the router's own tools (harness.DefaultTools) that the agent takes the calls
 // to by name, each with what it does: callTool runs the built-in tool when the session can, and
 // availableTools drops the tool when it cannot, as end_call in a written conversation. In most
@@ -19,6 +26,19 @@ var builtInTools = map[string]string{
 	toolEndCall:  "ends the call",
 	toolLookup:   "searches the knowledge base",
 	toolSearch:   "searches the web",
+}
+
+// OnlyItsOwn reports whether an agent runs the tool called name itself, for its own conversation
+// only, so an inline subagent cannot have it. lookup and search are run by the subagent itself.
+func OnlyItsOwn(name string) bool {
+	switch name {
+	case toolLookup, toolSearch:
+		return false
+	case sandbox.ToolName, GenerateImageTool, forgetMemoriesTool, confirmTool, harness.LoadSkillTool, delegateSkill, cancelSkill:
+		return true
+	}
+	_, builtIn := builtInTools[name]
+	return builtIn || slices.Contains(harness.DeferredToolNames, name)
 }
 
 // BuiltInTool reports what the router's built-in tool called name does, and whether there is

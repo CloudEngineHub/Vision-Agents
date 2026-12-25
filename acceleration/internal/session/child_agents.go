@@ -32,9 +32,10 @@ const defaultChildTimeout = 2 * time.Minute
 // childInput is the one argument a child agent's tool takes.
 const childInput = "input"
 
-// childAgents offers a text session the app's other text agents its config names, each as a
-// tool. A call runs the child on its input as an incognito run of its own and answers with
-// what the child said last. A name any other tool has stays that tool's.
+// childAgents offers a text session the subagents its config names, each as a tool: the app's
+// other text agents, and those written in the config itself (inline). A call runs the child on
+// its input as an incognito run of its own and answers with what the child said last. A name
+// any other tool has stays that tool's.
 //
 // A child's run is held to the parent's: it ends when the parent's tool call does, and never
 // after the parent's RunDeadline. It takes none of the app's run slots: the parent's slot
@@ -69,7 +70,7 @@ func (m *Manager) childAgents(spec Spec, parent *Session, declared []harness.Too
 		declared = append(declared, harness.Tool{
 			Name: child.Tool,
 			Description: cmp.Or(strings.TrimSpace(child.Description),
-				"Hands work to the "+child.Config+" agent and answers with what it said."),
+				"Hands work to the "+cmp.Or(child.Config, child.Tool)+" agent and answers with what it said."),
 			Parameters: map[string]any{
 				"type": "object",
 				"properties": map[string]any{childInput: map[string]any{
@@ -128,26 +129,69 @@ func (r *childRunner) Run(ctx context.Context, call llm.ToolCall) ([]llm.Content
 		return nil, childEnded(call.Name, ctx.Err())
 	}
 
-	config, err := r.manager.options.Store.AgentConfigs.GetByName(ctx, r.spec.CustomerID, child.Config)
-	if err != nil && !errors.Is(err, store.ErrNoAgentConfig) {
+	var spec Spec
+	var err error
+	if child.Config == "" {
+		spec = r.inline(ctx, call, child)
+	} else if spec, err = r.stored(ctx, call, child); err != nil {
 		return nil, err
 	}
-	// Checked again as the child runs, since it may have changed since the parent was saved.
+	spec.maxCostMicros = child.MaxCostMicros
+
+	run, err := r.manager.Run(ctx, spec, input, nil)
+	// Spent is spent, whether or not the child answered.
+	r.parent.events.Publish(ChildRan{Tool: call.Name, Usage: run.Usage})
 	switch {
 	case err != nil:
-		return nil, fmt.Errorf("the agent %q behind %s no longer exists", child.Config, call.Name)
+		return nil, err
+	case ctx.Err() != nil:
+		return nil, childEnded(call.Name, ctx.Err())
+	case run.Failed != nil:
+		return nil, run.Failed
+	case run.FinalText == "":
+		return nil, fmt.Errorf("%s gave no answer", call.Name)
+	}
+	return llm.TextParts(run.FinalText), nil
+}
+
+// stored is the spec of a child that is another of the app's agents, checked again as the
+// child runs since it may have changed since the parent was saved.
+func (r *childRunner) stored(ctx context.Context, call llm.ToolCall, child store.ChildAgent) (Spec, error) {
+	config, err := r.manager.options.Store.AgentConfigs.GetByName(ctx, r.spec.CustomerID, child.Config)
+	if err != nil && !errors.Is(err, store.ErrNoAgentConfig) {
+		return Spec{}, err
+	}
+	switch {
+	case err != nil:
+		return Spec{}, fmt.Errorf("the agent %q behind %s no longer exists", child.Config, call.Name)
 	case config.Mode != store.AgentModeText:
-		return nil, fmt.Errorf("the agent %q behind %s is no text agent", child.Config, call.Name)
+		return Spec{}, fmt.Errorf("the agent %q behind %s is no text agent", child.Config, call.Name)
 	case len(config.Agents) > 0:
-		return nil, fmt.Errorf("the agent %q behind %s calls agents of its own", child.Config, call.Name)
+		return Spec{}, fmt.Errorf("the agent %q behind %s calls agents of its own", child.Config, call.Name)
 	}
 	if geography, err := r.policyGeography(ctx); err != nil {
-		return nil, err
+		return Spec{}, err
 	} else if geography != "" && cmp.Or(config.Region, pricing.DefaultRegion) != geography {
-		return nil, fmt.Errorf("the agent %q behind %s runs its models outside %s, where the parent's routing policy keeps work",
+		return Spec{}, fmt.Errorf("the agent %q behind %s runs its models outside %s, where the parent's routing policy keeps work",
 			child.Config, call.Name, geography)
 	}
 	spec := FromConfig(config)
+	r.inherit(&spec, child)
+	if message, ok, err := r.sensitiveComplaint(ctx, config, &spec); err != nil {
+		return Spec{}, err
+	} else if !ok {
+		// The complaint names bindings, connectors and tools of server-side configs: only the
+		// log has it. The model, whose words the end user reads, is told only that the tool
+		// failed (harness.ToolFailure).
+		r.manager.logger.Warn("a delegation was refused: the agent and its children break the sensitive connector rule",
+			"config", r.spec.ConfigID, "tool", call.Name, "complaint", message)
+		return Spec{}, fmt.Errorf("%s was not run: the agents it works with together read private data and can send data out", call.Name)
+	}
+	return spec, nil
+}
+
+// inherit gives a child's spec what every child takes from its parent.
+func (r *childRunner) inherit(spec *Spec, child store.ChildAgent) {
 	spec.CustomerID = r.spec.CustomerID
 	// The child's session gets the same permission check as its parent's. Without it, a device could
 	// use a feature through the child that it may not use itself.
@@ -166,31 +210,6 @@ func (r *childRunner) Run(ctx context.Context, call llm.ToolCall) ([]llm.Content
 		maps.Copy(tags, r.spec.Tags)
 		spec.Tags = tags
 	}
-	if message, ok, err := r.sensitiveComplaint(ctx, config, &spec); err != nil {
-		return nil, err
-	} else if !ok {
-		// The complaint names bindings, connectors and tools of server-side configs: only the
-		// log has it. The model, whose words the end user reads, is told only that the tool
-		// failed (harness.ToolFailure).
-		r.manager.logger.Warn("a delegation was refused: the agent and its children break the sensitive connector rule",
-			"config", r.spec.ConfigID, "tool", call.Name, "complaint", message)
-		return nil, fmt.Errorf("%s was not run: the agents it works with together read private data and can send data out", call.Name)
-	}
-
-	run, err := r.manager.Run(ctx, spec, input, nil)
-	// Spent is spent, whether or not the child answered.
-	r.parent.events.Publish(ChildRan{Tool: call.Name, Usage: run.Usage})
-	switch {
-	case err != nil:
-		return nil, err
-	case ctx.Err() != nil:
-		return nil, childEnded(call.Name, ctx.Err())
-	case run.Failed != nil:
-		return nil, run.Failed
-	case run.FinalText == "":
-		return nil, fmt.Errorf("%s gave no answer", call.Name)
-	}
-	return llm.TextParts(run.FinalText), nil
 }
 
 // policyGeography is the geography the parent's routing policy keeps its work in, empty for none.
@@ -250,7 +269,8 @@ func (r *childRunner) graphComplaint(ctx context.Context, called *store.AgentCon
 		read[called.Name] = true
 	}
 	for _, child := range r.spec.Agents {
-		if _, offered := r.children[child.Tool]; !offered || read[child.Config] {
+		// An inline child has only tools of its parent's, which is weighed already.
+		if _, offered := r.children[child.Tool]; !offered || child.Config == "" || read[child.Config] {
 			continue
 		}
 		read[child.Config] = true

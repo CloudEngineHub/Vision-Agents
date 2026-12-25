@@ -61,11 +61,19 @@ type SessionTurns struct {
 	Turns    int64 `bun:"turns"`
 }
 
-// ChildAgent is another of the app's text agents a text agent may hand work to, as it is
-// stored in agent_configs.agents.
+// ChildAgent is a subagent of a text agent, as it is stored in agent_configs.agents: another
+// of the app's text agents (Config), or one written here that works inside its parent's
+// session (Instructions).
 type ChildAgent struct {
-	// Config is the name of the agent config the child runs from, in the same app.
-	Config string `json:"config"`
+	// Config is the name of the agent config the child runs from, in the same app. It is empty
+	// for a child written here, and no config has an empty name.
+	Config string `json:"config,omitempty"`
+	// Instructions are the child's own. Set only with no Config, as LLM and Tools are.
+	Instructions string `json:"instructions,omitempty"`
+	// LLM is the model the child runs on. Empty is the parent's.
+	LLM string `json:"llm,omitempty"`
+	// Tools are the names of the parent's tools the child may call.
+	Tools []string `json:"tools,omitempty"`
 	// Tool is the name the parent's model calls the child by.
 	Tool string `json:"tool"`
 	// Description is what the parent's model is told the child does.
@@ -75,6 +83,8 @@ type ChildAgent struct {
 	// MaxToolRounds is the child's agent.Options.MaxToolRounds: zero is the default, negative
 	// is no limit.
 	MaxToolRounds int `json:"max_tool_rounds,omitempty"`
+	// MaxCostMicros is what the model calls of one call to the child may cost. Zero is no limit.
+	MaxCostMicros int64 `json:"max_cost_micros,omitempty"`
 }
 
 // SessionMemoryScope is the memory a session's conversation is kept under, as it is stored in

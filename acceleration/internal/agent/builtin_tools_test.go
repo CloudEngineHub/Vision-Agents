@@ -33,3 +33,16 @@ func TestToolsTheCallerMayNameAreNotBuiltIn(t *testing.T) {
 		require.False(t, builtIn, name)
 	}
 }
+
+// A subagent that names one of these would never be given it, since the agent runs it itself.
+func TestAnAgentLendsOnlyItsLookupAndItsSearch(t *testing.T) {
+	for _, name := range []string{
+		"run_code", GenerateImageTool, forgetMemoriesTool, harness.LoadSkillTool, harness.SearchToolName, harness.LoadToolName,
+		confirmTool, delegateSkill, cancelSkill, toolTransfer, toolPress, toolEndCall,
+	} {
+		require.True(t, OnlyItsOwn(name), name)
+	}
+	for _, name := range []string{toolLookup, toolSearch, VideoFramesTool, "lookup_order"} {
+		require.False(t, OnlyItsOwn(name), name)
+	}
+}

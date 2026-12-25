@@ -42,7 +42,9 @@ type ToolCallState struct {
 	ID     string
 	Tool   string
 	TurnID string
-	Status ToolCallStatus
+	// ParentID is the call to a subagent this call was made inside. Empty for the agent's own.
+	ParentID string
+	Status   ToolCallStatus
 	// DisplayTitle is what the call is doing, in words for the people in the conversation,
 	// as its tool declared it. Empty when the tool declared none.
 	DisplayTitle string
@@ -114,7 +116,7 @@ func (t *toolCalls) observe(event agent.Event) (ToolCallChanged, bool) {
 		if typed.Tool == agent.ConfirmTool || t.calls[typed.ID] != nil || t.isFinishedLocked(typed.ID) {
 			return ToolCallChanged{}, false
 		}
-		state := &ToolCallState{ID: typed.ID, Tool: typed.Tool, TurnID: typed.TurnID, Status: ToolCallInProgress,
+		state := &ToolCallState{ID: typed.ID, Tool: typed.Tool, TurnID: typed.TurnID, ParentID: typed.ParentID, Status: ToolCallInProgress,
 			Progress: typed.PreSpeech, StartedAt: typed.StartedAt}
 		if state.StartedAt.IsZero() {
 			state.StartedAt = now

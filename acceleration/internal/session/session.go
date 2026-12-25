@@ -2438,6 +2438,9 @@ func (s *Session) write(event Event) {
 		}
 	case agent.ToolStarted:
 		payload := map[string]any{"call_id": typed.ID, "product": typed.Product, "sdk": typed.SDK}
+		if typed.ParentID != "" {
+			payload["parent_call_id"] = typed.ParentID
+		}
 		s.describeOffer(payload, typed.Tool)
 		s.item(typed.TurnID, store.ItemToolCall, "", typed.Tool, payload)
 	case agent.ToolRan:
@@ -2447,6 +2450,9 @@ func (s *Session) write(event Event) {
 		}
 		if typed.Err != nil {
 			payload["error"] = store.SafeLogText(typed.Err.Error())
+		}
+		if typed.ParentID != "" {
+			payload["parent_call_id"] = typed.ParentID
 		}
 		s.item(typed.TurnID, store.ItemToolResult, typed.Result, typed.Tool, payload)
 	case agent.LookedUp:

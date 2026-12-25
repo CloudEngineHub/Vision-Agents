@@ -1112,9 +1112,12 @@ func toSessionFrame(event session.Event) (frame, bool) {
 		if typed.PreSpeech != "" {
 			started["pre_speech"] = typed.PreSpeech
 		}
+		if typed.ParentID != "" {
+			started["parent_tool_call_id"] = typed.ParentID
+		}
 		return started, true
 	case agent.ToolRan:
-		return frame{
+		ran := frame{
 			"type":         "tool_ran",
 			"tool_call_id": typed.ID,
 			"turn_id":      typed.TurnID,
@@ -1123,7 +1126,11 @@ func toSessionFrame(event session.Event) (frame, bool) {
 			"result":       typed.Result,
 			"files":        typed.Files,
 			"error":        errorText(typed.Err),
-		}, true
+		}
+		if typed.ParentID != "" {
+			ran["parent_tool_call_id"] = typed.ParentID
+		}
+		return ran, true
 
 	case agent.Transferred:
 		return frame{
@@ -1264,7 +1271,7 @@ func toolStateFrame(changed session.ToolCallChanged) frame {
 		"started_at":   state.StartedAt,
 		"duration_ms":  state.Duration.Milliseconds(),
 	}
-	for key, value := range map[string]string{"display_title": state.DisplayTitle, "progress": state.Progress, "error": state.Error} {
+	for key, value := range map[string]string{"parent_tool_call_id": state.ParentID, "display_title": state.DisplayTitle, "progress": state.Progress, "error": state.Error} {
 		if value != "" {
 			rendered[key] = value
 		}
@@ -1286,6 +1293,7 @@ type ToolCallState struct {
 	ToolCallID   string            `json:"tool_call_id" doc:"The ID of the call, as in tool_call, tool_started and tool_ran."`
 	Tool         string            `json:"tool"`
 	TurnID       string            `json:"turn_id"`
+	ParentID     string            `json:"parent_tool_call_id,omitempty" doc:"The ID of the call to a subagent that made this call. It is present only for a call that an inline subagent made."`
 	Status       ToolCallStatus    `json:"status"`
 	DisplayTitle string            `json:"display_title,omitempty" doc:"A short text that tells what the call does, for example \"Checking the weather\". It is the display_title of the tool, or \"Searching the web\" for the search of the router."`
 	Progress     string            `json:"progress,omitempty" doc:"The last progress text of the running call, for example \"Searching for flights\". It comes from a tool_update, from the pre_speech of the connector binding, or from the question that a person must answer before the call continues."`

@@ -91,7 +91,8 @@ func documentHandWritten(api huma.API) {
 			"`mime_type`, `url` and `size`. In a persistent conversation, the router uploads them to the channel " +
 			"and attaches them to the reply. `tool_started` has `tool_call_id`, `tool`, `turn_id` and `started_at`, " +
 			"and `pre_speech` if the connector binding of the tool sets it in its policy. `tool_ran` has " +
-			"`tool_call_id`, and `files` for `run_code`, as on `task_settled`. A `decision` frame is one decision " +
+			"`tool_call_id`, and `files` for `run_code`, as on `task_settled`. For a call that an inline subagent " +
+			"made, both have `parent_tool_call_id`: the `tool_call_id` of the call to the subagent. A `decision` frame is one decision " +
 			"of the conversation, with the fields of a CallEvent. The decisions show why the call went as it did. " +
 			"The router also stores them: for a call that ended, get them from `/v1/agents/calls/{id}/events`.\n" +
 			"Each `error` frame has the fields `error` (the message), `code`, `error_type` and `doc_url`. Each field " +

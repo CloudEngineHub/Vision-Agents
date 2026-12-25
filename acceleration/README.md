@@ -1675,8 +1675,8 @@ when one is used, so an edit reaches the next use rather than the next session.
 The harness is agent config, never session config: `harness` (only `default` today),
 `subagent`, `sandbox` and `skills` are set on the config or in `agent.yaml`, and
 `createSession` does not take them. Only a voice agent names a `subagent`: a text agent
-runs everything, skills included, on its `llm`, and a config that gives one a subagent
-is refused. A client that wants a sandbox of its own declares it as a
+runs everything, skills included, on its `llm`, and a config that gives one a `subagent`
+is refused: its subagents are `agents`. A client that wants a sandbox of its own declares it as a
 tool instead.
 
 - **The model asks for help mid-sentence.** It writes `<ask skill="think">…</ask>` into its
@@ -2121,8 +2121,9 @@ resolved once when the session is created: the customer's own rows, or the built
 because a model offered a skill nobody implements is worse than one offered none. The
 runtime lookup is unchanged.
 
-**A text agent can hand work to the app's other text agents.** A config's `agents` names
-them, each with the tool its model calls it by:
+**A text agent can have subagents.** A config's `agents` lists them, each with the tool its
+model calls it by. An entry names another text agent of the app (`config`), or writes the
+subagent there (`instructions`):
 
 ```yaml
 mode: text
@@ -2134,6 +2135,12 @@ agents:
   - config: ranker
     tool: rank
     timeout_ms: 90000             # two minutes when left out
+    max_cost_micros: 500000       # what the model calls of one call may cost; no limit when left out
+  - tool: docs
+    description: Finds what our docs say about one question.
+    instructions: Answer from the docs only, and name the page.
+    llm: llm-fast                 # this agent's own llm when left out
+    tools: [search_docs]          # tools of this agent, by name; none when left out
 ```
 
 Each is offered as a tool taking one string, `input`. A call runs that agent as an incognito
@@ -2152,6 +2159,48 @@ side, including a child gaining agents or stopping being a text agent. A parent 
 by name, so a child cannot be renamed or deleted while a parent names it. The child is checked
 again when it runs, and a child tool whose name another tool of the session has is not offered. A child takes none of the app's run slots (`ROUTER_RUNS_CONCURRENT_PER_APP`): the parent's
 slot covers it.
+
+An entry with `instructions` needs no config of its own and works inside its parent's session.
+It can never do more than the parent: it is offered only the tools `tools` names among those the
+parent has in that session, and each call runs as the parent's own, with the parent's user,
+connections, approvals and session id, whether the router, a worker or the caller's device runs
+it. A name the parent does not have is logged and left out, and a subagent cannot call another.
+It is handed only `input`: none of the conversation, and none of the parent's instructions or
+skills. For the parent's knowledge, `tools` names `lookup`, and for the web `search`. The tools
+the router runs only for the parent's own conversation cannot be shared, and a save that names
+one is refused: `run_code`, `generate_image`, `forget_memories`, `load_skill`, `search_tool`,
+`load_tool`, `confirm_tool_call`, `delegate_skill`, `cancel_skill`, `transfer`, `press` and
+`end_call`. Time a call waits for a person's approval counts toward `timeout_ms`.
+
+- **Limits.** A session's `max_tool_rounds` holds for the parent and these subagents together,
+  their `search` and `lookup` calls included. A user's daily limit and the run's `timeout_ms` hold for every subagent. A run that reaches
+  `max_cost_micros` is ended before its next reply, so it can pass the limit by the reply that
+  reached it.
+- **Cost.** Its requests carry the parent's session id and tags, and the tag `subagent` with the
+  name of its tool, unless the app uses that tag itself. A run's `children` has it by tool.
+- **Progress.** Its tool calls are sent on the parent's socket as `tool_started`, `tool_ran` and
+  `tool_call.*`, with the `parent_tool_call_id` of the call to the subagent, and recorded in the
+  parent's response items with the same id as `parent_call_id`. The parent's model never reads
+  them. Its `search` and `lookup` calls are in neither.
+
+To try it, give one agent two subagents that answer at the same time:
+
+```bash
+curl -s "$ROUTER_URL/v1/agents/configs?api_key=$API_KEY" -H "Authorization: Bearer $SERVER_TOKEN" \
+  -H 'Content-Type: application/json' -d '{
+    "name": "trip-planner", "mode": "text", "llm": "llm-fast",
+    "instructions": "Ask both subagents at once, then recommend one city in two sentences.",
+    "agents": [
+      {"tool": "ask_food", "description": "Rates the food of two cities.",
+       "instructions": "You only know food. Lisbon: great fish. Oslo: expensive."},
+      {"tool": "ask_weather", "description": "Compares the weather of two cities.",
+       "instructions": "You only know weather. Lisbon: 24 degrees. Oslo: rain."}
+    ]}'
+curl -s "$ROUTER_URL/v1/agents/runs?api_key=$API_KEY" -H "Authorization: Bearer $SERVER_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"config_id": "<id from above>", "input": "Lisbon or Oslo in May?"}'
+```
+
+The run's `children` has the usage of `ask_food` and `ask_weather`.
 
 **Knowledge is what the business wrote down.** With `TURBOPUFFER_API_KEY` set, a config's
 `knowledge_namespace` gives the model a `lookup` tool over full-text search, so a caller's

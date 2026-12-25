@@ -457,6 +457,8 @@ type ToolStarted struct {
 	// PreSpeech is what the tool's connector binding asks to be said while it runs
 	// (ToolPolicy.PreSpeech), so a client can show it. Empty for none.
 	PreSpeech string
+	// ParentID is the call to a subagent this call was made inside. Empty for the agent's own.
+	ParentID string
 }
 
 func (ToolStarted) isAgentEvent() {}
@@ -515,6 +517,8 @@ type ToolRan struct {
 	// Asked says the call was answered with its approval question and not run: it runs, if
 	// at all, once the caller says yes (ToolApprovalDecided).
 	Asked bool
+	// ParentID is the call to a subagent this call was made inside. Empty for the agent's own.
+	ParentID string
 }
 
 func (ToolRan) isAgentEvent() {}

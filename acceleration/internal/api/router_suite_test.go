@@ -1600,6 +1600,10 @@ func (s *RouterSuite) routers(limiter *quota.Limiter, gate routing.Gate, logger 
 			ID: store.NewID(), Name: lookupOrder, Arguments: `{"order":"12"}`,
 		}}}, nil
 	})
+	// Hands its first turn to the subagent ask, then recites what came back.
+	reasoning.Register("delegating", func(routing.Spec) (llmrouter.Provider, error) {
+		return &scriptedLLM{recites: true, calls: []llm.ToolCall{{ID: "ask-0", Name: "ask", Arguments: `{"input":"ask the crm"}`}}}, nil
+	})
 	// tooling with a call id longer than a frame repeats back, as a provider's may be.
 	reasoning.Register("long-tooling", func(routing.Spec) (llmrouter.Provider, error) {
 		return &scriptedLLM{reply: "Let me check.", calls: []llm.ToolCall{{

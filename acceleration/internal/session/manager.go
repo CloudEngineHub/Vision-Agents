@@ -542,6 +542,10 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 	}
 	spec.Attribution.UsageCategories = categories
 	spec.Attribution.SessionID = spec.ID
+	if spec.within != nil {
+		// What an inline subagent spends is its parent's session's.
+		spec.Attribution.SessionID = spec.within.parent.ID()
+	}
 	// The check reads the merged spec, and Spec.features tells the features of the agent config
 	// from all the others.
 	if spec.Reopened.IsZero() {
@@ -1033,6 +1037,11 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 	created.toolSources = sources
 	// Last, so every other tool's name is taken first and a child cannot shadow one.
 	tools, runner = m.childAgents(spec, created, tools, runner)
+	var spendRound func(string) bool
+	if spec.within != nil {
+		tools, runner = append(tools, spec.within.tools...), spec.within
+		spendRound = spec.within.spend
+	}
 	if loading.summarises() {
 		runner = newProgressiveRunner(runner, created.summarised)
 	}
@@ -1179,6 +1188,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 			Keyterms:           spec.Keyterms,
 			MaxTokens:          spec.MaxTokens,
 			MaxToolRounds:      spec.MaxToolRounds,
+			SpendToolRound:     spendRound,
 			Overwrites:         spec.LLMOverwrites(),
 			Memory:             remembering,
 			Knowledge:          m.options.Knowledge,

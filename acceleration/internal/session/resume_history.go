@@ -133,7 +133,8 @@ func withheldResults(items []store.AgentResponseItem) []store.AgentResponseItem 
 // Only results are read, since a result names its call, tool and arguments: a call that
 // never answered has nothing to pair with and is left out. A response with any result
 // redacted under a retention setting is handed back as text alone, as it would be with its
-// items gone, rather than as calls whose arguments and output were taken out.
+// items gone, rather than as calls whose arguments and output were taken out. The model never
+// saw the calls its inline subagents made, so they are left out.
 func roundsOf(items []store.AgentResponseItem) []llm.Message {
 	var out []llm.Message
 	step := llm.Message{Role: llm.Assistant}
@@ -150,6 +151,9 @@ func roundsOf(items []store.AgentResponseItem) []llm.Message {
 		case store.ItemAnswer:
 			finish()
 		case store.ItemToolResult:
+			if inner, _ := item.Payload["parent_call_id"].(string); inner != "" {
+				continue
+			}
 			if redacted, _ := item.Payload["redacted"].(bool); redacted {
 				return nil
 			}

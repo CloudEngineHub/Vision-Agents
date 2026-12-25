@@ -26,7 +26,7 @@ type AgentConfigPatch struct {
 	Voice              *string                  `json:"voice,omitempty" doc:"The voice of the agent: the voice ID of a provider, or the ID or name of one of your own voices. With the prefix custom:, the router selects only your own voices. A speech-to-speech agent uses the voice name of the vendor."`
 	Llm                *string                  `json:"llm,omitempty"`
 	LlmFallbacks       *[]string                `json:"llm_fallbacks,omitempty" maxItems:"5" doc:"Fallback models, tried in order if the llm model fails. It replaces the stored list. With an empty list, the router removes it."`
-	Agents             *[]ChildAgent            `json:"agents,omitempty" maxItems:"16" doc:"The text agents of the app that this agent can give work to. Only a text agent can have agents. It replaces the stored list. With an empty list, the router removes it."`
+	Agents             *[]ChildAgent            `json:"agents,omitempty" maxItems:"16" doc:"The subagents that this agent can give work to: other text agents of the app, or subagents with instructions of their own. Only a text agent can have agents. It replaces the stored list. With an empty list, the router removes it."`
 	Subagent           *string                  `json:"subagent,omitempty" doc:"The slower model that runs the skills of a voice agent. A text agent must not have a subagent. If you change mode to text, the router removes it."`
 	Search             *string                  `json:"search,omitempty"`
 	Image              *string                  `json:"image,omitempty" doc:"The model that the agent uses to make images. With an empty string, the router removes it. Then the agent cannot use generate_image."`

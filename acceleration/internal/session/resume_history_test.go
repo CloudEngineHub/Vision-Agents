@@ -142,3 +142,29 @@ type fixedResumeHistory store.ResumeHistory
 func (f fixedResumeHistory) ResumeHistory(context.Context, string) store.ResumeHistory {
 	return store.ResumeHistory(f)
 }
+
+func (s *ResumeHistorySuite) TestACallAnInlineSubagentMadeIsRecordedAndNotReplayed() {
+	s.took(
+		agent.Responding{TurnID: "turn-1", Prompt: "Where is it?"},
+		agent.Responded{TurnID: "turn-1", PendingWork: true},
+		agent.ToolStarted{TurnID: "turn-1", ID: "call-a", Tool: "ask"},
+		agent.ToolStarted{TurnID: "turn-1", ID: "call-a-1", Tool: "lookup_order", ParentID: "call-a"},
+		agent.ToolRan{TurnID: "turn-1", ID: "call-a-1", Tool: "lookup_order", Result: "it ships tomorrow", ParentID: "call-a"},
+		agent.ToolRan{TurnID: "turn-1", ID: "call-a", Tool: "ask", Arguments: `{}`, Result: "tomorrow"},
+	)
+
+	inner := 0
+	for i := range s.held.items {
+		if s.held.items[i].ToolName == "lookup_order" {
+			inner++
+			// Its output kept for less time than the parent's leaves the parent's as it was.
+			s.held.items[i].Redact()
+			s.Equal("call-a", s.held.items[i].Payload["parent_call_id"])
+		}
+	}
+	s.Equal(2, inner, "its start and its end")
+	s.Equal([]llm.Message{
+		{Role: llm.Assistant, ToolCalls: []llm.ToolCall{{ID: "call-a", Name: "ask", Arguments: `{}`}}},
+		{Role: llm.ToolResult, ToolCallID: "call-a", Content: "tomorrow"},
+	}, roundsOf(s.held.items))
+}

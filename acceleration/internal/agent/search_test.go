@@ -189,3 +189,38 @@ func (s *AgentSuite) TestSearchIsNotOfferedWithoutAProvider() {
 
 	s.False(offered)
 }
+
+func (s *AgentSuite) TestALookupAndASearchNeedATurnsRoundWhenTheRoundsAreShared() {
+	s.join(false)
+	var asked []string
+	s.agent.options.SpendToolRound = func(turn string) bool {
+		asked = append(asked, turn)
+		return false
+	}
+
+	for _, name := range []string{toolLookup, toolSearch} {
+		_, _, err := s.agent.callTool(context.Background(), llm.ToolCall{Name: name, TurnID: "turn-1", Arguments: `{"query":"delivery"}`})
+
+		s.ErrorIs(err, errSharedRoundsSpent, name)
+	}
+	s.Equal([]string{"turn-1", "turn-1"}, asked)
+}
+
+func (s *AgentSuite) TestASubagentsToolThatFailsAsItsAgentClosesIsShownUnlessTheCloseAbortedIt() {
+	s.join(false)
+	s.agent.mu.Lock()
+	s.agent.closed = true
+	s.agent.mu.Unlock()
+	defer func() {
+		s.agent.mu.Lock()
+		s.agent.closed = false
+		s.agent.mu.Unlock()
+	}()
+	aborted, abort := context.WithCancel(context.Background())
+	abort()
+
+	s.agent.ShowSubagentTool(aborted, ToolRan{ID: "aborted", Err: context.Canceled})
+	s.agent.ShowSubagentTool(context.Background(), ToolRan{ID: "broke", Err: errors.New("no rows")})
+
+	s.Equal("broke", s.awaitToolRan().ID)
+}

@@ -1375,6 +1375,9 @@ func (a *Agent) captureVideo(ctx context.Context, request harness.CaptureRequest
 // Images sent with no text are asked about as imagesAlone. History keeps the words with a
 // note that photos were sent (PhotoNote), as a thread's history does, and not imagesAlone,
 // which asks about images it no longer holds.
+//
+// The request keeps the provider's own time limit, not the longer one of a text session's reply
+// (harness.Respond): whoever asks waits no longer than that.
 func (a *Agent) Ask(ctx context.Context, text string, images ...llm.ImagePart) (string, error) {
 	if strings.TrimSpace(text) == "" && len(images) == 0 {
 		return "", errors.New("agent: there is nothing to answer")
@@ -4570,6 +4573,7 @@ func (a *Agent) finish(response llm.Response) {
 		PendingWork:        pendingWork,
 		TurnID:             response.ID,
 		Text:               said,
+		IncompleteReason:   response.IncompleteReason,
 		TimeToFirstTokenMs: response.TimeToFirstTokenMs,
 	})
 	a.mu.Lock()

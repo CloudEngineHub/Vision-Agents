@@ -304,6 +304,23 @@ func (s *OpenAISuite) TestTheProvidersOwnLimitCutsTheResponseShort() {
 	s.Equal("Hello", response.OutputText)
 }
 
+func (s *OpenAISuite) TestARequestsOwnTimeoutReplacesTheProvidersLimit() {
+	server := answering()
+	defer server.Close()
+	provider, err := New(Options{APIKey: "k", BaseURL: server.URL, Timeout: time.Hour})
+	s.Require().NoError(err)
+	defer provider.Close()
+	ctx, cancel := context.WithTimeout(s.T().Context(), 10*time.Second)
+	defer cancel()
+
+	stream, err := provider.Create(ctx, llm.ResponseParams{Timeout: 300 * time.Millisecond, Input: []llm.Message{{Role: llm.User, Content: "hi"}}})
+	s.Require().NoError(err)
+	response := drained(stream)
+
+	s.True(response.TimedOut)
+	s.NoError(ctx.Err(), "the request's own limit ended it, not its caller's")
+}
+
 func (s *OpenAISuite) TestAResponseTheVendorFailedIsNotCutShort() {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")

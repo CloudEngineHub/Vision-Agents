@@ -48,6 +48,10 @@ import (
 // already failed as far as the listener is concerned.
 const defaultTimeout = 2 * time.Minute
 
+// defaultFirstTokenTimeout ends a request to a server that hangs, when the request may take
+// longer than defaultTimeout. It is longer than that, for a model that thinks without showing it.
+const defaultFirstTokenTimeout = 3 * time.Minute
+
 // replyTokens is the longest reply any model is documented to write: OpenAI's GPT-5 has
 // "128,000 max output tokens" (https://developers.openai.com/api/docs/models/gpt-5). The router
 // puts no maximum on max_output_tokens, and an endpoint may ignore the one it is sent, so the
@@ -196,8 +200,9 @@ type Options struct {
 	// never asked for must not fail a turn that would have been answered without one.
 	DefaultMaxTokens func(llm.ResponseParams) int
 	// FirstTokenTimeout bounds the wait for the first token, from the moment the request is
-	// sent: headers, prompt processing and all. A server that hangs then fails the turn there,
-	// rather than after the whole Timeout in silence. Zero is no bound but Timeout.
+	// sent: headers, prompt processing and all. Thinking counts as a token. A server that hangs
+	// then fails the turn there, rather than after the whole timeout of the request in silence.
+	// Zero is defaultFirstTokenTimeout.
 	FirstTokenTimeout time.Duration
 	// ResultsFollowCalls is set for a server that refuses a conversation in which anything
 	// comes between a tool call and its results, as MiniMax's does with a 400: what the
@@ -253,6 +258,9 @@ func New(options Options) (*LLM, error) {
 	if options.Timeout == 0 {
 		options.Timeout = defaultTimeout
 	}
+	if options.FirstTokenTimeout == 0 {
+		options.FirstTokenTimeout = defaultFirstTokenTimeout
+	}
 	if options.StrictRoles {
 		options.SystemTurnsAsUser = true
 	}
@@ -304,7 +312,7 @@ func (l *LLM) Create(ctx context.Context, params llm.ResponseParams) (*llm.Strea
 		l.mu.Unlock()
 		return nil, stack.Wrap(fmt.Errorf("openaicompat: %s: provider is closed", l.options.Provider))
 	}
-	requestCtx, cancel := context.WithTimeout(keypool.Sending(ctx), l.options.Timeout)
+	requestCtx, cancel := context.WithTimeout(keypool.Sending(ctx), cmp.Or(params.Timeout, l.options.Timeout))
 	requestCtx, firstToken, cancel := l.firstTokenDeadline(requestCtx, cancel)
 	id := l.nextID.Add(1)
 	l.inFlight[id] = cancel
@@ -355,9 +363,6 @@ var errNoFirstToken = fmt.Errorf("openaicompat: no first token in time: %w", con
 // firstTokenDeadline arms FirstTokenTimeout on a request's context. The timer it returns is
 // stopped once the first token arrives, and the cancel it returns releases everything.
 func (l *LLM) firstTokenDeadline(ctx context.Context, cancel context.CancelFunc) (context.Context, *time.Timer, context.CancelFunc) {
-	if l.options.FirstTokenTimeout <= 0 {
-		return ctx, nil, cancel
-	}
 	ctx, cancelCause := context.WithCancelCause(ctx)
 	timer := time.AfterFunc(l.options.FirstTokenTimeout, func() { cancelCause(errNoFirstToken) })
 	return ctx, timer, func() {
@@ -679,7 +684,7 @@ type puller struct {
 	upstream *ssestream.Stream[openai.ChatCompletionChunk]
 	cancel   context.CancelFunc
 	// ctx is the request's, whose cause says whether FirstTokenTimeout ended it, and
-	// firstToken the timer that would, nil when there is none.
+	// firstToken the timer that would.
 	ctx        context.Context
 	firstToken *time.Timer
 	// chunks counts what the upstream streamed, so a stream that ended without a single chunk
@@ -727,7 +732,7 @@ func (p *puller) Advance(w *llm.ResponseWriter) bool {
 	chunk := p.upstream.Current()
 	p.chunks++
 	parts := p.contents(chunk)
-	if p.firstToken != nil && said(chunk, parts) {
+	if said(chunk, parts) {
 		p.firstToken.Stop()
 	}
 	if chunk.Usage.PromptTokens > 0 || chunk.Usage.CompletionTokens > 0 {

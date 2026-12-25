@@ -567,6 +567,20 @@ func (s *OpenAICompatSuite) TestTheProvidersOwnLimitCutsTheResponseShort() {
 	s.Equal("Hello", response.OutputText)
 }
 
+func (s *OpenAICompatSuite) TestARequestsOwnTimeoutOutlastsTheProvidersLimit() {
+	s.frames = []string{textFrame("Hello")}
+	s.hold = make(chan struct{})
+	provider := s.provider(Options{Timeout: 100 * time.Millisecond})
+	params := hello()
+	params.Timeout = time.Second
+
+	started := time.Now()
+	response, _ := s.ask(provider, params)
+
+	s.True(response.TimedOut)
+	s.GreaterOrEqual(time.Since(started), params.Timeout, "the provider's limit did not end it")
+}
+
 func (s *OpenAICompatSuite) TestAStreamTheVendorBrokeIsNotCutShort() {
 	s.frames = []string{textFrame("Hello"), "{not json"}
 	provider := s.provider(Options{})

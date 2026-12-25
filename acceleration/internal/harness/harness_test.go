@@ -556,6 +556,23 @@ func (s *HarnessSuite) TestATextReplyToAToolResultDoesNotRaiseReasoningEffort() 
 		"an explicit effort asked on the turn is still honoured in text mode")
 }
 
+func (s *HarnessSuite) TestOnlyAReplyInWritingIsGivenLongerThanTheProvidersLimit() {
+	for name, c := range map[string]struct {
+		text    bool
+		timeout time.Duration
+	}{"voice": {false, 0}, "text": {true, 10 * time.Minute}} {
+		s.Run(name, func() {
+			s.build(true)
+			s.harness.options.Text = c.text
+
+			s.respond("turn-1", "compare the two contracts")
+
+			s.Require().Len(s.fast.requests(), 1)
+			s.Equal(c.timeout, s.fast.requests()[0].Timeout)
+		})
+	}
+}
+
 func (s *HarnessSuite) TestAReplyToAToolResultKeepsADefaultThatThinksHarder() {
 	s.build(false)
 	s.fast.capabilities = llm.Capabilities{ReasoningEfforts: []string{"low", "medium", "high"}, DefaultEffort: "high"}

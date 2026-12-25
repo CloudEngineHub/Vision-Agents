@@ -176,6 +176,7 @@ func reasoningConfig() routing.ModalityConfig {
 			Price: routing.Price{PerMillionInputTokens: 1, PerMillionCachedInputTokens: 0.5, PerMillionOutputTokens: 10}},
 		routing.ProviderConfig{Provider: "failing", Model: "failing-model", Languages: []string{"la"}},
 		routing.ProviderConfig{Provider: "screened", Model: "screened-model", Languages: []string{"la"}},
+		routing.ProviderConfig{Provider: "capped", Model: "capped-model", Languages: []string{"la"}},
 		routing.ProviderConfig{Provider: "unchecked", Model: "unchecked-model", Languages: []string{"la"}},
 		routing.ProviderConfig{Provider: "unreadable", Model: "unreadable-model", Languages: []string{"la"}},
 		routing.ProviderConfig{Provider: "guarded", Model: "guarded-model", Languages: []string{"la"}},
@@ -252,6 +253,8 @@ type scriptedLLM struct {
 	thinks []llm.ReasoningBlock
 	// chunks, when set, are emitted as separate output text deltas in order.
 	chunks []string
+	// cuts, when set, is why every reply stops before it is finished.
+	cuts string
 }
 
 func (s *scriptedLLM) Start(context.Context) error { return nil }
@@ -360,6 +363,9 @@ func (s *scriptedLLM) Create(ctx context.Context, params llm.ResponseParams) (*l
 		if block.AfterToolCalls > 0 {
 			script.ReasoningBlock(block)
 		}
+	}
+	if s.cuts != "" {
+		script.Incomplete(s.cuts)
 	}
 	script.Done()
 	return script.Stream(), nil

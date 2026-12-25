@@ -251,6 +251,9 @@ type Responded struct {
 	// Purpose is why the agent said it unasked, empty for an answer: PurposeCheckIn or
 	// PurposeUpdate. A watcher tells the caller why the agent spoke up.
 	Purpose string
+	// IncompleteReason says why the model stopped before its reply was finished, such as
+	// llm.ReasonMaxOutputTokens. Empty for a whole reply.
+	IncompleteReason string
 	// TimeToFirstTokenMs is how long the participant waited for the model to start.
 	TimeToFirstTokenMs float64
 }

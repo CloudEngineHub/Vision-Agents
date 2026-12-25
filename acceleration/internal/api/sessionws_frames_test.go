@@ -243,6 +243,16 @@ func TestALineSaidUnaskedSaysWhatItIsFor(t *testing.T) {
 	require.NotContains(t, answer, "purpose")
 }
 
+func TestAReplyTheModelDidNotFinishSaysWhy(t *testing.T) {
+	cut, ok := toSessionFrame(agent.Responded{TurnID: "turn-1", Text: "First, unplug the", IncompleteReason: llm.ReasonMaxOutputTokens})
+	require.True(t, ok)
+	require.Equal(t, "max_output_tokens", cut["incomplete_reason"])
+
+	whole, ok := toSessionFrame(agent.Responded{TurnID: "turn-2", Text: "Yes."})
+	require.True(t, ok)
+	require.NotContains(t, whole, "incomplete_reason")
+}
+
 // flowCall is a flow decision's model call as the router reports it.
 func flowCall(success bool, errorCode string) llm.CallTiming {
 	return llm.CallTiming{OperationID: "op-1", Purpose: "flow", TurnID: "turn-1", Provider: "stub", Model: "fast",

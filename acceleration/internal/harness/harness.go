@@ -42,6 +42,13 @@ const eventBuffer = 32
 // that asks for help on every sentence would otherwise open a session's worth of them.
 const defaultTasks = 3
 
+// textReplyTimeout bounds one reply in writing. Nobody listens to silence there, and a model
+// that thinks hard over a long conversation takes minutes, so it is longer than a provider's
+// own limit. It bounds the model's request and nothing around it, so it is reached in a session
+// opened over the API and in a channel task. A caller that waits less ends the reply first: a
+// router-answered channel or thread message, and a run that names no timeout, wait two minutes.
+const textReplyTimeout = 10 * time.Minute
+
 // Options configures a Harness.
 type Options struct {
 	// Text says the conversation is held in writing: skills are offered for written
@@ -603,6 +610,10 @@ func (h *Harness) Respond(ctx context.Context, turn Turn) (*llm.Stream, error) {
 	if !h.options.Text && turn.AfterTool && raises(model, toolReplyEffort) {
 		reasoning.Effort = toolReplyEffort
 	}
+	var timeout time.Duration
+	if h.options.Text {
+		timeout = textReplyTimeout
+	}
 
 	params := llm.ResponseParams{
 		ID:                 turn.ID,
@@ -614,6 +625,7 @@ func (h *Harness) Respond(ctx context.Context, turn Turn) (*llm.Stream, error) {
 		Instructions:       instructions,
 		Input:              input,
 		MaxOutputTokens:    h.options.MaxTokens,
+		Timeout:            timeout,
 		Tools:              tools,
 		ToolChoice:         toolChoice,
 		Store:              !turn.ReadOnly && model.Store,

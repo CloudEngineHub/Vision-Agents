@@ -38,6 +38,9 @@ type ChildRan struct {
 type RunOutcome struct {
 	SessionID string
 	FinalText string
+	// IncompleteReason is why the model stopped before FinalText was finished
+	// (agent.Responded), empty for a whole reply.
+	IncompleteReason string
 	// Failed is a model failure no later reply made up for.
 	Failed error
 	// Usage is what the run spent, its children's runs included.
@@ -55,7 +58,7 @@ func (r *RunOutcome) see(event Event) bool {
 	switch typed := event.(type) {
 	case agent.Responded:
 		if typed.Text != "" {
-			r.FinalText, r.Failed = typed.Text, nil
+			r.FinalText, r.IncompleteReason, r.Failed = typed.Text, typed.IncompleteReason, nil
 		}
 		return typed.Text != "" && !typed.PendingWork && typed.Purpose == ""
 	case agent.Error:

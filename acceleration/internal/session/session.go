@@ -2470,7 +2470,11 @@ func (s *Session) write(event Event) {
 		}
 		// The turn id is what the reply's transcript message is written under, which is how
 		// a resumed conversation finds the tool calls behind it.
-		s.item(typed.TurnID, kind, typed.Text, "", map[string]any{"turn_id": typed.TurnID})
+		payload := map[string]any{"turn_id": typed.TurnID}
+		if typed.IncompleteReason != "" {
+			payload["incomplete_reason"] = typed.IncompleteReason
+		}
+		s.item(typed.TurnID, kind, typed.Text, "", payload)
 		if !typed.PendingWork {
 			s.endTurn(typed.TurnID, store.ResponseCompleted, "", "")
 		}

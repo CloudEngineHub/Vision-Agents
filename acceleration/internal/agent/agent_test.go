@@ -4141,6 +4141,31 @@ func (s *AgentSuite) TestAMessageAfterATurnWithPhotosLeavesTheTurnsWordsAsTheyWe
 	s.Equal(late.Content, replay[2].Content, "the late result is sent as it came")
 }
 
+func (s *AgentSuite) TestAReplyCutOffAtTheTokenCapIsReportedWithWhy() {
+	s.joinText()
+	s.model.reply = nil
+
+	id, err := s.agent.RespondTo(s.ctx, "list every step", nil, options.LLM{})
+	s.Require().NoError(err)
+	script := s.model.opened(id)
+	script.OutputText("First, unplug the")
+	script.Incomplete(llm.ReasonMaxOutputTokens)
+	script.Done()
+
+	var responded Responded
+	s.eventually(func() bool {
+		for _, event := range s.reported() {
+			if done, ok := event.(Responded); ok && done.TurnID == id {
+				responded = done
+				return true
+			}
+		}
+		return false
+	}, "the reply was never reported")
+	s.Equal("First, unplug the", responded.Text)
+	s.Equal(llm.ReasonMaxOutputTokens, responded.IncompleteReason)
+}
+
 func (s *AgentSuite) TestAnAgentWithAVisionSkillSeesImages() {
 	s.subagent = newStubLLM()
 	s.skills = harness.Skills{Skills: []harness.Skill{{

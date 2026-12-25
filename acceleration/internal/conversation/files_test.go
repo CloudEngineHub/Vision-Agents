@@ -348,6 +348,64 @@ func TestAReopenedConversationSaysAPhotoWasSentWithoutShowingItAgain(t *testing.
 	}, history)
 }
 
+func TestAReopenedConversationDoesNotCountADocumentAsAPhoto(t *testing.T) {
+	_, client := newChat(t)
+	s := NewForChat(client)
+	t.Cleanup(s.Close)
+	c, _, _, err := s.OpenForCaller(t.Context(), "customer", "agent", "", "alice")
+	require.NoError(t, err)
+	document, err := c.PublishDocument(t.Context(), sandbox.File{Name: "manual.pdf", MIME: "application/pdf", Data: []byte("%PDF")})
+	require.NoError(t, err)
+	_, err = c.BeginCommand("ask-1", "Summarise this.", "", document)
+	require.NoError(t, err)
+	c.Observe(agent.ResponseDelta{Text: "It is a fryer manual."})
+	c.Observe(agent.Responded{})
+	photos, err := c.PublishPhotos(t.Context(), []llm.ImagePart{{MIME: "image/jpeg", Data: []byte("a")}, {MIME: "image/jpeg", Data: []byte("b")}})
+	require.NoError(t, err)
+	_, err = c.BeginCommand("ask-2", "Is mine in it?", "", append(photos, document)...)
+	require.NoError(t, err)
+	c.Observe(agent.ResponseDelta{Text: "Yes."})
+	c.Observe(agent.Responded{})
+	saved(t, c)
+
+	cold := NewForChat(client)
+	t.Cleanup(cold.Close)
+	history, _, err := cold.ContextForCaller(t.Context(), "customer", "agent", c.CID(), "alice")
+
+	require.NoError(t, err)
+	require.Equal(t, []llm.Message{
+		{Role: llm.User, Content: "Summarise this."},
+		{Role: llm.Assistant, Content: "It is a fryer manual."},
+		{Role: llm.User, Content: "Is mine in it?\n\n[sent with 2 photos, not shown again]"},
+		{Role: llm.Assistant, Content: "Yes."},
+	}, history)
+}
+
+func TestAReopenedConversationKeepsADocumentSentWithoutWords(t *testing.T) {
+	_, client := newChat(t)
+	s := NewForChat(client)
+	t.Cleanup(s.Close)
+	c, _, _, err := s.OpenForCaller(t.Context(), "customer", "agent", "", "alice")
+	require.NoError(t, err)
+	document, err := c.PublishDocument(t.Context(), sandbox.File{Name: "manual.pdf", MIME: "application/pdf", Data: []byte("%PDF")})
+	require.NoError(t, err)
+	_, err = c.BeginCommand("ask-1", "", "", document)
+	require.NoError(t, err)
+	c.Observe(agent.ResponseDelta{Text: "It is a fryer manual."})
+	c.Observe(agent.Responded{})
+	saved(t, c)
+
+	cold := NewForChat(client)
+	t.Cleanup(cold.Close)
+	history, _, err := cold.ContextForCaller(t.Context(), "customer", "agent", c.CID(), "alice")
+
+	require.NoError(t, err)
+	require.Equal(t, []llm.Message{
+		{Role: llm.User, Content: `[sent without a message: "manual.pdf"]`},
+		{Role: llm.Assistant, Content: "It is a fryer manual."},
+	}, history)
+}
+
 // A follow-up's reply is carried again as it finished, with its files, live and after the
 // conversation is read back from Stream, as a scheduled task's retry sends it (AI-1882).
 func TestAFollowUpsFilesAreReadBackLiveAndAcrossRestart(t *testing.T) {

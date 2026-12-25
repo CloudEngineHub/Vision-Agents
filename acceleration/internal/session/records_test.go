@@ -142,6 +142,19 @@ func (s *RecordSuite) TestAPlainTurnIsAQuestionAndAnAnswer() {
 	s.Equal(store.ResponseCompleted, s.held.finished[0].status)
 }
 
+func (s *RecordSuite) TestAnAnswerTheModelDidNotFinishIsStoredWithWhy() {
+	s.took(
+		agent.Responding{TurnID: "turn-1", Prompt: "How do I reset it?"},
+		agent.Responded{TurnID: "turn-1", Text: "First, unplug the", IncompleteReason: llm.ReasonMaxOutputTokens},
+		agent.Responding{TurnID: "turn-2", Prompt: "Is it on?"},
+		agent.Responded{TurnID: "turn-2", Text: "It is."},
+	)
+
+	s.Require().Equal([]string{store.ItemSaid, store.ItemAnswer, store.ItemSaid, store.ItemAnswer}, s.held.kinds())
+	s.Equal(map[string]any{"turn_id": "turn-1", "incomplete_reason": "max_output_tokens"}, s.held.items[1].Payload)
+	s.Equal(map[string]any{"turn_id": "turn-2"}, s.held.items[3].Payload)
+}
+
 func (s *RecordSuite) TestALineSaidAsWrittenIsAnAnswerOfItsOwn() {
 	s.took(agent.Said{TurnID: "say-1", Text: "Where does it hurt?", Purpose: agent.PurposeGreeting})
 

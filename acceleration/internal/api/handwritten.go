@@ -67,7 +67,9 @@ func documentHandWritten(api huma.API) {
 			"`responding` has an optional `in_reply_to`: the `line_id` of the person. `response_delta` has an optional " +
 			"`replace`, true if its text replaces the earlier text, and an optional `revision`. `reasoning_delta` has " +
 			"`turn_id` and `text`: the next part of the thinking of the model on a written reply. The agent does not " +
-			"speak it. `responded` has `pending_work`, true while tools or delegated work are not finished. `said` is " +
+			"speak it. `responded` has `pending_work`, true while tools or delegated work are not finished. If the " +
+			"model stopped before it finished the reply, `responded` also has `incomplete_reason`, for example " +
+			"`max_output_tokens` or `content_filter`. `said` is " +
 			"a line that the agent says as written, without the model, for example its greeting. It can have " +
 			"`purpose`.\n" +
 			"The router sends `speaking` when a person starts to hear an utterance. It has `turn_id`, `synthesis_id`, `text` " +

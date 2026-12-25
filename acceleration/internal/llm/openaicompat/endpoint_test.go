@@ -253,6 +253,51 @@ func (s *OpenAICompatSuite) TestTheFirstTokenDeadlineDoesNotCutALongAnswerShort(
 	s.NoError(stream.Err())
 }
 
+func (s *OpenAICompatSuite) TestALongerRequestStillFailsAtTheFirstTokenDeadline() {
+	s.frames = []string{roleOnlyFrame()}
+	s.hold = make(chan struct{})
+	s.T().Cleanup(func() { close(s.hold) })
+	params := hello()
+	params.Timeout = time.Minute
+
+	started := time.Now()
+	stream, err := s.provider(Options{FirstTokenTimeout: 100 * time.Millisecond}).Create(context.Background(), params)
+	s.Require().NoError(err)
+	response := drain(stream)
+
+	s.Less(time.Since(started), 5*time.Second)
+	s.True(response.TimedOut)
+	s.ErrorIs(stream.Err(), errNoFirstToken)
+}
+
+func (s *OpenAICompatSuite) TestALongerRequestThatStartedThinkingOutlastsBothLimitsOfTheProvider() {
+	s.frames = []string{reasoningFrame("Hmm"), textFrame("Hello"), usageFrame(5, 0, 1, 0, "stop")}
+	s.hold = make(chan struct{})
+	const limit = time.Second
+	params := hello()
+	params.Timeout = time.Minute
+
+	sent := time.Now()
+	stream, err := s.provider(Options{Timeout: limit, FirstTokenTimeout: limit}).Create(context.Background(), params)
+	s.Require().NoError(err)
+	for stream.Next() {
+		if _, thought := stream.Current().(llm.ReasoningTextDelta); thought {
+			break
+		}
+	}
+	time.Sleep(time.Until(sent.Add(limit)) + 200*time.Millisecond)
+	close(s.hold)
+	response := drain(stream)
+
+	s.NoError(stream.Err())
+	s.Equal(llm.StatusCompleted, response.Status)
+	s.Equal("Hello", response.OutputText)
+}
+
+func (s *OpenAICompatSuite) TestAProviderThatSetsNoFirstTokenDeadlineHasOne() {
+	s.Equal(3*time.Minute, s.provider(Options{}).options.FirstTokenTimeout)
+}
+
 func (s *OpenAICompatSuite) TestTimeToFirstTokenCountsTheWaitForHeaders() {
 	// llama.cpp and Ollama send their headers with the first token, so a clock started when
 	// the headers came back reads a fraction of a millisecond.

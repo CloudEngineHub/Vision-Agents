@@ -196,10 +196,11 @@ func (s *Server) createRun(ctx context.Context, request *createRunRequest) (*cre
 		return nil, errNoAnswer
 	}
 	answered := Run{
-		FinalText:  run.FinalText,
-		SessionId:  run.SessionID,
-		ModelRoute: run.AnsweredBy,
-		Usage:      CallUsage(run.Usage),
+		FinalText:        run.FinalText,
+		IncompleteReason: run.IncompleteReason,
+		SessionId:        run.SessionID,
+		ModelRoute:       run.AnsweredBy,
+		Usage:            CallUsage(run.Usage),
 	}
 	for tool, spent := range run.Children {
 		if answered.Children == nil {
@@ -389,9 +390,10 @@ type CreateRunRequest struct {
 
 // Run is the Run schema.
 type Run struct {
-	FinalText  string               `json:"final_text" doc:"The last text of the agent."`
-	ModelRoute string               `json:"model_route" doc:"The provider and model that answered, as provider/model."`
-	SessionId  string               `json:"session_id" doc:"The ID of the session of the run. The session ended with the run. It is incognito, so you cannot read it."`
-	Usage      CallUsage            `json:"usage" doc:"The usage of the model calls of the run, including the calls of the child agents that the run called."`
-	Children   map[string]CallUsage `json:"children,omitempty" doc:"The usage of each child agent, by the name of the tool that called it. It is absent if the run called no child agent."`
+	FinalText        string               `json:"final_text" doc:"The last text of the agent."`
+	IncompleteReason string               `json:"incomplete_reason,omitempty" doc:"The reason that the model stopped before it finished final_text, for example max_output_tokens. It is absent if the text is complete."`
+	ModelRoute       string               `json:"model_route" doc:"The provider and model that answered, as provider/model."`
+	SessionId        string               `json:"session_id" doc:"The ID of the session of the run. The session ended with the run. It is incognito, so you cannot read it."`
+	Usage            CallUsage            `json:"usage" doc:"The usage of the model calls of the run, including the calls of the child agents that the run called."`
+	Children         map[string]CallUsage `json:"children,omitempty" doc:"The usage of each child agent, by the name of the tool that called it. It is absent if the run called no child agent."`
 }

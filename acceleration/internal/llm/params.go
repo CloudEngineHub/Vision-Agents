@@ -49,6 +49,9 @@ type ResponseParams struct {
 	// MaxOutputTokens caps the response, reasoning included. Zero leaves the provider's
 	// own default in place.
 	MaxOutputTokens int
+	// Timeout bounds the whole response, from the request to its last token. Zero leaves the
+	// provider's own limit in place, which is set for a caller who listens on a call.
+	Timeout time.Duration
 	// Temperature controls randomness. Nil leaves the provider's own default in place,
 	// which is not the same as zero.
 	Temperature *float64

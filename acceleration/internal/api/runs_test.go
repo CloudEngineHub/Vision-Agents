@@ -159,6 +159,15 @@ func (s *RunsSuite) TestARunKeepsNoSession() {
 	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/sessions/"+run.SessionId, nil, nil))
 }
 
+func (s *RunsSuite) TestARunSaysWhyItsAnswerWasCutOff() {
+	cut := s.run(CreateRunRequest{ConfigId: s.config("capped/capped-model"), Input: "hello"})
+	whole := s.run(CreateRunRequest{ConfigId: s.config("echo/echo-model"), Input: "hello"})
+
+	s.Equal("First, unplug the", cut.FinalText)
+	s.Equal(llm.ReasonMaxOutputTokens, cut.IncompleteReason)
+	s.Empty(whole.IncompleteReason)
+}
+
 func (s *RunsSuite) TestAModelThatFailsIsAModelFailure() {
 	status, failure := s.runFails(CreateRunRequest{ConfigId: s.config("failing/failing-model"), Input: "hello"})
 

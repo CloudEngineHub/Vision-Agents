@@ -445,14 +445,38 @@ func (s *AnthropicSuite) TestAnOutputCountFromTheOpeningAloneIsMarkedUnfinished(
 	s.True(response.Usage.OutputUnfinished, "message_start counts output before any was generated")
 }
 
-func (s *AnthropicSuite) TestADeadlineMidStreamIsATimeoutNotAFailure() {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+// halfASentence is a server that streams the opening of an answer and then nothing.
+func halfASentence() *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		opening := strings.TrimSuffix(stream(textBlock(0, "half a sen")), "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
 		fmt.Fprint(w, opening)
 		w.(http.Flusher).Flush()
 		<-r.Context().Done()
 	}))
+}
+
+func (s *AnthropicSuite) TestARequestsOwnTimeoutReplacesTheProvidersLimit() {
+	server := halfASentence()
+	defer server.Close()
+	provider, err := New(Options{APIKey: "test", BaseURL: server.URL, Model: "claude-opus-5-5"})
+	s.Require().NoError(err)
+	ctx, cancel := context.WithTimeout(s.T().Context(), 10*time.Second)
+	defer cancel()
+	params := toolRound(1)
+	params.Timeout = 200 * time.Millisecond
+
+	created, err := provider.Create(ctx, params)
+	s.Require().NoError(err)
+	response, err := llm.Collect(created)
+
+	s.Require().Error(err)
+	s.True(response.TimedOut)
+	s.NoError(ctx.Err(), "the request's own limit ended it, not its caller's")
+}
+
+func (s *AnthropicSuite) TestADeadlineMidStreamIsATimeoutNotAFailure() {
+	server := halfASentence()
 	defer server.Close()
 	provider, err := New(Options{APIKey: "test", BaseURL: server.URL, Model: "claude-opus-5-5"})
 	s.Require().NoError(err)

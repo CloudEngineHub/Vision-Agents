@@ -963,13 +963,17 @@ func toSessionFrame(event session.Event) (frame, bool) {
 		return out, true
 
 	case agent.Responded:
-		return withPurpose(frame{
+		out := frame{
 			"pending_work":           typed.PendingWork,
 			"type":                   "responded",
 			"turn_id":                typed.TurnID,
 			"text":                   typed.Text,
 			"time_to_first_token_ms": typed.TimeToFirstTokenMs,
-		}, typed.Purpose), true
+		}
+		if typed.IncompleteReason != "" {
+			out["incomplete_reason"] = typed.IncompleteReason
+		}
+		return withPurpose(out, typed.Purpose), true
 
 	case agent.Blocked:
 		return frame{

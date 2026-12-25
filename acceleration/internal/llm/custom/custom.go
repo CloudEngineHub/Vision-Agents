@@ -30,8 +30,9 @@ const ProviderName = "custom"
 // candidate; one that sent its headers and then nothing, as vLLM does while it reads the
 // prompt, fails the turn mid-stream, which does not. It is generous because the weights may run on a CPU, where
 // a 7B model takes tens of seconds to read an agent's few thousand tokens of instructions and
-// tools before its first word; past a minute the endpoint is hung rather than slow, and
-// waiting out the whole two minute response timeout only adds silence.
+// tools before its first word; past a minute the endpoint is hung rather than slow. It also
+// bounds a written reply, which may take far longer as a whole (llm.ResponseParams.Timeout):
+// that is time to finish a reply, not to start one.
 const firstTokenTimeout = 60 * time.Second
 
 // answerTokens is the reply cap when the caller set none, for a model whose thinking is

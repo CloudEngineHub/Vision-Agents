@@ -596,7 +596,7 @@ type AgentResponseItem struct {
 	At         time.Time               `json:"at"`
 	Kind       AgentResponseItemKind   `json:"kind" enum:"said,thought,tool_call,tool_result,answer,blocked,error"`
 	Ordinal    int                     `json:"ordinal" doc:"The position of the item in the response."`
-	Payload    *map[string]interface{} `json:"payload,omitempty" doc:"The data of the item that the text field cannot contain, for example the arguments of a tool, the reason of a guardrail, or the ID that connects a tool call to its result."`
+	Payload    *map[string]interface{} `json:"payload,omitempty" doc:"The data of the item that the text field cannot contain, for example the arguments of a tool, the reason of a guardrail, the ID that connects a tool call to its result, or the incomplete_reason of an answer that the model did not finish."`
 	ResponseId string                  `json:"response_id"`
 	SessionId  *string                 `json:"session_id,omitempty"`
 	Text       *string                 `json:"text,omitempty"`

@@ -884,7 +884,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 		return nil, stack.Wrap(err)
 	}
 
-	box, err := m.box(ctx, spec, connectors)
+	box, withheld, err := m.box(ctx, spec, connectors)
 	if err != nil {
 		return nil, stack.Wrap(err)
 	}
@@ -906,6 +906,9 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 		}
 	}()
 	created := m.newSession(ctx, spec, conv, skills, opening, runtime)
+	if withheld != nil {
+		created.logOnly.Publish(*withheld)
+	}
 	created.loading = loading
 	created.closers = append(created.closers, func() {
 		// Sessions are closed one after another as the router stops, and a Redis that does not
@@ -2810,36 +2813,37 @@ func (m *Manager) Shutdown() error {
 // is a credential handed to the broker before then.
 //
 // A sandbox bigger or more open than the organization's sandbox limits allow is not made: the
-// session runs without one, as a session configured with none does.
-func (m *Manager) box(ctx context.Context, spec Spec, connectors *dispatcher) (sandbox.Sandbox, error) {
+// session runs without one, as a session configured with none does, and withheld says why, for
+// the session's agent log.
+func (m *Manager) box(ctx context.Context, spec Spec, connectors *dispatcher) (box sandbox.Sandbox, withheld *SandboxWithheld, err error) {
 	if spec.Sandbox == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if spec.Sandbox != daytonaProvider {
-		return nil, stack.Wrap(invalid(fmt.Errorf("the sandbox provider %q does not exist", quote.Value(spec.Sandbox))))
+		return nil, nil, stack.Wrap(invalid(fmt.Errorf("the sandbox provider %q does not exist", quote.Value(spec.Sandbox))))
 	}
 	granted := connectors != nil && len(connectors.grants) > 0
 	slots, err := m.options.SandboxLimits.Sandbox(ctx, owner(spec), policy.SandboxAsk{Config: spec.SandboxOptions, Granted: granted})
 	if err != nil {
 		m.logger.Warn("the session runs without its sandbox, which its organization's sandbox limits do not allow",
 			"code", policy.SandboxLimitCode, "app_id", spec.CustomerID, "session", spec.ID, "error", err)
-		return nil, nil
+		return nil, &SandboxWithheld{Reason: err.Error()}, nil
 	}
 	asked := metered.SandboxSpec{Config: spec.SandboxOptions, Slots: slots}
 	if granted {
 		broker, err := m.broker(spec, connectors)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		asked.Grants, asked.Broker = connectors.grants, broker
 	}
-	box, err := m.options.Sandboxes.Open(ctx, owner(spec), asked)
+	box, err = m.options.Sandboxes.Open(ctx, owner(spec), asked)
 	if err != nil || connectors == nil || !slices.ContainsFunc(asked.Grants, func(grant sandbox.Grant) bool { return grant.Late }) &&
 		len(connectors.reconnect) == 0 {
-		return box, err
+		return box, nil, err
 	}
 	return &connecting{Sandbox: box, d: connectors, delayed: m.options.SandboxBroker != egress.BrokerName, asks: spec.Text,
-		opened: map[string]bool{}}, nil
+		opened: map[string]bool{}}, nil, nil
 }
 
 // reading reports whether this session has anything to look things up in, which is a

@@ -112,7 +112,7 @@ greeting: Hi! I'm LIX, how can I help today?
 #   allowed_domains:
 #     - api.example.com
 #   # network_allow_list:
-#   #   - 10.0.0.0/8
+#   #   - 203.0.113.0/24
 
 # Connectors the agent may call. A name is a session binding offering every tool.
 # A connection is the id or the label of one shared account made on the dashboard (Library > Connectors):

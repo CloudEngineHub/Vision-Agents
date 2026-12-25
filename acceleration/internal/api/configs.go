@@ -211,6 +211,9 @@ func (s *Server) createAgentConfig(ctx context.Context, request *createAgentConf
 	if failure, refused := builtInToolRefusal(config.ToolGroups, testCopy.ToolGroups); refused {
 		return nil, failure
 	}
+	if failure, refused := sandboxEntryRefusal(config.Sandbox.Options, testCopy.Sandbox.Options); refused {
+		return nil, failure
+	}
 	if message, ok := toolsComplaint(config); !ok {
 		return nil, invalidRequest(message)
 	}
@@ -245,7 +248,12 @@ func (s *Server) createAgentConfig(ctx context.Context, request *createAgentConf
 	} else if !ok {
 		return nil, invalidRequest(message)
 	}
-	if failure, refused := s.sandboxLimitsComplaint(ctx, customerID, config, nil); refused {
+	// A test copy carries the sandbox of the config it copies, which its limits already let through.
+	var copiedSandbox *savedSandbox
+	if testCopy.ID != "" {
+		copiedSandbox = sandboxOfConfig(testCopy)
+	}
+	if failure, refused := s.sandboxLimitsComplaint(ctx, customerID, config, copiedSandbox); refused {
 		return nil, failure
 	}
 	if failure, refused, err := s.routingPolicyRefusal(ctx, config); err != nil {
@@ -418,6 +426,9 @@ func (s *Server) tryUpdateAgentConfig(ctx context.Context, request *updateAgentC
 		return nil, failure
 	}
 	if failure, refused := builtInToolRefusal(config.ToolGroups, existing.ToolGroups); refused {
+		return nil, failure
+	}
+	if failure, refused := sandboxEntryRefusal(config.Sandbox.Options, existing.Sandbox.Options); refused {
 		return nil, failure
 	}
 	if message, ok := toolsComplaint(config); !ok {

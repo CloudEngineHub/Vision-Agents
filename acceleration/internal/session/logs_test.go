@@ -190,6 +190,18 @@ func (s *SessionSuite) logged() (*Session, chan store.AgentLog) {
 	return sess, queue
 }
 
+func (s *SessionSuite) TestASessionWithoutItsSandboxSaysWhyInItsAgentLog() {
+	sess, queue := s.logged()
+
+	sess.logOnly.Publish(SandboxWithheld{Reason: "the sandbox has full network access, and the sandbox limits of the organization allow no network access"})
+
+	row := <-queue
+	s.Equal("sandbox_withheld", row.EventType)
+	s.Equal("warn", row.Severity)
+	s.Equal("The session runs without its sandbox: the sandbox has full network access, and the sandbox limits of the "+
+		"organization allow no network access", row.Message)
+}
+
 func (s *SessionSuite) TestAFailedTaskRowSaysOnlyThatTheToolFailed() {
 	sess, queue := s.logged()
 

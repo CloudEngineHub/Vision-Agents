@@ -143,6 +143,23 @@ func (s *PolicySuite) TestATierWithAnAllowListAllowsOneAndNotTheWholeNetwork() {
 	s.ErrorIs(s.sandboxAllowed(b.Enforcer, SandboxAsk{Config: sandbox.Config{Network: true}}), ErrSandboxLimit)
 }
 
+func (s *PolicySuite) TestAnAllowListOfEveryAddressCountsAsFullNetworkAccess() {
+	b := s.sandboxed()
+	tier := s.limited(b.tiers, usage.NetworkAllowList)
+	s.on(b.Enforcer, tier.Name)
+
+	s.NoError(s.sandboxAllowed(b.Enforcer, SandboxAsk{Config: sandbox.Config{NetworkAllowList: []string{"203.0.113.0/24"}}}))
+	s.NoError(s.sandboxAllowed(b.Enforcer, SandboxAsk{Config: sandbox.Config{AllowedDomains: []string{"*.example.org"}}}))
+	for _, ranges := range [][]string{{"0.0.0.0/0"}, {"::/0"}, {"203.0.113.0/24", "32.0.0.0/3"}, {"2000::/3"}} {
+		err := s.sandboxAllowed(b.Enforcer, SandboxAsk{Config: sandbox.Config{NetworkAllowList: ranges}})
+		s.Require().ErrorIs(err, ErrSandboxLimit, "%v", ranges)
+		s.Contains(err.Error(), "an allow list entry in sandbox_options covers the whole network, which counts as full network access")
+	}
+	for _, domains := range [][]string{{"*"}, {"*.com"}, {"api.example.org", "*.co.uk"}} {
+		s.ErrorIs(s.sandboxAllowed(b.Enforcer, SandboxAsk{Config: sandbox.Config{AllowedDomains: domains}}), ErrSandboxLimit, "%v", domains)
+	}
+}
+
 func (s *PolicySuite) TestAnOrganizationsOwnSandboxLimitsAreLaidOverItsTiers() {
 	b := s.sandboxed()
 	tier := s.limited(b.tiers, usage.NetworkNone)

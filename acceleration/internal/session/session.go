@@ -108,6 +108,13 @@ const (
 // types declared in this package are the session's own.
 type Event any
 
+// SandboxWithheld says that the session runs without the sandbox its config asks for, since the
+// sandbox limits of its organization do not allow it. Only the agent log gets it.
+type SandboxWithheld struct {
+	// Reason is the refusal of the sandbox limits, which names the limit.
+	Reason string
+}
+
 // ConnectorUnavailable is an optional connector binding the session opened without, and why:
 // a stable code, never a credential or another person's connection id. A watcher is sent
 // every one when it attaches, since they say what the session can do for as long as it runs.

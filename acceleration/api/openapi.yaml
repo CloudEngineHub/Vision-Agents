@@ -9678,7 +9678,7 @@ components:
       description: The image, resources, network access and run time of the sandbox. They apply only if sandbox is set.
       properties:
         allowed_domains:
-          description: The domains that code in the sandbox can connect to, for example api.example.com. If you set it, the sandbox blocks all other domains, even if network is true. It also allows the hosts of a connector binding with sandbox true. You cannot set both allowed_domains and network_allow_list. A domain must not be an IP address or contain a comma, a space or a slash.
+          description: The domains that code in the sandbox can connect to, for example api.example.com. If you set it, the sandbox blocks all other domains, even if network is true. It also allows the hosts of a connector binding with sandbox true. You cannot set both allowed_domains and network_allow_list. Each item must be a host name, or *. and a domain, such as *.example.com. An item must not be an IP address or a public suffix such as com or co.uk. An item must be a domain on the internet, not a name such as metadata.google.internal or localhost. An item must not have a scheme, a port or a path.
           items:
             maxLength: 253
             type: string
@@ -9710,7 +9710,7 @@ components:
           description: If true, code in the sandbox can connect to any host, unless you set allowed_domains or network_allow_list. By default, code can connect only to allowed_domains, network_allow_list and the hosts of connector bindings with sandbox true. If you set network_allow_list, the hosts of connector bindings are not added.
           type: boolean
         network_allow_list:
-          description: The CIDR ranges that code in the sandbox can connect to, for example 10.0.0.0/8. If you set it, the sandbox blocks all other addresses, even if network is true. You cannot set both allowed_domains and network_allow_list. Each item must be a CIDR range.
+          description: The IPv4 CIDR ranges that code in the sandbox can connect to, for example 203.0.113.0/24. If you set it, the sandbox blocks all other addresses, even if network is true. You cannot set both allowed_domains and network_allow_list. Each item must be an IPv4 CIDR range of public addresses, /8 or narrower. An item must not include a private, loopback, link-local, shared (CGNAT), multicast, reserved or unspecified address. IPv6 ranges are refused. The list must have 10 items or fewer.
           items:
             maxLength: 43
             type: string

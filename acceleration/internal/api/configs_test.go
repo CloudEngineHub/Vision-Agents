@@ -1095,7 +1095,7 @@ func (s *ConfigsSuite) TestDomainsAndCIDRRangesTogetherAreRefused() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs",
 		map[string]any{"name": "researcher", "sandbox": "daytona", "sandbox_options": map[string]any{
 			"allowed_domains":    []string{"api.example.com"},
-			"network_allow_list": []string{"10.0.0.0/8"},
+			"network_allow_list": []string{"203.0.113.0/24"},
 		}})
 
 	s.Equal(http.StatusBadRequest, status)
@@ -1109,7 +1109,7 @@ func (s *ConfigsSuite) TestANetworkAllowListEntryThatIsNoCIDRIsRefused() {
 		map[string]any{"sandbox_options": map[string]any{"network_allow_list": []string{"10.0.0.0"}}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(`sandbox_options.network_allow_list has the incorrect CIDR range "10.0.0.0"`, failure)
+	s.Equal(`sandbox_options.network_allow_list[0] "10.0.0.0" is not a CIDR range`, failure)
 }
 
 func (s *ConfigsSuite) TestAnAllowedDomainWithACommaIsRefused() {
@@ -1118,7 +1118,7 @@ func (s *ConfigsSuite) TestAnAllowedDomainWithACommaIsRefused() {
 			"sandbox_options": map[string]any{"allowed_domains": []string{"a.com,b.com"}}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(`sandbox_options.allowed_domains has the incorrect domain "a.com,b.com"`, failure)
+	s.Equal(`sandbox_options.allowed_domains[0] "a.com,b.com" is not a domain: set only the host name, with no scheme, port or path`, failure)
 }
 
 // The sandbox's egress proxy refuses every address host, so an address among the allowed
@@ -1131,7 +1131,7 @@ func (s *ConfigsSuite) TestAnAllowedDomainThatIsAnIPAddressIsRefused() {
 				"sandbox_options": map[string]any{"allowed_domains": []string{"api.example.com", address}}})
 
 		s.Equal(http.StatusBadRequest, status, address)
-		s.Equal(fmt.Sprintf("sandbox_options.allowed_domains has the incorrect domain %q", address), failure, address)
+		s.Contains(failure, fmt.Sprintf("sandbox_options.allowed_domains[1] %q ", address), address)
 	}
 
 	created := s.createConfig(map[string]any{"name": "researcher", "sandbox": "daytona",
@@ -1141,7 +1141,7 @@ func (s *ConfigsSuite) TestAnAllowedDomainThatIsAnIPAddressIsRefused() {
 	status, failure := s.serverClient.failure(http.MethodPatch, "/v1/agents/configs/"+created.Id,
 		map[string]any{"sandbox_options": map[string]any{"allowed_domains": []string{"203.0.113.7"}}})
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(`sandbox_options.allowed_domains has the incorrect domain "203.0.113.7"`, failure)
+	s.Equal(`sandbox_options.allowed_domains[0] "203.0.113.7" is an IP address: set a domain, or set the range in network_allow_list`, failure)
 }
 
 // webhookGuardrail is a guardrail.md asking the server at url.
@@ -3813,7 +3813,7 @@ func (s *ConfigsSuite) TestASensitiveConnectorBesideASandboxIsRefusedOnlyWhenItR
 	for name, options := range map[string]map[string]any{
 		"network": {"network": true},
 		"domains": {"allowed_domains": []string{"example.com"}},
-		"cidrs":   {"network_allow_list": []string{"10.0.0.0/8"}},
+		"cidrs":   {"network_allow_list": []string{"203.0.113.0/24"}},
 	} {
 		status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs", map[string]any{
 			"name": name, "sandbox": "daytona", "sandbox_options": options,

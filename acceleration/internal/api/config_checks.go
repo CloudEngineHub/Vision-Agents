@@ -10,6 +10,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -222,4 +223,97 @@ func (s *Server) namesRouterConfig(ctx context.Context, customerID, target strin
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// sandboxEntry is an entry of a config's allowed_domains or network_allow_list that cannot work
+// or that names a private range (sandbox.DomainProblem, sandbox.RangeProblem).
+type sandboxEntry struct {
+	// field is the entry as a message names it (sandbox_options.allowed_domains[0]), and path
+	// as exception_fields does (sandbox_options.allowed_domains.0).
+	field, path, value, problem string
+	stored                      bool
+	// whole is whether the entry covers the whole network (sandbox.Config.ReachesTheWholeNetwork),
+	// which the sandbox limits count as full network access.
+	whole bool
+}
+
+// sandboxEntries are the entries of options that cannot work or that name a private range, each
+// marked stored when prior holds the same entry in the same list, so a reordered list is not new.
+func sandboxEntries(options, prior sandbox.Config) []sandboxEntry {
+	var entries []sandboxEntry
+	for _, list := range []struct {
+		name          string
+		values, prior []string
+		problem       func(string) string
+		alone         func(string) sandbox.Config
+	}{
+		{"allowed_domains", options.AllowedDomains, prior.AllowedDomains, sandbox.DomainProblem,
+			func(value string) sandbox.Config { return sandbox.Config{AllowedDomains: []string{value}} }},
+		{"network_allow_list", options.NetworkAllowList, prior.NetworkAllowList, sandbox.RangeProblem,
+			func(value string) sandbox.Config { return sandbox.Config{NetworkAllowList: []string{value}} }},
+	} {
+		for i, value := range list.values {
+			if problem := list.problem(value); problem != "" {
+				entries = append(entries, sandboxEntry{field: fmt.Sprintf("sandbox_options.%s[%d]", list.name, i),
+					path: fmt.Sprintf("sandbox_options.%s.%d", list.name, i), value: value, problem: problem,
+					stored: slices.Contains(list.prior, value), whole: list.alone(value).ReachesTheWholeNetwork()})
+			}
+		}
+	}
+	return entries
+}
+
+// message says what is wrong with the entry, and where it is set.
+func (e sandboxEntry) message(where string) string {
+	return fmt.Sprintf("%s %q%s %s", e.field, quote.Value(e.value), where, e.problem)
+}
+
+// sandboxEntryRefusal refuses an allowed_domains or network_allow_list entry that cannot work
+// or that names a private range, and a network_allow_list longer than the sandbox takes. One
+// that prior already held is let through, and so is a long list of ranges prior already held,
+// so a config stored before the check can still be changed in other ways; a sync warns about it
+// (sandboxEntryWarnings).
+func sandboxEntryRefusal(options, prior sandbox.Config) (APIError, bool) {
+	if tooManyRanges(options) && (len(options.NetworkAllowList) > len(prior.NetworkAllowList) ||
+		slices.ContainsFunc(options.NetworkAllowList, func(entry string) bool {
+			return !slices.Contains(prior.NetworkAllowList, entry)
+		})) {
+		problem := fmt.Sprintf("must have %d items or fewer", sandbox.MaxNetworkAllowList)
+		return APIError{Type: ErrorTypeInvalidRequest, Code: codeValidationFailed, Message: "sandbox_options.network_allow_list " + problem}.
+			WithExceptionFields(map[string]string{"sandbox_options.network_allow_list": problem}), true
+	}
+	for _, entry := range sandboxEntries(options, prior) {
+		if entry.stored {
+			continue
+		}
+		return APIError{Type: ErrorTypeInvalidRequest, Code: codeValidationFailed, Message: entry.message("")}.
+			WithExceptionFields(map[string]string{entry.path: entry.problem}), true
+	}
+	return APIError{}, false
+}
+
+// sandboxEntryWarnings name each allowed_domains or network_allow_list entry that cannot work
+// or that names a private range, for a sync to say about one that sandboxEntryRefusal let
+// through.
+func sandboxEntryWarnings(options sandbox.Config) []string {
+	var warnings []string
+	if tooManyRanges(options) {
+		warnings = append(warnings, fmt.Sprintf("sandbox_options.network_allow_list in agent.yaml has %d items, and the sandbox "+
+			"takes %d or fewer: a sandbox of the agent cannot be made until you remove some", len(options.NetworkAllowList), sandbox.MaxNetworkAllowList))
+	}
+	for _, entry := range sandboxEntries(options, sandbox.Config{}) {
+		warning := entry.message(" in agent.yaml")
+		if entry.whole {
+			warning += ". The entry covers the whole network, which counts as full network access: where the sandbox " +
+				"limits allow only allow lists, sessions of the agent run without the sandbox until you change it"
+		}
+		warnings = append(warnings, warning)
+	}
+	return warnings
+}
+
+// tooManyRanges reports whether options have more network_allow_list ranges than the sandbox
+// provider takes.
+func tooManyRanges(options sandbox.Config) bool {
+	return len(options.NetworkAllowList) > sandbox.MaxNetworkAllowList
 }

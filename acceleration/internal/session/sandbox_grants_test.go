@@ -136,7 +136,7 @@ func (s *SandboxGrantsSuite) opened(config store.AgentConfig) (sandbox.Sandbox, 
 	spec.Attribution.SessionID = spec.ID
 	d, _, _, err := s.attach(spec)
 	s.Require().NoError(err)
-	box, err := s.manager.box(s.ctx, spec, d)
+	box, _, err := s.manager.box(s.ctx, spec, d)
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = box.Close() })
 	return box, d
@@ -539,7 +539,7 @@ func (s *SandboxGrantsSuite) boxed(options sandbox.Config) error {
 	spec.Attribution.SessionID = spec.ID
 	d, _, _, err := s.attach(spec)
 	s.Require().NoError(err)
-	_, err = s.manager.box(s.ctx, spec, d)
+	_, _, err = s.manager.box(s.ctx, spec, d)
 	return err
 }
 
@@ -589,7 +589,7 @@ func (s *SandboxGrantsSuite) TestTheProxyBrokerSendsTheSandboxThroughTheProxy() 
 	spec.Attribution.SessionID = spec.ID
 	d, _, _, err := s.attach(spec)
 	s.Require().NoError(err)
-	box, err := s.manager.box(s.ctx, spec, d)
+	box, _, err := s.manager.box(s.ctx, spec, d)
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = box.Close() })
 
@@ -687,7 +687,7 @@ func (s *SandboxGrantsSuite) proxiedBox(config store.AgentConfig, options sandbo
 	spec.Attribution.SessionID = spec.ID
 	d, _, _, err := s.attach(spec)
 	s.Require().NoError(err)
-	box, err := s.manager.box(s.ctx, spec, d)
+	box, _, err := s.manager.box(s.ctx, spec, d)
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = box.Close() })
 	return box
@@ -989,7 +989,7 @@ func (s *SandboxGrantsSuite) chatSandbox(config store.AgentConfig, begun Consent
 		d.logins.canAsk = func(string) bool { return true }
 		d.logins.ask = func(string, persistent.ConnectorAuthorization) bool { return true }
 	}
-	box, err := s.manager.box(s.ctx, spec, d)
+	box, _, err := s.manager.box(s.ctx, spec, d)
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = box.Close() })
 	return box, d

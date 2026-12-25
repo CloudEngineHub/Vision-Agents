@@ -250,6 +250,11 @@ func (p logPublisher) Publish(event Event) {
 		row.EventType = "task_cancelled"
 		row.Message = e.Skill + " cancelled"
 		row.Details["tool_call_id"] = e.TaskID
+	case SandboxWithheld:
+		row.EventType = "sandbox_withheld"
+		row.Severity = "warn"
+		row.Source = "system"
+		row.Message = "The session runs without its sandbox: " + e.Reason
 	case agent.Error:
 		row.EventType = "runtime_error"
 		row.Severity = "error"

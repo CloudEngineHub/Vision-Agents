@@ -79,7 +79,7 @@ func (s *SandboxGrantsSuite) askingSandbox(spec Spec, owner string, begun Consen
 			return false
 		}
 	}
-	box, err := s.manager.box(s.ctx, spec, d)
+	box, _, err := s.manager.box(s.ctx, spec, d)
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = box.Close() })
 	return box, d, seen

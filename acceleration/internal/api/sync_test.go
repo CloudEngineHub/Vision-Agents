@@ -442,7 +442,7 @@ func (s *SyncSuite) TestASyncAllowingAnIPAddressAsADomainIsRefused() {
 				"sandbox_options": map[string]any{"allowed_domains": []string{"api.example.com", address}}})
 
 		s.Equal(http.StatusBadRequest, status, address)
-		s.Contains(failure, fmt.Sprintf("sandbox_options.allowed_domains has the incorrect domain %q", address), address)
+		s.Contains(failure, fmt.Sprintf("sandbox_options.allowed_domains[1] %q ", address), address)
 	}
 }
 

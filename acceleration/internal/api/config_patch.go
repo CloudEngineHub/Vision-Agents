@@ -308,6 +308,9 @@ func (s *Server) tryPatchAgentConfig(ctx context.Context, request *patchAgentCon
 	if failure, refused := builtInToolRefusal(config.ToolGroups, original.ToolGroups); refused {
 		return nil, failure
 	}
+	if failure, refused := sandboxEntryRefusal(config.Sandbox.Options, original.Sandbox.Options); refused {
+		return nil, failure
+	}
 	if patch.Video != nil {
 		config.Video.Source = override(config.Video.Source, patch.Video.Source)
 		config.Video.MaxFrames = override(config.Video.MaxFrames, patch.Video.MaxFrames)

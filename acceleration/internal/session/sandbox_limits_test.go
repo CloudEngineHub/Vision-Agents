@@ -3,6 +3,8 @@
 package session
 
 import (
+	"time"
+
 	"github.com/google/uuid"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
@@ -52,9 +54,11 @@ func (s *RuntimeSuite) TestASessionsSandboxBeyondItsTierIsNotMade() {
 		"more network": {Network: true},
 		"bigger":       {CPU: *limits.MaxCPU + 1},
 	} {
-		box, err := s.manager.box(s.ctx, sandboxSpec(owner, config), nil)
+		box, withheld, err := s.manager.box(s.ctx, sandboxSpec(owner, config), nil)
 		s.Require().NoError(err, "the session runs: %s", name)
 		s.Nil(box, "without a sandbox, as one configured with none: %s", name)
+		s.Require().NotNil(withheld, "the agent log says why: %s", name)
+		s.Contains(withheld.Reason, "the sandbox limits of the tier", name)
 	}
 	s.Empty(server.Created())
 }
@@ -72,7 +76,7 @@ func (s *RuntimeSuite) TestASessionsSandboxIsMadeWhileItsLimitsAreSlowToBeRead()
 	s.Require().NoError(money.Store.Apps.Upsert(s.ctx, &store.App{ID: owner.CustomerID, OrganizationID: owner.Attribution.OrganizationID, Name: owner.CustomerID}))
 	money.Enforcer.Join(s.T().Context(), owner.CustomerID, owner.Attribution.OrganizationID)
 
-	box, err := s.manager.box(s.ctx, sandboxSpec(owner, sandbox.Config{}), nil)
+	box, _, err := s.manager.box(s.ctx, sandboxSpec(owner, sandbox.Config{}), nil)
 
 	s.Require().NoError(err)
 	s.Require().NotNil(box, "a usage service slow to answer after a restart leaves the session its sandbox")
@@ -87,9 +91,9 @@ func (s *RuntimeSuite) TestASessionsSandboxRunsOnlyInAFreeSlot() {
 	owner, limits := s.limitedSandboxes()
 	s.Require().NotNil(limits.MaxConcurrent)
 	s.Require().Equal(1, *limits.MaxConcurrent, "the default tier runs one sandbox at a time")
-	first, err := s.manager.box(s.ctx, sandboxSpec(owner, sandbox.Config{}), nil)
+	first, _, err := s.manager.box(s.ctx, sandboxSpec(owner, sandbox.Config{}), nil)
 	s.Require().NoError(err)
-	second, err := s.manager.box(s.ctx, sandboxSpec(owner, sandbox.Config{}), nil)
+	second, _, err := s.manager.box(s.ctx, sandboxSpec(owner, sandbox.Config{}), nil)
 	s.Require().NoError(err)
 	_, err = first.Run(s.ctx, "print(1)", nil)
 	s.Require().NoError(err)
@@ -101,4 +105,33 @@ func (s *RuntimeSuite) TestASessionsSandboxRunsOnlyInAFreeSlot() {
 	_, err = second.Run(s.ctx, "print(1)", nil)
 	s.Require().NoError(err, "its slot was given back")
 	s.Require().NoError(second.Close())
+}
+
+func (s *RuntimeSuite) TestASessionWithoutItsSandboxSaysWhyInItsAgentLog() {
+	s.daytona()
+	s.manages()
+	owner, _ := s.limitedSandboxes()
+	queue := make(chan store.AgentLog, 64)
+	s.manager.options.AgentLog = queuedLog(queue)
+	spec := sandboxSpec(owner, sandbox.Config{Network: true})
+	spec.Text, spec.LLMTarget, spec.NoReview = true, "en-low-latency", true
+
+	created, err := s.manager.Create(s.ctx, spec)
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = created.Close() })
+
+	for {
+		select {
+		case row := <-queue:
+			if row.EventType != "sandbox_withheld" {
+				continue
+			}
+			s.Equal("warn", row.Severity)
+			s.Contains(row.Message, "The session runs without its sandbox: the sandbox has full network access")
+			return
+		case <-time.After(5 * time.Second):
+			s.Fail("the agent log has no sandbox_withheld row")
+			return
+		}
+	}
 }

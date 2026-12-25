@@ -19,6 +19,10 @@ var errStreamUnknown = unavailable("the router has no information about its own 
 // Its text differs from errProviderKeyUnavailable's, since no provider key is involved.
 var errStreamTokenUnavailable = unavailable("the router cannot read the token of your Stream app now: try again in a few minutes")
 
+// errStreamTokenRefused is the answer when Stream refused the credential the router acts in a
+// customer's Stream app with (streamapp.Refused).
+var errStreamTokenRefused = unavailable("the router has no token that your Stream app accepts now: try again in a few minutes")
+
 // writeStreamWaiting answers a request waiting on the deployment's own app: try again.
 func writeStreamWaiting(w http.ResponseWriter) {
 	w.Header().Set("Retry-After", strconv.Itoa(int(streamRetryAfter.Seconds())))

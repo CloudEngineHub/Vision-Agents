@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	getstream "github.com/GetStream/getstream-go/v5"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
@@ -145,6 +146,37 @@ func TestADatabaseFailureIsAnsweredAsInternalWithNothingOfTheDatabase(t *testing
 	require.Contains(t, line, `stack="github.com/GetStream/Vision-Agents/acceleration/internal/store.`,
 		"the stack starts in the store, where the driver's error entered the code base")
 	require.NotContains(t, line, "hunter2", "the log is no place for the database password either")
+}
+
+// refusedByStream is the error of a call that Stream's edge refused the token of.
+func refusedByStream(t *testing.T) error {
+	t.Helper()
+	stream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"code":5,"message":"Token signature is invalid","StatusCode":401}`))
+	}))
+	t.Cleanup(stream.Close)
+	client, err := getstream.NewClient("key", "secret", getstream.WithBaseUrl(stream.URL))
+	require.NoError(t, err)
+	_, err = client.GetApp(t.Context(), &getstream.GetAppRequest{})
+	require.Error(t, err)
+	return stack.Wrap(fmt.Errorf("conversation: create: %w", err))
+}
+
+func TestACallStreamRefusedTheTokenOfIsAnsweredAsUnavailable(t *testing.T) {
+	failure := refusedByStream(t)
+	operation, logged := served(t, func() error { return failure })
+	byHand := httptest.NewRecorder()
+
+	response := postSync(operation, `{"name":"nora"}`)
+	writeFailure(byHand, httptest.NewRequest(http.MethodGet, "/v1/agents/sync", nil), failure)
+
+	for _, answer := range []*httptest.ResponseRecorder{response, byHand} {
+		require.Equal(t, http.StatusServiceUnavailable, answer.Code)
+		require.Contains(t, answer.Body.String(), `"code":"unavailable"`)
+		require.NotContains(t, answer.Body.String(), "signature", "Stream's own words stay in the log")
+	}
+	require.Contains(t, logged.String(), "Token signature is invalid")
 }
 
 func TestACredentialTheKeyStoreCouldNotCheckIsAnsweredAsInternalNotAsAWrongKey(t *testing.T) {

@@ -45,6 +45,10 @@ func init() { appkeys.StartCounting(tokenRecordKind) }
 // name the KMS key or a setting, so it goes to the log and not into this error.
 var errTokenDoesNotOpen = errors.New("streamapp: cannot open the token held for this app, see the router log for the cause")
 
+// errJustReplaced is the answer to a mint asked for within refusalWindow of one that replaced a
+// token Stream refused.
+var errJustReplaced = errors.New("streamapp: the gateway was asked a moment ago to replace the token of this app")
+
 // ErrTokenKeyUnavailable means the token is under the app's data key and could not be opened for a
 // reason other than being sealed for another app, for example because KMS does not answer. It is
 // always joined with errTokenDoesNotOpen. The API answers it with fixed text, since the cause can
@@ -86,9 +90,12 @@ type Forwarded struct {
 	mu   sync.Mutex
 	held map[int64]heldToken
 	// refused holds, per app and key asked with, until when a refused mint is not asked again, and
-	// what the gateway said. An entry is dropped when its window has passed, the next time any
-	// refusal is stored.
+	// what the gateway said, or errJustReplaced. An entry is dropped when its window has passed, the
+	// next time any refusal is stored.
 	refused map[mintAsk]refusal
+	// spent holds the tokens that Stream refused, until they expire. The store can still hold one,
+	// since it keeps the token that expires last.
+	spent map[Secret]time.Time
 	// minting merges the callers that ask the gateway for the same app and key at the same time.
 	minting singleflight.Group
 }
@@ -124,7 +131,7 @@ func NewForwarded(options ForwardedOptions) (*Forwarded, error) {
 	return &Forwarded{
 		store: options.Store, sealer: options.Sealer, keys: options.Keys, mint: options.Mint, baseURL: options.BaseURL,
 		logger: cmp.Or(options.Logger, slog.Default()), now: now,
-		held: map[int64]heldToken{}, refused: map[mintAsk]refusal{},
+		held: map[int64]heldToken{}, refused: map[mintAsk]refusal{}, spent: map[Secret]time.Time{},
 	}, nil
 }
 
@@ -175,12 +182,23 @@ func (f *Forwarded) keep(ctx context.Context, app int64, token heldToken) (bool,
 	if err != nil || !kept {
 		return false, err
 	}
+	f.hold(app, token)
+	return true, nil
+}
+
+// hold keeps a token in memory unless the one held is better, and returns the better of the two. A
+// token that Stream did not refuse is better than one it did, and otherwise the one that expires later.
+func (f *Forwarded) hold(app int64, token heldToken) heldToken {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if held, ok := f.held[app]; !ok || held.expires.Before(token.expires) {
+	held, ok := f.held[app]
+	_, heldSpent := f.spent[held.token]
+	_, spent := f.spent[token.token]
+	if !ok || heldSpent && !spent || heldSpent == spent && held.expires.Before(token.expires) {
 		f.held[app] = token
+		return token
 	}
-	return true, nil
+	return held
 }
 
 // requestKeyContextKey holds the vouched api_key of the request being served, if any.
@@ -270,6 +288,8 @@ func (f *Forwarded) mintToken(ctx context.Context, customer string, app int64, a
 		if _, err := f.keep(ctx, app, token); err != nil {
 			f.logger.Warn("stream: could not keep a token the gateway minted", "stream_app", app, "error", err)
 		}
+		// Held even when the store kept another token, since that one can be refused.
+		f.hold(app, token)
 		return token, nil
 	})
 	select {
@@ -283,7 +303,71 @@ func (f *Forwarded) mintToken(ctx context.Context, customer string, app int64, a
 	}
 }
 
-// refuse remembers that the gateway refused ask, and drops the refusals whose window has passed.
+// replace is a rejected identity with the token to act with instead of the one Stream refused, and
+// false when there is no other. A token this replica or another holds by now is taken before the
+// gateway is asked. The gateway is asked at most once per refusalWindow, since a token that Stream
+// refuses right after it was minted is not made right by another.
+func (f *Forwarded) replace(ctx context.Context, rejected Identity) (Identity, bool) {
+	app := rejected.StreamApp
+	f.spend(rejected)
+	with := func(token heldToken) (Identity, bool) {
+		f.mu.Lock()
+		_, spent := f.spent[token.token]
+		f.mu.Unlock()
+		if spent || token.token == rejected.Token || !token.expires.After(f.now()) {
+			return Identity{}, false
+		}
+		replaced := rejected
+		replaced.APIKey, replaced.Token, replaced.TokenExpires = token.apiKey, token.token, token.expires
+		return replaced, true
+	}
+	inMemory := func() (Identity, bool) {
+		f.mu.Lock()
+		held := f.held[app]
+		f.mu.Unlock()
+		return with(held)
+	}
+	if replaced, ok := inMemory(); ok {
+		return replaced, true
+	}
+	// A store that cannot be read leaves the gateway to ask.
+	if stored, err := f.readStored(ctx, app); err == nil {
+		if replaced, ok := with(stored); ok {
+			return replaced, true
+		}
+	}
+	if f.mint == nil {
+		return Identity{}, false
+	}
+	minted, err := f.mintToken(ctx, rejected.CustomerID, app, rejected.APIKey)
+	if err != nil {
+		// A concurrent call may have replaced the token since memory was read.
+		return inMemory()
+	}
+	replaced, ok := with(minted)
+	if !ok {
+		f.logger.Warn("stream: the gateway minted the token Stream refused, not asking again for a while",
+			"stream_app", app, "retry_after", refusalWindow)
+	}
+	f.refuse(mintAsk{app: app, apiKey: rejected.APIKey}, errJustReplaced)
+	return replaced, ok
+}
+
+// spend remembers that Stream refused the token of an identity, and drops the tokens that expired.
+func (f *Forwarded) spend(rejected Identity) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	now := f.now()
+	for token, expires := range f.spent {
+		if !expires.After(now) {
+			delete(f.spent, token)
+		}
+	}
+	f.spent[rejected.Token] = rejected.TokenExpires
+}
+
+// refuse remembers err as the answer to ask, so the gateway is not asked it again for refusalWindow,
+// and drops the answers whose window has passed.
 func (f *Forwarded) refuse(ask mintAsk, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -304,6 +388,11 @@ func (f *Forwarded) read(ctx context.Context, app int64) (heldToken, error) {
 	if ok && held.expires.Sub(f.now()) >= refreshBefore {
 		return held, nil
 	}
+	return f.readStored(ctx, app)
+}
+
+// readStored is the token the store holds for an app, or the one in memory when that is better.
+func (f *Forwarded) readStored(ctx context.Context, app int64) (heldToken, error) {
 	row, err := f.store.StreamAppTokens.Get(ctx, app)
 	if errors.Is(err, store.ErrNoStreamAppToken) {
 		return heldToken{}, ErrNoIdentity
@@ -333,13 +422,7 @@ func (f *Forwarded) read(ctx context.Context, app int64) (heldToken, error) {
 	if dataKeyVersion == nil {
 		f.reseal(ctx, row, opened)
 	}
-	read := heldToken{customer: row.CustomerID, apiKey: row.APIKey, token: NewSecret(string(opened)), expires: row.ExpiresAt}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if held, ok := f.held[app]; !ok || held.expires.Before(read.expires) {
-		f.held[app] = read
-	}
-	return f.held[app], nil
+	return f.hold(app, heldToken{customer: row.CustomerID, apiKey: row.APIKey, token: NewSecret(string(opened)), expires: row.ExpiresAt}), nil
 }
 
 // reseal moves a token that opened under the router's key to the app's data key when sealing is

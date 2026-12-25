@@ -94,6 +94,18 @@ func (s *SelfHostedSessionsSuite) TestAForkOnKeysStreamRefusesNamesOnlyIncognito
 	s.NotContains(body, "api_key not valid", "Stream's own words stay in the log")
 }
 
+func (s *SelfHostedSessionsSuite) TestASessionStreamsEdgeRefusesTheTokenOfIsAnsweredAsUnavailable() {
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		s.chat.RefuseWith(method, "", chattest.Refusal{Status: http.StatusUnauthorized, Code: 5, Message: "Token signature is invalid"})
+		s.T().Cleanup(func() { s.chat.Heal(method, "") })
+	}
+
+	status, failure, body := s.errorOf(http.MethodPost, "/v1/agents/sessions", textSession(nil))
+
+	s.Equal(http.StatusServiceUnavailable, status, body)
+	s.Equal("unavailable", failure.Code)
+}
+
 // refuseTheKeys has the deployment's app answer every request as Stream answers a key it does
 // not know, so it does not matter which one a session makes first.
 func (s *SelfHostedSessionsSuite) refuseTheKeys() {

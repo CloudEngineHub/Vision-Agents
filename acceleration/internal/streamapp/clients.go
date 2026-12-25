@@ -17,9 +17,6 @@ const (
 	// identityTTL is how long a resolved identity is reused before the source is asked
 	// again, so a rotated or revoked credential bites within it even when nobody says.
 	identityTTL = 30 * time.Second
-	// refreshEvery is the least time between two forced refreshes of one credential after
-	// Stream refused it, so a key that is simply wrong does not hammer the source.
-	refreshEvery = 30 * time.Second
 	// defaultMaxClients bounds the clients kept, oldest dropped first.
 	defaultMaxClients = 256
 	// requestTimeout bounds one request to Stream, as the SDK's own default does.
@@ -65,7 +62,6 @@ type Clients struct {
 	clients map[string]*list.Element
 	order   *list.List
 	known   map[resolution]resolved
-	refresh map[string]time.Time
 	checks  map[string]checked
 	// hookKeys are the secrets hooks were last checked against, by what they named.
 	hookKeys map[hookAsk]heldVerifiers
@@ -121,7 +117,7 @@ func NewClients(source Source, options ClientsOptions) *Clients {
 	return &Clients{
 		source: source, http: httpClient, max: maxClients, now: now,
 		clients: map[string]*list.Element{}, order: list.New(),
-		known: map[resolution]resolved{}, refresh: map[string]time.Time{}, checks: map[string]checked{},
+		known: map[resolution]resolved{}, checks: map[string]checked{},
 		generation: map[string]uint64{}, hookKeys: map[hookAsk]heldVerifiers{},
 	}
 }
@@ -303,20 +299,19 @@ func (c *Clients) forget(customer string) {
 	}
 }
 
-// Rejected is told when Stream refused an identity's credential. It forgets what was
-// resolved for the customer, at most once per credential per refreshEvery, and reports
-// whether resolving again is worth a retry: a credential that was refused a moment ago and
-// is refused again is wrong, not stale.
-func (c *Clients) Rejected(identity Identity) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	fingerprint := identity.Fingerprint()
-	if last, ok := c.refresh[fingerprint]; ok && c.now().Sub(last) < refreshEvery {
-		return false
+// Rejected is told when Stream refused the server token of an identity. It returns the identity
+// with the token to act with instead, and false when there is no other, as for an identity that
+// holds its app's secret.
+func (c *Clients) Rejected(ctx context.Context, identity Identity) (Identity, bool) {
+	forwarded, ok := c.Forwarded()
+	if !ok || identity.Token.Empty() {
+		return Identity{}, false
 	}
-	c.refresh[fingerprint] = c.now()
-	c.forget(identity.CustomerID)
-	return true
+	replaced, ok := forwarded.replace(ctx, identity)
+	if ok {
+		c.Invalidate(identity.CustomerID)
+	}
+	return replaced, ok
 }
 
 // resolve asks the source, or reuses an answer younger than identityTTL. A settled refusal
@@ -364,7 +359,11 @@ func (c *Clients) bind(identity Identity) (Bound, error) {
 		return Bound{Identity: identity, Client: element.Value.(*kept).client}, nil
 	}
 
-	client, err := newStreamClient(identity, c.http)
+	httpClient := c.http
+	if identity.Secret.Empty() && !identity.Token.Empty() {
+		httpClient = c.withToken(identity)
+	}
+	client, err := newStreamClient(identity, httpClient)
 	if err != nil {
 		return Bound{}, err
 	}

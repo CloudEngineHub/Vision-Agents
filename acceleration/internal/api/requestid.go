@@ -143,6 +143,10 @@ func answerFailure(ctx huma.Context, status int, message string, errs ...error) 
 			return failure
 		}
 	}
+	if streamapp.Refused(errors.Join(errs...)) {
+		recordFailure(ctx.Context(), errors.Join(errs...), "")
+		return errStreamTokenRefused
+	}
 	if status < http.StatusInternalServerError {
 		if len(errs) > 0 {
 			// Without a secret's value, as the answer leaves it out.
@@ -173,6 +177,11 @@ func writeFailure(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, streamapp.ErrTokenKeyUnavailable) {
 		recordFailure(r.Context(), err, "")
 		writeError(w, errStreamTokenUnavailable)
+		return
+	}
+	if streamapp.Refused(err) {
+		recordFailure(r.Context(), err, "")
+		writeError(w, errStreamTokenRefused)
 		return
 	}
 	if answer, ok := moneyError(err); ok {

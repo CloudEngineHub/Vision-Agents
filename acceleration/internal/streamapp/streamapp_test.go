@@ -354,19 +354,22 @@ func (s *StreamAppSuite) TestConcurrentFirstUseSharesOneClient() {
 	}
 }
 
-func (s *StreamAppSuite) TestARefreshAfterA401IsRateLimited() {
-	// A credential refused a moment ago and refused again is wrong, not stale, and asking
-	// the source over and over does not make it right.
-	at := &clock{now: time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)}
-	clients := NewClients(deployment(), ClientsOptions{Now: at.Now})
+func (s *StreamAppSuite) TestARefusalOfTheDeploymentsSecretIsAnsweredAsItIs() {
+	var requests atomic.Int32
+	refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"code":5,"message":"Token signature is invalid","StatusCode":401}`))
+	}))
+	s.T().Cleanup(refusing.Close)
+	clients := NewClients(NewDeployment(DeploymentOptions{APIKey: "key", Secret: "wrong-secret", BaseURL: refusing.URL}), ClientsOptions{})
 	bound, err := clients.For(context.Background(), "acme")
 	s.Require().NoError(err)
 
-	s.True(clients.Rejected(bound.Identity))
-	s.False(clients.Rejected(bound.Identity))
+	_, err = bound.Client.GetApp(context.Background(), &getstream.GetAppRequest{})
 
-	at.Advance(refreshEvery + time.Second)
-	s.True(clients.Rejected(bound.Identity))
+	s.True(Refused(err))
+	s.Equal(int32(1), requests.Load(), "there is no other credential to try")
 }
 
 func (s *StreamAppSuite) TestAClientIgnoresStreamBaseURLInTheEnvironment() {

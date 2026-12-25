@@ -45,6 +45,13 @@ func (s *ChildAgentsSuite) TestInlineSubagentsAnswerTogetherAndTheirCostIsTheSes
 			Where("session_id = ? AND modality = 'llm' AND tags ->> 'subagent' <> ''", opened.Id).Scan(context.Background()))
 		return len(rows) == len(fanned)
 	}, settleFor, 20*time.Millisecond, "each subagent's reply is counted to the session, under its name")
+
+	var spent CallTokens
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/sessions/"+opened.Id+"/tokens", nil, &spent))
+	for _, row := range rows {
+		s.Equal(opened.AgentId, row.AgentID)
+	}
+	s.GreaterOrEqual(spent.Requests, int64(len(rows)+1), "the session's own reply and each subagent's")
 }
 
 func (s *ChildAgentsSuite) TestAnInlineSubagentUsesTheParentsModelAndCannotCallASubagent() {
@@ -82,6 +89,9 @@ func (s *ChildAgentsSuite) TestAnInlineSubagentRunsOnlyTheToolsItNamesAsCallsOfI
 		calls[call["id"]] = true
 		s.Equal(opened.Id, call["session_id"], "the worker sees the parent's session, and so its sandbox")
 		s.Equal(map[string]any{"id": device.userID}, call["user"])
+		held, running := s.manager.ByAgent(opened.AgentId)
+		s.Require().True(running)
+		s.Equal(opened.Id, held.ID(), "a message for the agent goes to the parent while its subagent runs")
 		s.Require().NoError(worker.WriteJSON(map[string]any{"type": "tool_result", "id": call["id"], "output": "it ships tomorrow"}))
 	}
 	s.Len(calls, 2, "two subagents' calls stay apart though their models gave them one id")

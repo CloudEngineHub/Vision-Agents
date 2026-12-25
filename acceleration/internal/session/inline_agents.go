@@ -72,6 +72,16 @@ func (r *childRunner) inline(ctx context.Context, call llm.ToolCall, child store
 	return spec
 }
 
+// spendingAgent is the agent id spec's requests are counted under: an inline subagent's are its
+// parent's, since a session's usage is read by both ids. Its own AgentID stays apart, so a Chat
+// message for the parent never finds the subagent's session.
+func spendingAgent(spec Spec) string {
+	if spec.within != nil {
+		return spec.within.parent.Spec().AgentID
+	}
+	return spec.AgentID
+}
+
 // parentTools runs what an inline subagent calls as calls of its parent's session, so each has
 // the parent's user, connections, approvals and session id, and is shown in the parent's reply.
 type parentTools struct {

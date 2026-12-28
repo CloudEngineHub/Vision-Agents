@@ -18,3 +18,13 @@ type DeepInfraIntegrationSuite struct {
 func TestDeepInfraIntegrationSuite(t *testing.T) {
 	suite.Run(t, &DeepInfraIntegrationSuite{hosttest.Live(t, Host, New, "zai-org/GLM-5.3-Flash")})
 }
+
+// DeepInfraHyIntegrationSuite runs Tencent's Hy4.1 Flash, the model the router sends here,
+// which also answers the image tests the text-only GLM above skips.
+type DeepInfraHyIntegrationSuite struct {
+	llmsuite.Suite
+}
+
+func TestDeepInfraHyIntegrationSuite(t *testing.T) {
+	suite.Run(t, &DeepInfraHyIntegrationSuite{hosttest.Live(t, Host, New, "tencent/Hy4.1-flash")})
+}

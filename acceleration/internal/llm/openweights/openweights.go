@@ -114,6 +114,9 @@ const (
 	// FamilyNemotron is Nemotron 3.5, which thinks unless its template is told not to.
 	// Nemotron 3 Ultra has no switch, which is why the version is part of the match.
 	FamilyNemotron Family = "nemotron"
+	// FamilyHy is Tencent's Hy4.1, which DeepInfra leaves not thinking until its template is
+	// told to. Hy3 has not been seen to answer the switch, so the version is part of the match.
+	FamilyHy Family = "hy"
 	// FamilyNone is a model with no thinking to switch, and a model whose switch this
 	// deployment has not seen answer. Both are asked for nothing rather than told
 	// something the host may ignore.
@@ -142,6 +145,8 @@ func FamilyOf(model string) Family {
 		return FamilyMiniMax
 	case strings.Contains(id, "nemotron-3.5"), strings.Contains(id, "nemotron-3-5"):
 		return FamilyNemotron
+	case strings.Contains(id, "hy4.1"):
+		return FamilyHy
 	default:
 		return FamilyNone
 	}
@@ -179,11 +184,12 @@ func ReadsReasoningBack(model string) bool {
 // an effort.
 func thinks(configured bool, effort string) bool { return configured || effort != "" }
 
-// Sees reports whether the weights take images. Every host keeps the VL that open-weight
-// vision models carry in their name, Qwen3-VL and Nemotron-3.5-Super-VL alike.
+// Sees reports whether the weights take images. Every host keeps the VL that most
+// open-weight vision models carry in their name, Qwen3-VL and Nemotron-3.5-Super-VL alike.
+// Tencent's Hy4.1 Flash reads images and has no VL in its name, so it is matched by its own.
 func Sees(model string) bool {
 	id := strings.ToLower(model)
-	return strings.HasSuffix(id, "-vl") || strings.Contains(id, "-vl-")
+	return strings.HasSuffix(id, "-vl") || strings.Contains(id, "-vl-") || strings.Contains(id, "hy4.1-flash")
 }
 
 // RequestFields builds the fields that carry the thinking switch, for a host that serves
@@ -216,7 +222,7 @@ func RequestFields(model string, configured bool) func(llm.ResponseParams, strin
 				args["reasoning_effort"] = effort
 			}
 			return map[string]any{"chat_template_kwargs": args}
-		case FamilyQwen, FamilyNemotron:
+		case FamilyQwen, FamilyNemotron, FamilyHy:
 			return map[string]any{"chat_template_kwargs": map[string]any{"enable_thinking": thinking}}
 		default:
 			return map[string]any{"chat_template_kwargs": map[string]any{"thinking": thinking}}

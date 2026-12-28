@@ -44,6 +44,7 @@ func (s *OpenWeightsSuite) TestTheSameWeightsAreRecognisedHoweverAHostSpellsThem
 	for _, id := range []string{"nvidia/NVIDIA-Nemotron-3.5-Super-VL", "nvidia/nemotron-3.5-super-vl", "nvidia-nemotron-3-5-super-vl"} {
 		s.Equal(FamilyNemotron, FamilyOf(id), id)
 	}
+	s.Equal(FamilyHy, FamilyOf("tencent/Hy4.1-flash"))
 }
 
 func (s *OpenWeightsSuite) TestAModelWithNothingToSwitchIsAskedForNothing() {
@@ -70,6 +71,10 @@ func (s *OpenWeightsSuite) TestEachFamilyIsToldNotToThinkTheWayItsOwnTemplateRea
 	s.Equal(
 		map[string]any{"chat_template_kwargs": map[string]any{"enable_thinking": false}},
 		s.fields("nvidia/NVIDIA-Nemotron-3.5-Super-VL", false, ""),
+	)
+	s.Equal(
+		map[string]any{"chat_template_kwargs": map[string]any{"enable_thinking": false}},
+		s.fields("tencent/Hy4.1-flash", false, ""),
 	)
 	s.Equal(
 		map[string]any{"chat_template_kwargs": map[string]any{"thinking": false}},
@@ -188,10 +193,10 @@ func (s *OpenWeightsSuite) TestOnlyDeepSeekTakesMax() {
 }
 
 func (s *OpenWeightsSuite) TestOnlyAVisionModelAcceptsImages() {
-	for _, id := range []string{"nvidia/NVIDIA-Nemotron-3.5-Super-VL", "Qwen/Qwen3-VL-235B-A22B-Instruct"} {
+	for _, id := range []string{"nvidia/NVIDIA-Nemotron-3.5-Super-VL", "Qwen/Qwen3-VL-235B-A22B-Instruct", "tencent/Hy4.1-flash"} {
 		s.True(Capabilities(id, false, "").Accepts(llm.ModalityImage), id)
 	}
-	for _, id := range []string{"nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B", "zai-org/GLM-5.3-Flash", "deepseek-ai/DeepSeek-V4.1-Flash"} {
+	for _, id := range []string{"nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B", "zai-org/GLM-5.3-Flash", "deepseek-ai/DeepSeek-V4.1-Flash", "tencent/Hy3"} {
 		s.False(Capabilities(id, false, "").Accepts(llm.ModalityImage), id)
 	}
 }

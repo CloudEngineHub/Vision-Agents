@@ -4461,6 +4461,27 @@ llm:
         trains_on_data: "no"
         retention: unspecified
 
+    # Tencent's Hy4.1 Flash, open weights with 12B active, third in OpenRouter's weekly
+    # usage. DeepInfra serve it in 4-bit at $0.07/1M in, $0.003 cached and $0.281/1M out
+    # (deepinfra.com/tencent/Hy4.1-flash, read 2026-12-28), and take 20% off that for now with
+    # no end date given, so the list price is what is charged. Thinking is off
+    # here, which the host honours. Streamed, the first answer token came a median 0.5 s after
+    # the request against 1.1 s for Muse Ember 1.1 in the same 200 short requests, but Ember
+    # followed instructions more closely, so nothing prefers this. It reads images only when
+    # named, which leaves vlm as it was. DeepInfra keep no prompts and do not train on them.
+    - provider: deepinfra
+      model: tencent/Hy4.1-flash
+      description: "Tencent's Hy4.1 Flash, open weights with 12B active per token. Reads images, and is among the cheapest here."
+      context_window: 1048576
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: low-latency
+      input_modalities: [image]
+      sees_only_when_named: true
+      data_policy:
+        trains_on_data: "no"
+        retention: none
+
     - provider: baseten
       model: zai-org/GLM-5.3
       description: "Z.ai's frontier GLM, ten times Flash's price and the strongest open-weight model here."

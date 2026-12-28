@@ -83,7 +83,14 @@ func (s *GeminiSuite) TestADefaultModelIsUsedWhenNoneIsNamed() {
 	provider, err := New(Options{APIKey: "k"})
 	s.Require().NoError(err)
 
-	s.Equal(defaultModel, provider.Model())
+	s.Equal("gemini-3.5-flash-lite", provider.Model())
+}
+
+func (s *GeminiSuite) TestTheModelsBeforeThreePointEightAcceptImages() {
+	provider, err := New(Options{APIKey: "k", Model: "gemini-3.5-flash-lite"})
+	s.Require().NoError(err)
+
+	s.True(provider.Capabilities().Accepts(llm.ModalityImage))
 }
 
 func (s *GeminiSuite) TestModelIsSentUnqualified() {
@@ -98,7 +105,7 @@ func (s *GeminiSuite) TestThinkingIsHeldAtItsFloorForAConversation() {
 	// Every Gemini 3 model thinks and none of them can be told not to, so the least it
 	// will do is the most a live turn can afford. Left unset, Google picks the model's
 	// own default, which on the Flash models is higher than this.
-	s.ask(Options{})
+	s.ask(Options{Model: "gemini-3.8-flash"})
 
 	s.Equal(lowEffort, s.request["reasoning_effort"])
 }

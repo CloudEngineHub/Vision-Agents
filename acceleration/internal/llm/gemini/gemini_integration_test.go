@@ -27,6 +27,19 @@ func TestGeminiIntegrationSuite(t *testing.T) {
 	}})
 }
 
+// This suite runs on 3.8 Flash at the low thinking level, the lowest level of 3.8 Flash.
+// 3.8 Flash is a failover of llm-fast.
+func TestGeminiFlashIntegrationSuite(t *testing.T) {
+	suite.Run(t, &GeminiIntegrationSuite{Suite: llmsuite.Suite{
+		New: func() llm.LLM {
+			provider, err := New(Options{Model: "gemini-3.8-flash"})
+			require.NoError(t, err)
+			return provider
+		},
+		Requires: []string{apiKeyEnvVar},
+	}})
+}
+
 // Argon runs the same suite, signed calls included, at the high thinking level it
 // defaults to.
 func TestGeminiArgonIntegrationSuite(t *testing.T) {

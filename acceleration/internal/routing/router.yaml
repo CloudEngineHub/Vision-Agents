@@ -3756,15 +3756,32 @@ llm:
         trains_on_data: "no"
         retention: 30d
 
-    # What llm-fast prefers, so this is the model a conversation gets unless it is down. It
-    # is the dearest of this tier by some way and its thinking is billed as output, which is
+    # It is the dearest of this tier by some way and its thinking is billed as output, which is
     # why the provider asks for the low thinking level rather than the medium it defaults to.
     # These are Google's introductory rates and double on 1 January 2027. The data terms are
     # the paid Developer API's, as for Argon below.
     - provider: gemini
       model: gemini-3.8-flash
-      description: "Quick and strong, and what llm-fast prefers. Reads images. The dearest of the fast tier."
+      description: "Quick and strong. Reads images. The dearest of the fast tier."
       benchmark: { intelligence_index: 33, output_tokens_per_second: 330 }
+      context_window: 1000000
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: low-latency
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: unspecified
+
+    # llm-fast prefers this model, so a conversation uses this model when it is available.
+    # It uses the minimal thinking level, the lowest level of the models older than 3.8 Flash.
+    # It starts to respond sooner than 3.8 Flash. The rates are from
+    # Google's price page of 23 December 2026. The data terms are the terms of the paid
+    # Developer API. 3.8 Flash has the same terms. Artificial Analysis scores this model only
+    # at the high thinking level, so this model has no benchmark here.
+    - provider: gemini
+      model: gemini-3.5-flash-lite
+      description: "A quick and cheap model. llm-fast prefers it. It accepts images."
       context_window: 1000000
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true
@@ -4743,7 +4760,7 @@ llm:
       model: gemini-3.8-flash
       region: eu
       endpoint: https://europe-west4-aiplatform.googleapis.com
-      description: "Quick and strong, and what llm-fast prefers. Reads images. The dearest of the fast tier."
+      description: "Quick and strong. Reads images. The dearest of the fast tier."
       benchmark: { intelligence_index: 33, output_tokens_per_second: 330 }
       context_window: 1000000
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
@@ -5071,16 +5088,17 @@ llm:
     # A fast answer, in whatever language. The shorthand a caller reaches for when the only
     # thing that matters is that the answer starts arriving.
     #
-    # Gemini 3.8 Flash is preferred outright rather than left to the ranking, so the model a
-    # conversation gets is the one this deployment chose. The rest of the tier is still here
-    # to catch it being down.
+    # Gemini 3.5 Flash-Lite is preferred outright rather than left to the ranking, so the model
+    # a conversation gets is the one this deployment chose. The rest of the tier is still here
+    # to catch it being down. Gemini 3.5 Flash-Lite has no EU entry. In the EU, the router
+    # selects a model by the ranking of the tier.
     llm-fast:
       title: Fast
-      description: "The quickest strong answer in any language, for a live conversation. Prefers Gemini 3.8 Flash and fails over to the rest of the fast tier."
+      description: "The quickest strong answer in any language, for a live conversation. Prefers Gemini 3.5 Flash-Lite and fails over to the rest of the fast tier."
       require_realtime: true
       require_tools: true
       tier: low-latency
-      prefer: gemini/gemini-3.8-flash
+      prefer: gemini/gemini-3.5-flash-lite
 
     # The best answers a conversation can have, at the cost of waiting for them. GPT-6.2
     # Astra, OpenAI's newest and strongest (62 on the Artificial Analysis Intelligence Index
@@ -5185,7 +5203,7 @@ llm:
     llm-scenario-runner:
       require_realtime: true
       tier: low-latency
-      prefer: gemini/gemini-3.8-flash
+      prefer: gemini/gemini-3.5-flash-lite
 
 # What is true today, which neither a model nor a handbook can answer. These providers all
 # read the same web, so what separates them is whether a model writes the answer before it

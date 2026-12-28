@@ -1042,7 +1042,7 @@ pick rather than a list of their own to keep:
 | Group                | What it is                                                                      |
 | -------------------- | ------------------------------------------------------------------------------- |
 | `llm-conversational` | Super lightweight: Gemma 4 26B-A4B, Muse Ember and GPT-5.6 Luna, pinned to Gemma 4 26B |
-| `llm-fast`           | The low-latency tier, pinned to Gemini 3.8 Flash                                |
+| `llm-fast`           | The low-latency tier, pinned to Gemini 3.5 Flash-Lite                           |
 | `llm-smart`          | The high-quality tier, pinned to GPT-6.2 Astra                                  |
 | `stt-fast`           | Flux, AssemblyAI 3.7 Realtime-Agent, Ink 2, Inworld and Nemotron, pinned to `deepgram/flux-general-en` |
 | `stt-accurate`       | Scribe v3 Live, MAI-Transcribe-2, Muse, Ink 2 and Nemotron, pinned to Scribe v3 Live |
@@ -1071,7 +1071,7 @@ Speech-to-text also keeps its sprint-1 names (`en-realtime-best` and friends) as
 LLM adds two of its own. `llm-fast` is a fast answer, in whatever language, and `llm-thinking`
 is what the skills run on: the part of a turn the talking model could not answer itself, which
 the conversation carries on without. Both name the model this deployment wants rather than
-leaving the choice to the ranking — `gemini/gemini-3.8-flash` and `openai/gpt-6.2-sol` — and
+leaving the choice to the ranking — `gemini/gemini-3.5-flash-lite` and `openai/gpt-6.2-sol` — and
 only reach the rest of their tier when that model is unavailable or fails to start.
 
 Which models those shortcuts reach for LLM, and what each costs per million tokens (the
@@ -1083,6 +1083,7 @@ vendor rates in `prices/vendor.json`; customers are charged each entry's price, 
 | `deepseek/DeepSeek-V4-Flash-0731` | low-latency  | $0.13  | $0.028  | $0.26   |
 | `openai/gpt-5.6-luna`             | low-latency  | $0.20  | $0.02   | $1.20   |
 | `openai/gpt-6-luna`               | low-latency  | $0.10  | $0.01   | $0.50   |
+| `gemini/gemini-3.5-flash-lite`    | low-latency  | $0.30  | $0.03   | $2.50   |
 | `gemini/gemini-3.8-flash`         | low-latency  | $0.75  | $0.075  | $3.75   |
 | `gemma/gemma-4-26B-A4B-it`        | low-latency  | $0.24  | -       | $1.20   |
 | `deepseek/DeepSeek-V4-Pro-0813`   | high-quality | $1.32  | $0.132  | $3.96   |

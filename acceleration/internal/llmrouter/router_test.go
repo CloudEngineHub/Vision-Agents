@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -177,8 +178,19 @@ func (s *LLMRouterSuite) TestLLMFastGoesToTheModelItPins() {
 	candidates, err := router.Resolve(s.ctx, "llm-fast", nil)
 	s.Require().NoError(err)
 
-	s.Equal("gemini/gemini-3.8-flash", candidates[0].Config.Name())
-	s.Greater(len(candidates), 1, "the rest of the tier has to stay behind it as failover")
+	s.Equal("gemini/gemini-3.5-flash-lite", candidates[0].Config.Name())
+	s.True(slices.ContainsFunc(candidates, func(candidate routing.Candidate) bool {
+		return candidate.Config.Name() == "gemini/gemini-3.8-flash"
+	}), "3.8 Flash stays behind it as failover")
+}
+
+func (s *LLMRouterSuite) TestTheSimulationCallerGetsTheModelThatLLMFastPrefers() {
+	router := s.newRouter()
+
+	candidates, err := router.Resolve(s.ctx, "llm-scenario-runner", nil)
+	s.Require().NoError(err)
+
+	s.Equal("gemini/gemini-3.5-flash-lite", candidates[0].Config.Name())
 }
 
 func (s *LLMRouterSuite) TestLLMThinkingGoesToTheModelItPins() {

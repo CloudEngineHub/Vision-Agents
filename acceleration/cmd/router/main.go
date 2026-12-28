@@ -267,7 +267,8 @@ func main() {
 	//
 	// A failed Init is logged, not fatal: a malformed DSN is a configuration
 	// mistake, but it is a bad reason to refuse to serve calls.
-	if err := sentry.Init(sentryOptions()); err != nil {
+	options, flushShadow := configureSentryOptions()
+	if err := sentry.Init(options); err != nil {
 		logger.Error("sentry is disabled", "error", err)
 	}
 
@@ -277,11 +278,13 @@ func main() {
 		// so the middleware in internal/api would never see it.
 		sentry.CaptureException(err)
 		sentry.Flush(sentryFlushTimeout)
+		flushShadow(sentryFlushTimeout)
 		os.Exit(1)
 	}
 	// Not deferred: os.Exit above skips defers, so a single deferred flush would
 	// cover only the path that does not need it.
 	sentry.Flush(sentryFlushTimeout)
+	flushShadow(sentryFlushTimeout)
 }
 
 // arguments pulls --config off the command line, wherever it sits, and returns the
@@ -378,12 +381,37 @@ func newLoggers(settings config.Config, stdout, stderr io.Writer) *logging.Logge
 // sentryOptions are the router's Sentry options. An event carries an error's text, which can
 // echo the key a provider was sent, so it is redacted as the log is.
 func sentryOptions() sentry.ClientOptions {
+	options, _ := configureSentryOptions()
+	return options
+}
+
+func configureSentryOptions() (sentry.ClientOptions, func(time.Duration) bool) {
+	beforeSend := store.RedactSentryEvent
+	flushShadow := func(time.Duration) bool { return true }
+	if shadow := strings.TrimSpace(os.Getenv("ROUTER_SHADOW_SENTRY_DSN")); shadow != "" {
+		beforeSend, flushShadow = mirrored(shadow, beforeSend)
+	}
 	return sentry.ClientOptions{
 		Release:          release,
 		ServerName:       "acceleration-router",
 		AttachStacktrace: true,
-		BeforeSend:       store.RedactSentryEvent,
-	}
+		BeforeSend:       beforeSend,
+	}, flushShadow
+}
+
+// mirrored forwards each event to a second Sentry-compatible collector after next has
+// redacted it, using an independent HTTP transport so a slow or unreachable shadow
+// endpoint drops events on a full queue rather than slowing the primary path.
+func mirrored(dsn string, next func(*sentry.Event, *sentry.EventHint) *sentry.Event) (func(*sentry.Event, *sentry.EventHint) *sentry.Event, func(time.Duration) bool) {
+	second := sentry.NewHTTPTransport()
+	second.Timeout = 2 * time.Second
+	second.Configure(sentry.ClientOptions{Dsn: dsn})
+	return func(event *sentry.Event, hint *sentry.EventHint) *sentry.Event {
+		if event = next(event, hint); event != nil {
+			second.SendEvent(event)
+		}
+		return event
+	}, second.Flush
 }
 
 // newSecretSealer builds the keyring the secrets the router holds for its customers are

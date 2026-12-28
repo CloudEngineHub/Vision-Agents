@@ -13,7 +13,9 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/getsentry/sentry-go"
 	"github.com/stretchr/testify/require"
@@ -306,4 +308,103 @@ func TestTheStartLineForABadKeySetHoldsNoSecret(t *testing.T) {
 		require.Contains(t, out.String(), "ROUTER_AUTH_MANAGE_KEYS")
 		require.NotContains(t, out.String(), secret)
 	}
+}
+
+func TestShadowSentryReceivesRedactedCopyBesidePrimary(t *testing.T) {
+	var mu sync.Mutex
+	var primaryBodies, shadowBodies []string
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		primaryBodies = append(primaryBodies, string(body))
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(primary.Close)
+
+	shadow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		shadowBodies = append(shadowBodies, string(body))
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(shadow.Close)
+
+	dsn := func(base string) string {
+		return strings.Replace(base, "http://", "http://testkey@", 1) + "/1"
+	}
+	t.Setenv("ROUTER_SHADOW_SENTRY_DSN", dsn(shadow.URL))
+
+	options, flushShadow := configureSentryOptions()
+	options.Dsn = dsn(primary.URL)
+	client, err := sentry.NewClient(options)
+	require.NoError(t, err)
+
+	key := rand.Text()
+	echoed := "502 Bad Gateway: Authorization: Bearer sk-test-" + key
+	sentry.NewHub(client, sentry.NewScope()).CaptureException(errors.New(echoed))
+
+	require.True(t, client.Flush(2*time.Second))
+	require.True(t, flushShadow(2*time.Second))
+
+	// Flush can return just before the client's own queue hands over the event.
+	require.Eventually(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(primaryBodies) > 0
+	}, 5*time.Second, 5*time.Millisecond)
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Len(t, primaryBodies, 1)
+	require.Len(t, shadowBodies, 1)
+	require.NotContains(t, primaryBodies[0], key)
+	require.NotContains(t, shadowBodies[0], key)
+	require.Contains(t, shadowBodies[0], "[redacted]")
+}
+
+func TestADeadShadowSentryDoesNotBlockOrDropPrimaryEvents(t *testing.T) {
+	var mu sync.Mutex
+	var primaryBodies []string
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		primaryBodies = append(primaryBodies, string(body))
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(primary.Close)
+
+	dead := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	deadURL := dead.URL
+	dead.Close()
+
+	dsn := func(base string) string {
+		return strings.Replace(base, "http://", "http://testkey@", 1) + "/1"
+	}
+	t.Setenv("ROUTER_SHADOW_SENTRY_DSN", dsn(deadURL))
+
+	options, flushShadow := configureSentryOptions()
+	options.Dsn = dsn(primary.URL)
+	client, err := sentry.NewClient(options)
+	require.NoError(t, err)
+
+	start := time.Now()
+	sentry.NewHub(client, sentry.NewScope()).CaptureException(errors.New("primary still lands"))
+	require.True(t, client.Flush(2*time.Second))
+	require.Less(t, time.Since(start), time.Second)
+	flushShadow(500 * time.Millisecond)
+
+	// Flush can return just before the client's own queue hands over the event.
+	require.Eventually(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(primaryBodies) > 0
+	}, 5*time.Second, 5*time.Millisecond)
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Len(t, primaryBodies, 1)
+	require.Contains(t, primaryBodies[0], "primary still lands")
 }

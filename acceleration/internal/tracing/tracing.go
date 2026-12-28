@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -63,10 +64,24 @@ func Setup(ctx context.Context, service, version string) (func(context.Context) 
 
 	// Sampling is left to OTEL_TRACES_SAMPLER and its argument, which is what an operator
 	// turning the volume down at a busy deployment reaches for.
-	provider := sdktrace.NewTracerProvider(
+	options := []sdktrace.TracerProviderOption{
 		sdktrace.WithBatcher(exporter),
 		sdktrace.WithResource(described),
-	)
+	}
+	if shadow := endpoint("ROUTER_SHADOW_OTLP_ENDPOINT"); shadow != "" {
+		// Timeout is short and retries are off so an unreachable shadow collector drops
+		// batches instead of building a backlog beside the primary exporter.
+		second, err := otlptracehttp.New(ctx,
+			otlptracehttp.WithEndpointURL(strings.TrimRight(shadow, "/")+"/v1/traces"),
+			otlptracehttp.WithTimeout(2*time.Second),
+			otlptracehttp.WithRetry(otlptracehttp.RetryConfig{Enabled: false}),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("tracing: shadow exporter: %w", err)
+		}
+		options = append(options, sdktrace.WithBatcher(second))
+	}
+	provider := sdktrace.NewTracerProvider(options...)
 	otel.SetTracerProvider(provider)
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
 		propagation.TraceContext{}, propagation.Baggage{}))

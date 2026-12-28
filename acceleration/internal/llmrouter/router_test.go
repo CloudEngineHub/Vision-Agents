@@ -199,8 +199,33 @@ func (s *LLMRouterSuite) TestLLMThinkingGoesToTheModelItPins() {
 	candidates, err := router.Resolve(s.ctx, "llm-thinking", nil)
 	s.Require().NoError(err)
 
-	s.Equal("openai/gpt-6.2-sol", candidates[0].Config.Name())
+	s.Equal("anthropic/claude-opus-5-6", candidates[0].Config.Name())
 	s.Greater(len(candidates), 1, "the rest of the tier has to stay behind it as failover")
+}
+
+func (s *LLMRouterSuite) TestTheQualityShortcutsPinAModelInEveryRegion() {
+	// Claude has no EU entry, so without a second pin the EU would get whichever of the
+	// tier is healthiest.
+	s.T().Setenv("OPENAI_EU_API_KEY", "eu-key")
+	router := s.newRouter()
+
+	for target, want := range map[string]struct{ us, eu string }{
+		"llm-smart":    {"anthropic/claude-opus-5-6", "openai/gpt-6.3-astra"},
+		"llm-thinking": {"anthropic/claude-opus-5-6", "openai/gpt-6.2-sol"},
+	} {
+		candidates, err := router.Resolve(s.ctx, target, nil)
+		s.Require().NoError(err)
+
+		first := map[string]string{}
+		for _, candidate := range candidates {
+			if _, met := first[candidate.Config.Region]; !met {
+				first[candidate.Config.Region] = candidate.Config.Name()
+			}
+		}
+		s.Equal(want.us, first[pricing.RegionUS], target)
+		s.Equal(want.eu, first[pricing.RegionEU], target)
+		s.Equal(want.eu, candidates[1].Config.Name(), "%s fails over to its second pin first", target)
+	}
 }
 
 func (s *LLMRouterSuite) TestLLMThinkingResolvesToAQualityModel() {

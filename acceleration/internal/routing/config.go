@@ -421,6 +421,9 @@ type Alias struct {
 	// available. It is how a shortcut names the model it means while keeping the rest of
 	// the tier as failover; empty leaves the order to health alone.
 	Prefer string `yaml:"prefer"`
+	// PreferNext is the "provider/model" that goes ahead of the ranking where Prefer cannot:
+	// in a region Prefer is not declared in, and while it is unavailable.
+	PreferNext string `yaml:"prefer_next"`
 }
 
 // unnamed is the model as a shortcut or a vendor's name reaches it.
@@ -513,6 +516,23 @@ func (c ModalityConfig) Provider(name string) (ProviderConfig, bool) {
 		}
 	}
 	return ProviderConfig{}, false
+}
+
+// Members returns the models a shortcut routes over, one declaration per instance, in config
+// order and before health or preference orders them. It is nil for a name that is not a
+// shortcut.
+func (c ModalityConfig) Members(alias string) []ProviderConfig {
+	a, ok := c.Aliases[alias]
+	if !ok {
+		return nil
+	}
+	var members []ProviderConfig
+	for _, provider := range c.Providers {
+		if a.matches(provider) {
+			members = append(members, provider)
+		}
+	}
+	return members
 }
 
 // Instances returns every declaration of a "provider/model" name, one per region it runs
@@ -799,17 +819,19 @@ func (c ModalityConfig) validate() error {
 				return fmt.Errorf("alias %s names %s, which does not meet its own requirements", name, only)
 			}
 		}
-		if alias.Prefer == "" {
-			continue
-		}
-		// A pin that no candidate answers to would be silently ignored, which is the one
-		// way this config can lie about where a request goes.
-		preferred, ok := c.Provider(alias.Prefer)
-		if !ok {
-			return fmt.Errorf("alias %s prefers %s, which is not declared", name, alias.Prefer)
-		}
-		if !alias.matches(preferred) {
-			return fmt.Errorf("alias %s prefers %s, which does not meet its own requirements", name, alias.Prefer)
+		for _, pin := range []string{alias.Prefer, alias.PreferNext} {
+			if pin == "" {
+				continue
+			}
+			// A pin that no candidate answers to would be silently ignored, which is the one
+			// way this config can lie about where a request goes.
+			preferred, ok := c.Provider(pin)
+			if !ok {
+				return fmt.Errorf("alias %s prefers %s, which is not declared", name, pin)
+			}
+			if !alias.matches(preferred) {
+				return fmt.Errorf("alias %s prefers %s, which does not meet its own requirements", name, pin)
+			}
 		}
 	}
 

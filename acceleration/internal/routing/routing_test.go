@@ -660,6 +660,17 @@ func (s *RoutingSuite) TestConfigRejectsAPreferredModelTheAliasWouldNotPick() {
 	s.ErrorContains(config.Validate(), "does not meet its own requirements")
 }
 
+func (s *RoutingSuite) TestConfigRejectsANextPreferredModelThatIsNotDeclared() {
+	config := s.config()
+	config.Aliases["en-low-latency"] = Alias{
+		Languages: []string{"en"}, RequireRealtime: true, Tier: LowLatency,
+		PreferNext: "quick/does-not-exist",
+	}
+
+	s.ErrorContains(config.Validate(),
+		"alias en-low-latency prefers quick/does-not-exist, which is not declared")
+}
+
 func (s *RoutingSuite) TestNamingCandidatesLeavesOutTheOnesNotNamed() {
 	config := s.config()
 	config.Aliases["en-low-latency"] = Alias{
@@ -841,6 +852,16 @@ func (s *RoutingSuite) TestTierNarrowsTheCandidates() {
 	s.Require().NoError(err)
 
 	s.Equal([]string{"lush/multi"}, names(candidates), "only one model is high-quality")
+}
+
+func (s *RoutingSuite) TestMembersAreWhatAShortcutResolvesOver() {
+	var members []string
+	for _, provider := range s.config().Members("multilingual-low-latency") {
+		members = append(members, provider.Name())
+	}
+
+	s.Equal([]string{"quick/multi"}, members)
+	s.Nil(s.config().Members("quick/en"), "a model is not a shortcut")
 }
 
 func (s *RoutingSuite) TestMultilingualAliasExcludesSingleLanguageModels() {

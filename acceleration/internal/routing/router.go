@@ -742,7 +742,8 @@ func (r *Router[P]) Providers(ctx context.Context) []Candidate {
 // capability shortcut resolves to every provider that meets its requirements, ranked by
 // availability, then error rate, then average latency. Providers with no recent history keep
 // their config order rather than jumping the queue on an unmeasured zero latency. A shortcut
-// that names a preferred model puts that one first instead, for as long as it is available.
+// that names a preferred model puts that one first instead, for as long as it is available,
+// and the one it prefers next right behind it.
 // Which region serves a request is Walk's to say, so every region's instances are here.
 func (r *Router[P]) Resolve(ctx context.Context, target string, languageHints []string) ([]Candidate, error) {
 	if target == "" {
@@ -777,6 +778,8 @@ func (r *Router[P]) Resolve(ctx context.Context, target string, languageHints []
 
 	candidates := r.candidates(ctx, matching)
 	rank(candidates)
+	// The sort is stable, so the pin applied last leads and the other stands right behind it.
+	prefer(candidates, alias.PreferNext)
 	prefer(candidates, alias.Prefer)
 	return candidates, nil
 }

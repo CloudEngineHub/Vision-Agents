@@ -1043,7 +1043,7 @@ pick rather than a list of their own to keep:
 | -------------------- | ------------------------------------------------------------------------------- |
 | `llm-conversational` | Super lightweight: Gemma 4 26B-A4B, Muse Ember and GPT-5.6 Luna, pinned to Gemma 4 26B |
 | `llm-fast`           | The low-latency tier, pinned to Gemini 3.5 Flash-Lite                           |
-| `llm-smart`          | The high-quality tier, pinned to GPT-6.2 Astra                                  |
+| `llm-smart`          | The high-quality tier, pinned to Claude Opus 5.6, and to GPT-6.3 Astra in the EU |
 | `stt-fast`           | Flux, AssemblyAI 3.7 Realtime-Agent, Ink 2, Inworld and Nemotron, pinned to `deepgram/flux-general-en` |
 | `stt-accurate`       | Scribe v3 Live, MAI-Transcribe-2, Muse, Ink 2 and Nemotron, pinned to Scribe v3 Live |
 | `tts-fast`           | The low-latency tier, pinned to Cartesia Sonic 3.6                              |
@@ -1071,8 +1071,10 @@ Speech-to-text also keeps its sprint-1 names (`en-realtime-best` and friends) as
 LLM adds two of its own. `llm-fast` is a fast answer, in whatever language, and `llm-thinking`
 is what the skills run on: the part of a turn the talking model could not answer itself, which
 the conversation carries on without. Both name the model this deployment wants rather than
-leaving the choice to the ranking — `gemini/gemini-3.5-flash-lite` and `openai/gpt-6.2-sol` — and
+leaving the choice to the ranking — `gemini/gemini-3.5-flash-lite` and `anthropic/claude-opus-5-6` — and
 only reach the rest of their tier when that model is unavailable or fails to start.
+`prefer_next` names the one that stands behind it, and leads where the first is not declared:
+in the EU, `llm-thinking` runs on `openai/gpt-6.2-sol`.
 
 Which models those shortcuts reach for LLM, and what each costs per million tokens (the
 vendor rates in `prices/vendor.json`; customers are charged each entry's price, see

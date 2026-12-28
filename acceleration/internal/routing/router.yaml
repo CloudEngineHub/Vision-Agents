@@ -3863,14 +3863,14 @@ llm:
         trains_on_data: "no"
         retention: 30d
 
-    # GPT-5.6 Sol, which GPT-6 Sol below replaces as what llm-thinking prefers. It stays
+    # GPT-5.6 Sol, which GPT-6 Sol below replaces. It stays
     # declared because callers name it outright as their subagent, and a name that is no
     # longer declared is an unknown target rather than a failover. These are OpenAI's
     # promotional rates, "available at least through November 21, 2026"; the list price
     # they replace is $5 in, $0.50 cached and $30 out.
     - provider: openai
       model: gpt-5.6-sol
-      description: "OpenAI's previous frontier model, and still what llm-smart prefers. GPT-6 Sol is stronger and cheaper."
+      description: "OpenAI's previous frontier model. GPT-6 Sol is stronger and cheaper."
       benchmark: { intelligence_index: 28, output_tokens_per_second: 69 }
       context_window: 1000000
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
@@ -3904,8 +3904,9 @@ llm:
         retention: 30d
 
     # Claude Opus 5.6, released 21 December 2026: Anthropic's pick for most work, at Opus
-    # 5.5's price. It has no Artificial Analysis numbers here yet. The provider sends no
-    # effort, so it thinks at the medium effort it defaults to. Thinking is adaptive and
+    # 5.5's price, and what llm-smart and llm-thinking prefer. The provider sends no effort,
+    # so it thinks at the medium effort it defaults to, where Artificial Analysis score it 59
+    # (65 at max; read 2026-12-28). Thinking is adaptive and
     # cannot be switched off, and it counts against max_output_tokens. Forced tool use is a
     # 400 on this model, so the provider refuses tool_choice required before it goes out.
     #
@@ -3913,7 +3914,8 @@ llm:
     # context (https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-22).
     - provider: anthropic
       model: claude-opus-5-6
-      description: "Anthropic's Opus 5.6, their pick for most work, at Opus 5.5's price. Reads images."
+      description: "Anthropic's Opus 5.6, their pick for most work, and what llm-smart and llm-thinking prefer. Reads images."
+      benchmark: { intelligence_index: 59, output_tokens_per_second: 118 }
       context_window: 1000000
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true
@@ -4067,8 +4069,8 @@ llm:
         trains_on_data: "no"
         retention: 30d
 
-    # GPT-6 Sol, which GPT-6.1 Sol and then GPT-6.2 Sol below replaced as what llm-thinking
-    # prefers. It stays declared because callers name it outright, and because it is the Sol
+    # GPT-6 Sol, which GPT-6.1 Sol and then GPT-6.2 Sol below replaced.
+    # It stays declared because callers name it outright, and because it is the Sol
     # that can still be told not to think. Artificial Analysis score it 48 at roughly half
     # the cost per task of GPT-5.6 Sol. OpenAI default it to medium reasoning effort; the
     # provider asks for none unless a request names one. OpenAI's account, so the same data
@@ -4087,7 +4089,7 @@ llm:
         retention: 30d
 
     # GPT-6.1 Sol is GPT-6 Sol's direct upgrade at the same input and output price. GPT-6.2
-    # Sol below replaces it as what llm-thinking prefers; it stays declared because callers
+    # Sol below replaces it; it stays declared because callers
     # name it outright.
     # Artificial Analysis score it 51 at xhigh, 1 below GPT-6 Astra at xhigh, at a fifth of
     # the price. Its efforts run from low to xhigh: none and max are a 400, so the provider
@@ -4108,9 +4110,9 @@ llm:
         retention: 30d
 
     # GPT-6.2 Sol (2026-11-17) is GPT-6.1 Sol's direct upgrade at the same price, and what
-    # llm-thinking prefers, so this is the model the skills run on unless it is down. Artificial
-    # Analysis score it 57 at max effort, at 75 output tokens a second; they have no row at
-    # low, the effort the provider sends, so there is no index here. Its
+    # llm-thinking prefers in the EU and falls over to first elsewhere. Artificial Analysis
+    # score it 36 at low, the effort the provider sends, at 73 output tokens a second, and 54
+    # at max (read 2026-12-28). Its
     # efforts run from low to max: none and minimal are a 400, so the provider asks for low when
     # a request names no effort. $2 in, $0.10 cached, $2.50 a 30-minute cache write and $10 out
     # per million; over 272k input tokens the input and cache rates double and output is 1.5
@@ -4118,8 +4120,8 @@ llm:
     # The same data policy as GPT-6 Luna above.
     - provider: openai
       model: gpt-6.2-sol
-      description: "OpenAI's model for coding and agentic work, and what llm-thinking prefers. Reads images, and always thinks first."
-      benchmark: { output_tokens_per_second: 75 }
+      description: "OpenAI's model for coding and agentic work, and what llm-thinking prefers in the EU. Reads images, and always thinks first."
+      benchmark: { intelligence_index: 36, output_tokens_per_second: 73 }
       context_window: 1050000
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true
@@ -4175,11 +4177,13 @@ llm:
     # regional processing adds 10% (developers.openai.com/api/docs/pricing, read 2026-12-11).
     # Supports Batch (0.5x) and Fast/Priority (2x), with no Flex and no Ultrafast. Its efforts
     # run from low to max: none and minimal are a 400, so the provider asks for low when a
-    # request names no effort. Artificial Analysis has no row for it yet, so there is no
-    # benchmark line here. The same data policy as GPT-6 Luna above.
+    # request names no effort. Artificial Analysis score it 39 there, 54 at medium and 61 at
+    # max (read 2026-12-28). llm-smart prefers it in the EU and falls over to it first
+    # elsewhere. The same data policy as GPT-6 Luna above.
     - provider: openai
       model: gpt-6.3-astra
       description: "OpenAI's most capable model, for the hardest reasoning. Always thinks first."
+      benchmark: { intelligence_index: 39, output_tokens_per_second: 53 }
       context_window: 1050000
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true
@@ -4826,7 +4830,7 @@ llm:
       region: eu
       endpoint: https://eu.api.openai.com/v1
       api_key_env: OPENAI_EU_API_KEY
-      description: "OpenAI's previous frontier model, and still what llm-smart prefers. GPT-6 Sol is stronger and cheaper."
+      description: "OpenAI's previous frontier model. GPT-6 Sol is stronger and cheaper."
       benchmark: { intelligence_index: 28, output_tokens_per_second: 69 }
       context_window: 1000000
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
@@ -4886,8 +4890,8 @@ llm:
       region: eu
       endpoint: https://eu.api.openai.com/v1
       api_key_env: OPENAI_EU_API_KEY
-      description: "OpenAI's model for coding and agentic work, and what llm-thinking prefers. Reads images, and always thinks first."
-      benchmark: { output_tokens_per_second: 75 }
+      description: "OpenAI's model for coding and agentic work, and what llm-thinking prefers in the EU. Reads images, and always thinks first."
+      benchmark: { intelligence_index: 36, output_tokens_per_second: 73 }
       context_window: 1050000
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true
@@ -4935,6 +4939,7 @@ llm:
       endpoint: https://eu.api.openai.com/v1
       api_key_env: OPENAI_EU_API_KEY
       description: "OpenAI's most capable model, for the hardest reasoning. Always thinks first."
+      benchmark: { intelligence_index: 39, output_tokens_per_second: 53 }
       context_window: 1050000
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true
@@ -5121,17 +5126,19 @@ llm:
       tier: low-latency
       prefer: gemini/gemini-3.5-flash-lite
 
-    # The best answers a conversation can have, at the cost of waiting for them. GPT-6.2
-    # Astra, OpenAI's newest and strongest (62 on the Artificial Analysis Intelligence Index
-    # at max effort, against GPT-5.6 Sol's 28 here), is preferred, with the rest of the
-    # quality tier as failover. It costs twice what Sol did, $8 and $40 per million tokens,
-    # and writes at about 50 tokens a second. Claude Fable 5.2 scores as high but takes about
-    # 23 s to its first answer token at its default effort, too long for a conversation.
+    # The best answers a conversation can have, at the cost of waiting for them. Claude Opus
+    # 5.6 is preferred: at the effort the router sends it scores 59 on the Artificial Analysis
+    # Intelligence Index against GPT-6.3 Astra's 39, at half the token price, and on our own
+    # runs (2026-12-28, the llm_groups skill) it started a conversational answer in 0.6 s
+    # against 1.1 s. On hard prompts it thinks for longer: Artificial Analysis time its first
+    # token at 11 s against 2 s. It has no EU entry, so the EU gets GPT-6.3 Astra, which is
+    # also the first failover. The rest of the quality tier stands behind both.
     llm-smart:
       title: Smart
-      description: "The strongest models, for agents that must get hard questions right. Slower to answer. Prefers GPT-6.2 Astra."
+      description: "The strongest models, for agents that must get hard questions right. Slower to answer. Prefers Claude Opus 5.6, and GPT-6.3 Astra in the EU."
       tier: high-quality
-      prefer: openai/gpt-6.2-astra
+      prefer: anthropic/claude-opus-5-6
+      prefer_next: openai/gpt-6.3-astra
 
     en-low-latency:
       languages: [en]
@@ -5177,17 +5184,21 @@ llm:
     # answer itself. The conversation carries on while it thinks, so this is the shorthand
     # for quality over speed, and nothing here is chosen for how soon it starts.
     #
-    # GPT-6.2 Sol is preferred outright rather than left to the ranking, for the same reason
-    # llm-fast pins its own: the model that does the thinking is the one this deployment
-    # chose. The rest of the tier is still here to catch it being down.
+    # Claude Opus 5.6 is preferred outright rather than left to the ranking, for the same
+    # reason llm-fast pins its own: the model that does the thinking is the one this
+    # deployment chose. At the effort the router sends it scores 59 on the Artificial Analysis
+    # Intelligence Index against GPT-6.2 Sol's 36, at twice Sol's token price and about three
+    # times its cost per call on our own runs (2026-12-28, the llm_groups skill). It has no EU
+    # entry, so the EU keeps Sol, which is also the first failover.
     llm-thinking:
       tier: high-quality
-      prefer: openai/gpt-6.2-sol
+      prefer: anthropic/claude-opus-5-6
+      prefer_next: openai/gpt-6.2-sol
 
     # What the agent moderator (Nora) reviews flagged content on. GPT-5.6 Luna is preferred
     # for now. Gemma on our own GPUs, which was preferred before, stands behind it: a review
     # is a short ruling against labels, and the app's moderation volume is billed by the GPU
-    # minute there rather than by the token. GPT-6.2 Sol, what llm-thinking prefers, catches
+    # minute there rather than by the token. GPT-6.2 Sol catches
     # both being down, or OpenAI failing Luna while GEMMA_BASE_URL is unset. Named outright
     # with only because the three share no tier. It has no title: the moderator page offers
     # no model picker, so it is the template's default rather than a choice.

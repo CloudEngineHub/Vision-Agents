@@ -50,6 +50,7 @@ Pages to start from. A subagent that finds one moved, or a provider missing, fix
 | `perplexity` | https://docs.perplexity.ai/docs/getting-started/pricing |
 | `deepseek`, `baseten` | https://www.baseten.co/library/ (each model's page): the `deepseek` provider calls Baseten's Model APIs unless `DEEPSEEK_BASE_URL` names another endpoint, so DeepSeek's own prices do not apply |
 | `qwen` | https://www.alibabacloud.com/help/en/model-studio/model-pricing (International) |
+| `minimax` | https://platform.minimax.io/docs/pricing/overview: the plain model rows, for `api.minimax.io`. The "US Hosting (by partners)" rows are for `api-us.minimax.io`, which applies only if `MINIMAX_BASE_URL` names it |
 | `fish` | https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits |
 | `microsoft` | https://microsoft.ai/models/mai-transcribe-2-5/ (and Azure Speech Retail Prices API) |
 | `telnyx` | https://telnyx.com/pricing/voice-api and https://telnyx.com/pricing/elastic-sip: `call_minutes` in the US is the per-minute voice rate plus the SIP leg to the Stream trunk (Voice API $0.002 + Elastic SIP); in Canada, outbound is Voice API $0.002 + Zone 3 termination $0.02 from the pay-as-you-go rate deck (https://portal.telnyx.com/downloads/global_conversational/global_conver_884e43be81.csv) (standing in for the Elastic SIP fee; Zones 4, 5 and N11 are not covered), and there is no inbound Canada rate. Inbound rates are local-number rates; calls to toll-free numbers are billed at them too, because a leg does not carry the number type |

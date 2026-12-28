@@ -56,7 +56,7 @@ Read each row:
 
 Some balances need an admin or management key the router never holds:
 `OPENAI_ADMIN_KEY`, `ANTHROPIC_ADMIN_KEY`, `DEEPGRAM_ADMIN_KEY`,
-`OPENROUTER_MANAGEMENT_KEY`, `XAI_MANAGEMENT_KEY`. Set one in `.env` to read that
+`OPENROUTER_MANAGEMENT_KEY`, `XAI_MANAGEMENT_KEY`, `MINIMAX_ADMIN_API_KEY`. Set one in `.env` to read that
 account; without it the row says `skipped: <VAR> not set`.
 
 ## Keep the inventory current

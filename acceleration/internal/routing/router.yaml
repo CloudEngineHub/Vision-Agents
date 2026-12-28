@@ -3820,6 +3820,33 @@ llm:
       tier: low-latency
       reasoning_effort: low
 
+    # MiniMax M4 (2026-12-03), a natively multimodal 2.74T mixture-of-experts with 66B active
+    # and a 1M context window on MiniMax's API while weights are unpublished. Adaptive
+    # thinking cannot be switched off (none is a 400) and defaults to max on MiniMax's side,
+    # so the provider asks for low unless a request names another effort (low..max). MiniMax's
+    # chat completions endpoint ignores tool_choice and response_format, so only auto tool
+    # choice is accepted here.
+    #
+    # $0.80 in, $0.05 cached and $3.10 out per 1M tokens, flat across the 1M context with no
+    # cache-write surcharge or service tiers (platform.minimax.io/docs/pricing/overview, read
+    # 2026-12-28). That is api.minimax.io, the host we call; US hosting on api-us.minimax.io is
+    # $1.20, $0.075 and $4.65. MiniMax's Open Platform Terms of Service (effective 2026-12-20)
+    # let it use input and generated content to develop and improve its services, and name no
+    # opt-out or fixed retention window.
+    - provider: minimax
+      model: MiniMax-M4
+      description: "MiniMax M4 on MiniMax's API, a 2.74T flagship with 66B active. Reads images, and thinks adaptively at low effort unless told."
+      benchmark: { intelligence_index: 38, output_tokens_per_second: 79 }
+      context_window: 1000000
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: high-quality
+      reasoning_effort: low
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "yes"
+        retention: unspecified
+
     # Pro is a 1.6T-parameter frontier model: better answers, and slow enough that it wants
     # to be off the live path unless the caller asked for quality.
     - provider: deepseek

@@ -1788,12 +1788,12 @@ func (s *RoutingSuite) TestSeeingDropsModelsThatCannotTakeAnImage() {
 	s.ErrorIs(err, ErrRequest, "the caller's to change, not a provider's failure")
 }
 
-func (s *RoutingSuite) TestDefaultConfigDeclaresVisionOnOpenAIGeminiAnthropicMetaXAIMoondreamNemotronVLHyAndDeepSeekV41Flash() {
+func (s *RoutingSuite) TestDefaultConfigDeclaresVisionOnOpenAIGeminiAnthropicMetaXAIMoondreamNemotronVLHyDeepSeekV41FlashAndMiniMaxM4() {
 	config, err := DefaultConfig()
 	s.Require().NoError(err)
 
 	for _, provider := range config[LLM].Providers {
-		if provider.Provider == "openai" || provider.Provider == "gemini" || provider.Provider == "anthropic" || provider.Provider == "meta" || provider.Provider == "xai" || provider.Provider == "mistral" || provider.Provider == "moondream" || provider.Model == "nvidia/NVIDIA-Nemotron-3.5-Super-VL" || provider.Model == "tencent/Hy4.1-flash" ||
+		if provider.Provider == "openai" || provider.Provider == "gemini" || provider.Provider == "anthropic" || provider.Provider == "meta" || provider.Provider == "xai" || provider.Provider == "mistral" || provider.Provider == "moondream" || provider.Model == "nvidia/NVIDIA-Nemotron-3.5-Super-VL" || provider.Model == "tencent/Hy4.1-flash" || provider.Model == "MiniMax-M4" ||
 			provider.Provider == "deepseek" && strings.Contains(provider.Model, "V4.1-Flash") {
 			s.Containsf(provider.InputModalities, "image", "%s should accept images", provider.Name())
 			continue

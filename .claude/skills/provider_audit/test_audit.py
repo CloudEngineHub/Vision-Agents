@@ -149,6 +149,13 @@ class TestAudit:
         vendor.answer("/api/v1/credits", credits("50.5", "0.5"))
         assert audit.openrouter(KEY, vendor.url)[0][0] == 50.0
 
+    def test_minimax_reads_the_available_amount(self, vendor: Vendor) -> None:
+        body = {"available_amount": "-7.30", "cash_balance": "0.00", "currency": "USD"}
+        vendor.answer("/v1/admin/balance", body)
+        assert audit.minimax(KEY, vendor.url) == [
+            (-7.3, "USD", "cash + vouchers + overdraft limit - owed")
+        ]
+
     def test_unreachable_vendor_is_an_error(self) -> None:
         with pytest.raises(audit.AuditError, match="unreachable"):
             audit.openrouter(KEY, "http://127.0.0.1:9")

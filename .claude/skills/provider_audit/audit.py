@@ -268,6 +268,14 @@ def xai(
     return [(-num(data, "total", "val") / 100, "USD", "prepaid credit")]
 
 
+@check("MiniMax", "MINIMAX_ADMIN_API_KEY")
+def minimax(key: str, base: str = "https://api.minimax.io") -> list[Reading]:
+    """https://platform.minimax.io/docs/api-reference/admin/account/balance"""
+    data = get(f"{base}/v1/admin/balance", bearer(key), key)
+    note = "cash + vouchers + overdraft limit - owed"
+    return [(num(data, "available_amount"), str(field(data, "currency")), note)]
+
+
 @check("Baseten", "BASETEN_API_KEY")
 def baseten(key: str, base: str = "https://api.baseten.co") -> list[Reading]:
     """https://docs.baseten.co/reference/management-api/billing/gets-billing-usage-summary-for-a-date-range"""

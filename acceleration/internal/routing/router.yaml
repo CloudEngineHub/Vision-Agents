@@ -1850,6 +1850,64 @@ tts:
         trains_on_data: "no"
         retention: unspecified
 
+    # AssemblyAI-TTS-1.1, the default of AssemblyAI's two TTS models and the one that speaks
+    # all 25 languages, the six of AssemblyAI-TTS-1 and 19 more
+    # (assemblyai.com/docs/tts/getting-started/select-the-model, read 2026-12-24). Served
+    # on the streaming socket wss://tts.us.assemblyai.com/v1/ws: Generate frames of text, a
+    # Flush per sentence, base64 PCM back at 24 kHz natively, a Cancel for barge-in
+    # (assemblyai.com/docs/tts/api-reference/websocket-api, read 2026-12-24). The server
+    # waits for a Flush before it speaks a short sentence, so the provider takes a sentence
+    # per request. 85 to 212 ms to first audio from the Flush on the US host, most runs 95
+    # to 120 ms, measured live on 2026-12-24. No benchmark line: no Artificial Analysis
+    # figure for 1.1 was found.
+    #
+    # $15 per million input characters, the same for both models and for cloned voices
+    # (assemblyai.com/pricing, read 2026-12-24).
+    - provider: assemblyai
+      model: assemblyai-tts-1-1
+      description: "AssemblyAI's TTS 1.1: 25 languages, around 100 ms to first audio on a sentence."
+      languages:
+        [
+          af,
+          ar,
+          ca,
+          da,
+          de,
+          en,
+          es,
+          fi,
+          fr,
+          he,
+          hi,
+          it,
+          ja,
+          ko,
+          nl,
+          no,
+          nb,
+          pt,
+          ro,
+          ru,
+          sv,
+          tr,
+          ur,
+          vi,
+          yue,
+          zh,
+        ]
+      realtime: true
+      tier: low-latency
+      # A new vendor and voice in default failover should be opted into, not joined by every key.
+      explicit_only: true
+      # The same account as AssemblyAI's speech-to-text entries. Their retention page offers
+      # zero data retention "of audio and transcripts for our TTS product" only to an
+      # account that opted out of model training, and says nothing more about the text sent
+      # (assemblyai.com/docs/data-retention-and-model-training, read 2026-12-24). This is the
+      # self-serve default, and an opted-out deployment edits it to "no" and none.
+      data_policy:
+        trains_on_data: "yes"
+        retention: unspecified
+
     # Voxtral Mini TTS 3.1, Mistral's voice, at $13 per 1M characters
     # (https://docs.mistral.ai/inference/pricing, read 2026-12-24). A whole sentence goes up
     # per request to /v1/audio/speech and float32 PCM at 24 kHz streams back as server-sent
@@ -2850,6 +2908,54 @@ tts:
       realtime: false
       tier: high-quality
       supports: [stability, similarity, format]
+      data_policy:
+        trains_on_data: "yes"
+        retention: unspecified
+
+    # AssemblyAI's EU host (eu-north-1, Stockholm) serves the same model on the same socket
+    # and key, verified live on 2026-12-24. The text and the audio are processed in the EU;
+    # account and usage data stay in the United States, and staff outside the EU, or a US
+    # subprocessor, may access text or audio to debug a support request
+    # (assemblyai.com/docs/tts/endpoints-and-data-zones, read 2026-12-24). The pricing page
+    # says EU processing costs the same as US.
+    - provider: assemblyai
+      model: assemblyai-tts-1-1
+      region: eu
+      endpoint: https://tts.eu.assemblyai.com
+      description: "AssemblyAI's TTS 1.1: 25 languages, around 100 ms to first audio on a sentence."
+      languages:
+        [
+          af,
+          ar,
+          ca,
+          da,
+          de,
+          en,
+          es,
+          fi,
+          fr,
+          he,
+          hi,
+          it,
+          ja,
+          ko,
+          nl,
+          no,
+          nb,
+          pt,
+          ro,
+          ru,
+          sv,
+          tr,
+          ur,
+          vi,
+          yue,
+          zh,
+        ]
+      realtime: true
+      tier: low-latency
+      # A new vendor and voice in default failover should be opted into, not joined by every key.
+      explicit_only: true
       data_policy:
         trains_on_data: "yes"
         retention: unspecified

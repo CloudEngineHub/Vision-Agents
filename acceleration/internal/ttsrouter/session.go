@@ -18,6 +18,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tts"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/tts/assemblyai"
 	"github.com/google/uuid"
 )
 
@@ -199,7 +200,7 @@ func (s *Session) Synthesize(request tts.Request) error {
 		s.mu.Unlock()
 	}
 	if err == nil {
-		err = s.provider.Synthesize(request)
+		err = synthesisError(s.provider.Synthesize(request))
 	}
 	if err != nil {
 		// Refused or interrupted before send: what is held goes back to what was.
@@ -232,6 +233,20 @@ func (s *Session) Synthesize(request tts.Request) error {
 				err = errors.Join(err, failed)
 			}
 		}
+	}
+	return err
+}
+
+// synthesisError puts what a provider answered one text with in the router's terms. A text it
+// refused is the caller's mistake, as a factory's refusal of a setting is: it is the caller's
+// to change, and the model is no less healthy. A text a barge-in dropped before it was sent is
+// ErrInterrupted, as one interrupted here is.
+func synthesisError(err error) error {
+	switch {
+	case errors.Is(err, assemblyai.ErrRefused):
+		return routing.Refused(err)
+	case errors.Is(err, assemblyai.ErrInterrupted):
+		return stack.Wrap(fmt.Errorf("%w: %w", ErrInterrupted, err))
 	}
 	return err
 }

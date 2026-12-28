@@ -13,6 +13,7 @@ import (
 // configuration is every variable a text-to-speech factory here reads its key or endpoint
 // from: the names each package under internal/tts passes to keypool.FromEnv and os.Getenv.
 var configuration = map[string]string{
+	"ASSEMBLYAI_API_KEY": "key",
 	"BASETEN_API_KEY":    "key",
 	"CARTESIA_API_KEY":   "key",
 	"ELEVENLABS_API_KEY": "key",

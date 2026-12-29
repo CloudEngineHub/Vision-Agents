@@ -26,6 +26,8 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/ocrrouter"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/searchrouter"
@@ -732,6 +734,11 @@ func (s *Server) streamSTS(
 		for event := range session.Events() {
 			updates.heard(event)
 			stsTurns.observe(event)
+			if failed, ok := event.(sts.Error); ok && stsRefusedUnpaid(failed.Err) {
+				// streamSTS returns or writes the refusal from the failed send directly;
+				// skipping the mirrored Events() error avoids sending a duplicate error frame.
+				continue
+			}
 			// After a failed write the loop keeps reading and drops the events. The session stops at the
 			// first event nobody takes, and what it would have billed after that is lost. The connection
 			// fails every later write at once, so the dropped events cost no I/O.
@@ -810,6 +817,12 @@ func (s *Server) streamSTS(
 	writing.Wait()
 	stsTurns.close()
 	return unpaid
+}
+
+// stsRefusedUnpaid reports a non-transient money or daily-quota refusal that stsrouter.Session
+// emits on Events() when unpaid closes the session.
+func stsRefusedUnpaid(err error) bool {
+	return (policy.Code(err) != "" && !policy.Transient(err)) || errors.Is(err, quota.ErrExhausted)
 }
 
 // converse is a JSON frame on the speech-to-speech socket. Type says which fields matter.

@@ -27,6 +27,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/permission"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
@@ -1383,6 +1384,8 @@ func socketFailure(err error) APIError {
 		failure = errRequestIDTaken
 	case refused:
 		failure = answer
+	case errors.Is(err, quota.ErrExhausted):
+		failure = rateLimited(err.Error())
 	case carries && carried.Type != ErrorTypeInternal:
 		failure = carried
 	case errors.Is(err, policy.ErrScreenImages):

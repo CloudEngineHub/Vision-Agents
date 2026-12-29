@@ -12,13 +12,16 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/audio"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
@@ -857,6 +860,7 @@ func (s *SessionSuite) TestWhoseFaultAFailureIs() {
 		{"no credit", fmt.Errorf("routing: %w", policy.ErrNoCredits), FaultCustomerCredit, true},
 		{"a spend limit", policy.ErrBudgetSpent, FaultCustomerCredit, true},
 		{"a suspension", policy.ErrSuspended, FaultCustomerCredit, true},
+		{"a spent daily limit", quota.ErrExhausted, FaultCustomerCredit, true},
 		{"spend not shared", fmt.Errorf("policy: %w", policy.ErrSpendCheckUnavailable), FaultRouter, true},
 		{"the playback queue", agent.ErrPlaybackFull, FaultRouter, true},
 		{"a refused setting", routing.Refused(errors.New("unknown voice")), FaultCustomerConfig, true},
@@ -1166,4 +1170,73 @@ func (o *openSpeech) Capabilities() sts.Capabilities {
 	return sts.Capabilities{
 		Text: true, InputTranscript: true, OutputTranscript: true,
 	}
+}
+
+// leaseRefusingGate admits opening the speech-to-speech session and refuses every lease
+// reservation with err, reproducing an organization whose remaining balance runs out as the
+// first minute is reserved.
+type leaseRefusingGate struct{ err error }
+
+func (g leaseRefusingGate) Admit(context.Context, routing.Owner) (routing.Admission, error) {
+	return routing.Admission{}, nil
+}
+
+func (g leaseRefusingGate) Reserve(routing.Owner, uuid.UUID, int64, time.Duration) error {
+	return g.err
+}
+
+func (g leaseRefusingGate) Release(uuid.UUID) {}
+
+func (s *SessionSuite) TestANativeSessionWhoseGreetingIsRefusedForNoCreditEndsAsModelNoCredit() {
+	// Catches a native voice session whose greeting is refused for insufficient credits being
+	// miscounted as agent_failed (router fault) instead of model_no_credit (customer_credit):
+	// stsrouter.Session.unpaid() closes the speech-to-speech session on the greeting Prompt,
+	// so the agent leaves the call and the session must record the credit refusal.
+	s.speech = func() (sts.STS, error) { return &openSpeech{emitter: sts.NewEmitter(sts.EmitterBuffer)}, nil }
+	s.speechGate = leaseRefusingGate{err: policy.ErrNoCredits}
+	s.speechPrice = routing.Price{PerMillionInputTokens: 1}
+	s.manages()
+	before := s.allEnds()
+
+	created := s.rings(Spec{
+		Origin:    OriginBackend,
+		STSTarget: "en-low-latency",
+		Greeting:  "Hello, how can I help?",
+	}, visitor)
+
+	s.timedOut(created)
+	s.endsAs(created, before, EndModelNoCredit)
+}
+
+func (s *SessionSuite) TestANativeSessionWhoseInboundAudioIsRefusedForNoCreditEndsAsModelNoCreditWithoutRetrying() {
+	// Catches a non-resumable native session hitting policy.ErrNoCredits on ProcessAudio
+	// triggering loseNativeWrite and pointless reconnect retries before ending.
+	var opens atomic.Int32
+	s.speech = func() (sts.STS, error) {
+		opens.Add(1)
+		return &openSpeech{emitter: sts.NewEmitter(sts.EmitterBuffer)}, nil
+	}
+	s.speechGate = leaseRefusingGate{err: policy.ErrNoCredits}
+	s.speechPrice = routing.Price{PerMillionInputTokens: 1}
+	s.manages()
+	before := s.allEnds()
+
+	created := s.rings(Spec{
+		Origin:    OriginBackend,
+		STSTarget: "en-low-latency",
+	}, visitor)
+	s.eventually(func() bool { return opens.Load() == 1 }, "the speech-to-speech model was never opened")
+
+	pcm := audio.PcmData{Samples: make([]int16, 320), SampleRate: sts.InputSampleRate, Channels: 1}
+	s.call().inbound <- agent.InboundAudio{Participant: visitor, Audio: pcm}
+
+	s.timedOut(created)
+	s.endsAs(created, before, EndModelNoCredit)
+	s.Equal(int32(1), opens.Load(), "a credit refusal must not trigger a reconnect retry")
+}
+
+func (s *SessionSuite) TestQuotaExhaustedFailureCodeAndText() {
+	err := fmt.Errorf("quota: %w", quota.ErrExhausted)
+	s.Equal(errcode.RateLimited, FailureCode(err))
+	s.Contains(failureText(err), quota.ErrExhausted.Error())
 }

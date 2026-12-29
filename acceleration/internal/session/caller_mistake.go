@@ -14,6 +14,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/providerfailure"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/streamapp"
@@ -79,6 +80,8 @@ func FailureCode(err error) (code string) {
 		return errcode.InvalidRequest
 	case policy.Code(err) != "":
 		return policy.Code(err)
+	case errors.Is(err, quota.ErrExhausted):
+		return errcode.RateLimited
 	case errors.Is(err, ErrNoStreamKeys), errors.Is(err, ErrStreamKeysRejected):
 		return errcode.NotConfigured
 	case errors.Is(err, routing.ErrCustomerKeyUnavailable), errors.Is(err, store.ErrCallUnchecked):

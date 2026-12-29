@@ -11,6 +11,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 )
 
@@ -179,7 +180,7 @@ func faultOf(err error) (Fault, bool) {
 	switch {
 	case policy.Transient(err), errors.Is(err, policy.ErrSpendCheckUnavailable), errors.Is(err, agent.ErrPlaybackFull):
 		return FaultRouter, true
-	case policy.Code(err) != "":
+	case policy.Code(err) != "", errors.Is(err, quota.ErrExhausted):
 		return FaultCustomerCredit, true
 	case errors.Is(err, routing.ErrRequest), errors.Is(err, routing.ErrModelNotAllowed):
 		return FaultCustomerConfig, true

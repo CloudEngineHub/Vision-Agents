@@ -15,6 +15,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/goroutine"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts"
@@ -56,7 +57,10 @@ func (a *Agent) speech() *stsrouter.Session {
 // Prompt asks a native model to speak now, guided by the text. It is what a greeting is
 // on a native call: the model says what it makes of the words rather than the words.
 func (a *Agent) Prompt(ctx context.Context, text string) error {
-	session := a.speech()
+	return a.promptSession(a.speech(), text)
+}
+
+func (a *Agent) promptSession(session *stsrouter.Session, text string) error {
 	if session == nil {
 		if a.native() {
 			return stack.Wrap(errors.New("agent: not joined"))
@@ -86,10 +90,13 @@ var errNotJoined = errors.New("agent: not joined")
 // its own business, and a typed turn is words. Whether a scheduled task fired it is kept
 // for the work the model hands over until the caller is next heard.
 func (a *Agent) respondNative(ctx context.Context, text string, images []llm.ImagePart, caller stt.Participant) error {
+	return a.respondNativeSession(ctx, a.speech(), text, images, caller)
+}
+
+func (a *Agent) respondNativeSession(ctx context.Context, session *stsrouter.Session, text string, images []llm.ImagePart, caller stt.Participant) error {
 	if len(images) > 0 {
 		return stack.Wrap(errNativeTakesNoImages)
 	}
-	session := a.speech()
 	if session == nil {
 		return stack.Wrap(errNotJoined)
 	}
@@ -165,11 +172,40 @@ func (a *Agent) hear(inbound InboundAudio) {
 	}
 }
 
+// unpaidNativeRefusal reports a non-transient money or daily-quota refusal from
+// stsrouter.Session.unpaid, which must not trigger reconnect retries.
+func unpaidNativeRefusal(err error) bool {
+	return refusedMoney(err) || errors.Is(err, quota.ErrExhausted)
+}
+
+// deliveredUnpaidRefusal reports whether session was closed by unpaid() for err and the
+// agent's live Events() consumer will deliver that refusal, so synchronous callers skip a
+// duplicate a.fail without dropping refusals when Close() ran first or the consumer stopped.
+func (a *Agent) deliveredUnpaidRefusal(session *stsrouter.Session, err error) bool {
+	if session == nil || !session.ClosedUnpaid() || !unpaidNativeRefusal(err) {
+		return false
+	}
+	a.mu.Lock()
+	live := !a.closed && a.sts == session && a.pipe != nil && a.pipe.ctx != nil && a.pipe.ctx.Err() == nil
+	a.mu.Unlock()
+	return live
+}
+
 func (a *Agent) loseNativeWrite(session *stsrouter.Session, err error) {
 	a.logger.Warn("could not send data to the speech-to-speech session", "error", err)
 	a.mu.Lock()
 	if a.sts != session || a.pipe == nil || a.closed {
 		a.mu.Unlock()
+		return
+	}
+	if unpaidNativeRefusal(err) {
+		live := a.pipe.ctx != nil && a.pipe.ctx.Err() == nil
+		a.mu.Unlock()
+		// Never mark writeFailed for a credit or quota refusal (retrying is pointless);
+		// report it via a.fail if the live consumer will not deliver it from Events().
+		if !session.ClosedUnpaid() || !live {
+			a.fail(err, "sts")
+		}
 		return
 	}
 	a.pipe.writeFailed.Store(true)
@@ -1141,6 +1177,9 @@ func (a *Agent) followNative() error {
 		a.mu.Lock()
 		a.nativeAwaiting = false
 		a.mu.Unlock()
+		if a.deliveredUnpaidRefusal(model, err) {
+			return nil
+		}
 		return err
 	}
 	return nil

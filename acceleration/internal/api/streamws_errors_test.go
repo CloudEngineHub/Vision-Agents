@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
@@ -202,4 +204,13 @@ func TestSTTFrameIncludesWordLanguagesWhenPresentAndOmitsEmptyWords(t *testing.T
 		{"text": "hola", "confidence": 0.98, "language": "es"},
 		{"text": "friend", "confidence": 0.97, "language": "en"},
 	}, withWords["words"])
+}
+
+func TestSTSRefusedUnpaidMatchesNonTransientPolicyAndQuotaOnly(t *testing.T) {
+	require.True(t, stsRefusedUnpaid(policy.ErrNoCredits))
+	require.True(t, stsRefusedUnpaid(policy.ErrBudgetSpent))
+	require.True(t, stsRefusedUnpaid(policy.ErrSuspended))
+	require.True(t, stsRefusedUnpaid(quota.ErrExhausted))
+	require.False(t, stsRefusedUnpaid(policy.Refusal(policy.Code(policy.ErrSpendCheckUnavailable), true)))
+	require.False(t, stsRefusedUnpaid(errors.New("vendor error")))
 }

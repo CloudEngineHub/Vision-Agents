@@ -9,6 +9,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/publish"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -347,7 +348,8 @@ func failureText(err error) string {
 	switch {
 	case errors.Is(err, ErrInvalid), errors.Is(err, persistent.ErrInvalid), errors.Is(err, agent.ErrInvalid),
 		errors.Is(err, harness.ErrInvalid), errors.Is(err, harness.ErrCorrectable),
-		errors.Is(err, routing.ErrRequest), errors.Is(err, routing.ErrModelNotAllowed):
+		errors.Is(err, routing.ErrRequest), errors.Is(err, routing.ErrModelNotAllowed),
+		errors.Is(err, quota.ErrExhausted):
 		return err.Error()
 	case errors.Is(err, policy.ErrPromptInjection):
 		return policy.ErrPromptInjection.Error()

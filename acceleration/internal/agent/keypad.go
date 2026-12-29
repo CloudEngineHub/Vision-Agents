@@ -223,11 +223,12 @@ func (a *Agent) keysEntered(participant stt.Participant, entries []string) bool 
 		a.mu.Lock()
 		a.nativeKeysAsked = true
 		a.mu.Unlock()
-		if err := a.respondNative(a.ctx, text, nil, participant); err != nil {
+		session := a.speech()
+		if err := a.respondNativeSession(a.ctx, session, text, nil, participant); err != nil {
 			a.mu.Lock()
 			a.nativeKeysAsked = false
 			a.mu.Unlock()
-			if !errors.Is(err, errNotJoined) {
+			if !errors.Is(err, errNotJoined) && !a.deliveredUnpaidRefusal(session, err) {
 				a.fail(err, "sts")
 			}
 		}

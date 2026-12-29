@@ -24,6 +24,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/providerfailure"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
@@ -628,6 +629,7 @@ func TestAFailedTurnStoresTheCodeOfItsErrorFrame(t *testing.T) {
 			errcode.PromptInjectionUnchecked},
 		"correctable tool call":    {harness.Correctable(errors.New("lookup: no order with ID \"o_1\"")), errcode.InvalidRequest},
 		"money":                    {policy.Refusal(errcode.InsufficientCredits, false), errcode.InsufficientCredits},
+		"daily quota":              {fmt.Errorf("%w: 50 messages a day", quota.ErrExhausted), errcode.RateLimited},
 		"customer key unavailable": {routing.ErrCustomerKeyUnavailable, errcode.Unavailable},
 		"call unchecked":           {store.ErrCallUnchecked, errcode.Unavailable},
 		"tool not configured":      {session.ErrToolNotConfigured, errcode.ToolNotConfigured},

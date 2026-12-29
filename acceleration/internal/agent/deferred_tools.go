@@ -13,7 +13,24 @@ import (
 // (harness.Tools.Deferred). A speech-to-speech model is offered its tools once, when it
 // opens, so it is offered the deferred ones whole instead (offeredDeferred).
 func (a *Agent) defers() bool {
-	return len(a.tools().Deferred) > 0 && !a.native()
+	return len(a.deferredTools()) > 0 && !a.native()
+}
+
+// deferredTools are the deferred tools this agent offers: when it draws, the built-in
+// generate_image replaces a caller's own by that name as it does in a regular group, so
+// loading or restoring it never duplicates the built-in tool.
+func (a *Agent) deferredTools() []harness.Tool {
+	deferred := a.tools().Deferred
+	if !a.draws() {
+		return deferred
+	}
+	var kept []harness.Tool
+	for _, tool := range deferred {
+		if tool.Name != GenerateImageTool {
+			kept = append(kept, tool)
+		}
+	}
+	return kept
 }
 
 // callerHas reports whether a tool of the caller's, offered or deferred, is named name. The
@@ -31,7 +48,7 @@ func (a *Agent) callerHas(name string) bool {
 // end of what it is offered and leaves the rest in place. A speech-to-speech model gets them
 // all.
 func (a *Agent) offeredDeferred() []harness.Tool {
-	deferred := a.tools().Deferred
+	deferred := a.deferredTools()
 	if len(deferred) == 0 {
 		return nil
 	}
@@ -49,7 +66,7 @@ func (a *Agent) offeredDeferred() []harness.Tool {
 
 // runDeferred answers search_tool and load_tool.
 func (a *Agent) runDeferred(call llm.ToolCall) (string, error) {
-	deferred := a.tools().Deferred
+	deferred := a.deferredTools()
 	if call.Name == harness.SearchToolName {
 		var arguments struct {
 			Query string `json:"query"`

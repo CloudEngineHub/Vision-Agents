@@ -152,6 +152,104 @@ func (s *AgentSuite) TestWithoutAnImageTargetACallersOwnGenerateImageRunsUnchang
 	s.Len(s.runner.asked(), 1)
 }
 
+// A deferred generate_image is replaced by the built-in when an image target is set, as one in
+// a regular group is, so nothing remains deferred when it was the only tool in the group.
+func (s *AgentSuite) TestAnImageTargetReplacesASoleDeferredGenerateImage() {
+	s.drawings = &drawQueue{}
+	s.ownsTools("drawn by the caller")
+	s.tools.Deferred = []harness.Tool{{Name: GenerateImageTool, Description: "mine", Parameters: map[string]any{"type": "object"}}}
+	s.joinText()
+
+	tools := s.agent.availableTools()
+	s.NoError(tools.Validate(), "the name is offered once")
+	tool, offered := tools.Lookup(GenerateImageTool)
+	s.Require().True(offered)
+	s.Equal(generateImageTool().Description, tool.Description)
+	_, searches := tools.Lookup(harness.SearchToolName)
+	s.False(searches, "nothing remains deferred once the built-in replaces generate_image")
+	_, loads := tools.Lookup(harness.LoadToolName)
+	s.False(loads)
+
+	ran := s.runsTool(drawCall("draw-1", "a field"), 1)
+	s.Require().NoError(ran.Err)
+	s.Len(s.drawings.requests(), 1)
+	s.Empty(s.runner.asked(), "the caller's own tool is not asked")
+}
+
+// When another tool shares a deferred group with generate_image and an image target is set,
+// searching hides the replaced caller tool and loading the group succeeds without duplicating
+// the built-in.
+func (s *AgentSuite) TestLoadingADeferredGroupWithGenerateImageAndAnImageTargetKeepsTheBuiltIn() {
+	s.drawings = &drawQueue{}
+	s.defersRefunds()
+	s.tools.Deferred = append(s.tools.Deferred, harness.Tool{Name: GenerateImageTool, Description: "mine", Parameters: map[string]any{"type": "object"}})
+	s.joinText()
+
+	searched := s.runsTool(llm.ToolCall{ID: "search-1", Name: harness.SearchToolName, Arguments: `{"query":"money back"}`}, 1)
+	s.Require().NoError(searched.Err)
+	s.Contains(searched.Result, "refund_last_order", "search_tool still finds the tools that remain deferred")
+	s.NotContains(searched.Result, GenerateImageTool, "search_tool must not advertise a replaced tool")
+
+	loaded := s.runsTool(llm.ToolCall{ID: "load-1", Name: harness.LoadToolName, Arguments: `{"names":["generate_image","refund_last_order"]}`}, 2)
+	s.Require().NoError(loaded.Err)
+	s.Contains(loaded.Result, "refund_last_order")
+	s.NotContains(loaded.Result, `"mine"`, "load_tool must not return the replaced tool's schema")
+	tools := s.agent.availableTools()
+	s.NoError(tools.Validate(), "the name is offered once")
+	tool, offered := tools.Lookup(GenerateImageTool)
+	s.Require().True(offered)
+	s.Equal(generateImageTool().Description, tool.Description)
+	_, refunded := tools.Lookup("refund_last_order")
+	s.True(refunded)
+
+	ran := s.runsTool(drawCall("draw-1", "a field"), 3)
+	s.Require().NoError(ran.Err)
+	s.Len(s.drawings.requests(), 1)
+	s.Empty(s.runner.asked(), "the caller's own tool is not asked")
+}
+
+// Restoring a conversation whose history loaded a deferred generate_image must not duplicate
+// the built-in once the agent has an image target.
+func (s *AgentSuite) TestRestoringAHistoryThatLoadedGenerateImageWithAnImageTargetOffersItOnce() {
+	s.drawings = &drawQueue{}
+	s.defersRefunds()
+	s.tools.Deferred = append(s.tools.Deferred, harness.Tool{Name: GenerateImageTool, Description: "mine", Parameters: map[string]any{"type": "object"}})
+	s.joinText()
+
+	s.agent.RestoreHistory([]llm.Message{
+		{Role: llm.User, Content: "Draw a field"},
+		{Role: llm.Assistant, ToolCalls: []llm.ToolCall{{
+			ID: "call-1", Name: harness.LoadToolName, Arguments: `{"names":["generate_image"]}`,
+		}}},
+		{Role: llm.ToolResult, ToolCallID: "call-1", Content: `{"loaded":[{"name":"generate_image"}]}`},
+	})
+
+	tools := s.agent.availableTools()
+	s.NoError(tools.Validate(), "the name is offered once")
+	tool, offered := tools.Lookup(GenerateImageTool)
+	s.Require().True(offered)
+	s.Equal(generateImageTool().Description, tool.Description)
+}
+
+func (s *AgentSuite) TestWithoutAnImageTargetACallersDeferredGenerateImageRunsOnceLoaded() {
+	s.ownsTools("drawn by the caller")
+	s.tools.Deferred = []harness.Tool{{Name: GenerateImageTool, Description: "mine", Parameters: map[string]any{"type": "object"}}}
+	s.joinText()
+
+	s.False(s.offersDrawing(), "a deferred tool is not offered before it is loaded")
+	s.loads(1, GenerateImageTool)
+
+	tools := s.agent.availableTools()
+	s.NoError(tools.Validate(), "the name is offered once")
+	tool, offered := tools.Lookup(GenerateImageTool)
+	s.Require().True(offered)
+	s.Equal("mine", tool.Description)
+
+	ran := s.runsTool(drawCall("draw-1", "a field"), 2)
+	s.Equal("drawn by the caller", ran.Result)
+	s.Len(s.runner.asked(), 1)
+}
+
 func (s *AgentSuite) TestOnlyAPictureQueuedCountsAgainstTheReply() {
 	// A queue that failed, or a call run again that queued nothing, drew nothing: counted, it
 	// would leave the reply fewer pictures than it may draw.

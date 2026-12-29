@@ -361,8 +361,8 @@ func (s *MeteringSuite) TestGPTLiveBillsSessionSecondsAndTheBackend() {
 	s.Require().Len(replies, 1, "the reply is still recorded, for its timing")
 	s.False(replies[0].Billable, "the seconds are the bill")
 	s.Zero(replies[0].CostMicros, "given away, so it costs nothing on the row")
-	s.Equal(strconv.FormatInt(s.priced(routing.STS, "openai/gpt-live-1", pricing.Quantities{pricing.AudioMs: 1_000}), 10),
-		replies[0].Attributes[routing.AttributeFreeCostMicros], "priced as a pod that has not taken this code yet bills it")
+	s.EqualValues(1_000, replies[0].AudioMs, "the caller's second is kept for its timing")
+	s.Zero(replies[0].BaseCostMicros, "the vendor's cost is on the seconds, not counted again here")
 
 	s.Equal(voiceHealth+1, s.health(routing.STS, "openai", "gpt-live-1"), "only the reply measures the voice")
 	s.Equal(backendHealth, s.health(routing.LLM, "openai", "gpt-5.6-luna"), "a relayed backend response times nothing")
@@ -415,8 +415,8 @@ func (s *MeteringSuite) TestGPTLiveBillsOnlyItsSecondsWhenTheCallerSpeaksAfterTh
 	s.Zero(reply.CostMicros, "the reply is given away, so it costs nothing on the row")
 	s.Zero(reply.OutputCostMicros)
 	s.False(reply.Billable)
-	s.Equal(strconv.FormatInt(s.priced(routing.STS, "openai/gpt-live-1", pricing.Quantities{pricing.AudioMs: 1_000}), 10),
-		reply.Attributes[routing.AttributeFreeCostMicros], "what the caller's second would have cost")
+	s.EqualValues(1_000, reply.AudioMs)
+	s.Zero(reply.BaseCostMicros, "the vendor's cost is on the seconds, not counted again here")
 
 	spent, err := s.store.Spend.Since(s.ctx, customer, since)
 	s.Require().NoError(err)
@@ -646,7 +646,7 @@ func (s *MeteringSuite) TestGeminiLiveDuplexBillsAudioAndVideoSecondsPlusThinkin
 	time.Sleep(1100 * time.Millisecond)
 	s.closed(session, recorder, s.spentAsStored(customer, 5))
 
-	var audioSecs, videoSecs, tokenRows, total int64
+	var audioSecs, videoSecs, tokenRows, replyRows, total int64
 	var freshIn, cachedIn, outTokens int64
 	for _, row := range s.rows(customer) {
 		total += row.CostMicros
@@ -667,11 +667,16 @@ func (s *MeteringSuite) TestGeminiLiveDuplexBillsAudioAndVideoSecondsPlusThinkin
 			continue
 		}
 		// Reply rows carry timing only and must never double-bill.
+		replyRows++
 		s.Zero(row.CostMicros, "ResponseComplete row must remain free for session-billed duplex")
+		s.Positive(row.InputTokens, "the reply keeps its tokens")
+		s.Zero(row.BaseCostMicros, "the token rows carry the vendor's cost of the reply's tokens")
+		s.Empty(row.Attributes[routing.AttributeFreeCostMicros], "not given away; billed on the token rows")
 	}
 
 	s.Positive(audioSecs, "audio-only seconds before the first video frame must bill at the audio rate")
 	s.Positive(videoSecs, "seconds after SendFrame must bill at the audio+video rate")
+	s.EqualValues(1, replyRows)
 	s.EqualValues(2, tokenRows, "one row for usage_update and one row for the interaction.completed delta")
 	s.EqualValues(1000, freshIn)
 	s.EqualValues(1000, cachedIn)

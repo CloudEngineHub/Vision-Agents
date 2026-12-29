@@ -227,14 +227,18 @@ func (s *RoutingSuite) TestGeminiLive1AndDuplexCostWhatGoogleBills() {
 	s.EqualValues(9_075_000, vendorCost(list, STS, duplex, thinking))
 }
 
-func (s *RoutingSuite) TestGPTLive12CostsWhatOpenAIBills() {
-	live, list := s.builtIn(STS, "openai/gpt-live-1.2")
+func (s *RoutingSuite) TestGPTLiveCostsWhatOpenAIBills() {
+	for _, model := range []string{"openai/gpt-live-1.2", "openai/gpt-live-1"} {
+		live, list := s.builtIn(STS, model)
 
-	minute := Stat{Meters: pricing.Quantities{pricing.SessionSeconds: 60}}
-	s.EqualValues(50_000, vendorCost(list, STS, live, minute), "$0.05/min active audio session")
+		minute := Stat{Meters: pricing.Quantities{pricing.SessionSeconds: 60}}
+		s.EqualValues(50_000, vendorCost(list, STS, live, minute), "%s: $0.05/min active audio session", model)
 
-	audioMinute := Stat{Meters: pricing.Quantities{pricing.AudioMs: 60_000}}
-	s.EqualValues(50_000, vendorCost(list, STS, live, audioMinute), "$0.05/min free-reply audio reference")
+		// OpenAI bills the open session only, with no separate audio charge, so audio_ms
+		// carries no rate in vendor.json.
+		audio := Stat{Usage: Usage{AudioMs: 60_000}}
+		s.Zero(vendorCost(list, STS, live, audio), "%s: audio_ms has no separate rate", model)
+	}
 }
 
 func (s *RoutingSuite) TestMistralModelsCostItsListPricePlusTheEUEndpointsTenPercent() {

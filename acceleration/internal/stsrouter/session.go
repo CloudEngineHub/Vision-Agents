@@ -105,8 +105,8 @@ var leaseMinute = pricing.Quantities{
 }
 
 // leaseFor returns one minute's reservation for a session. Session-billed models (such as
-// GPT-Live) bill only SessionSeconds even when vendor.json still carries an AudioMs rate for
-// rolling upgrades, so reserving both would hold twice the real cost.
+// GPT-Live) bill only SessionSeconds, so an AudioMs rate a price list still carries for one
+// must not be reserved beside them: that would hold twice the real cost.
 func leaseFor(capabilities sts.Capabilities) pricing.Quantities {
 	if capabilities.SessionBilled {
 		return pricing.Quantities{pricing.SessionSeconds: 60}
@@ -585,8 +585,10 @@ func (s *Session) observe(event sts.Event) bool {
 			Interrupted: typed.Interrupted,
 			ErrorCode:   settled.errorCode,
 			// A vendor that bills the session's seconds bills them in SessionUsage, so the
-			// reply is kept for its timing and not billed again.
-			Free: s.provider.Capabilities().SessionBilled,
+			// reply is kept for its timing and not billed again. Any tokens it charges beside them
+			// are in TokenUsage, so the vendor's cost is not on the reply either.
+			Free:          s.provider.Capabilities().SessionBilled,
+			CostElsewhere: s.provider.Capabilities().SessionBilled,
 		}
 		stat.Use(pricing.Quantities{pricing.Messages: typedTurns})
 		if carried {

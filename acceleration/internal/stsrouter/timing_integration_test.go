@@ -6,7 +6,6 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -49,9 +48,12 @@ func (s *MeteringSuite) TestEachSessionLogsWhatTheRowsItStoredCost() {
 				provider.emitter.Send(sts.SessionUsage{Seconds: 29, Final: true})
 			},
 			stored: func(rows []store.Request) {
-				free := s.only(rows, func(row store.Request) bool { return row.Attributes[routing.AttributeFreeCostMicros] != "" })
+				free := s.only(rows, func(row store.Request) bool {
+					return row.Modality == string(routing.STS) && row.Meters[pricing.SessionSeconds] == 0
+				})
+				s.False(free.Billable)
 				s.Zero(free.CostMicros)
-				s.Positive(s.mustInt(free.Attributes[routing.AttributeFreeCostMicros]), "a reply that would have cost something")
+				s.Zero(free.BaseCostMicros, "the seconds carry the vendor's cost")
 				s.Positive(s.only(rows, func(row store.Request) bool { return row.Model == "gpt-5.6-luna" }).CostMicros)
 				s.Len(s.all(rows, func(row store.Request) bool { return row.Meters[pricing.SessionSeconds] != 0 }), 2)
 			},
@@ -180,10 +182,4 @@ func (s *MeteringSuite) all(rows []store.Request, match func(store.Request) bool
 		}
 	}
 	return found
-}
-
-func (s *MeteringSuite) mustInt(text string) int64 {
-	n, err := strconv.ParseInt(text, 10, 64)
-	s.Require().NoError(err)
-	return n
 }

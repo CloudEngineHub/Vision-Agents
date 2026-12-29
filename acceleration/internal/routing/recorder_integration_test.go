@@ -382,6 +382,25 @@ func (s *RecorderSuite) written() *pricing.List {
 	return list
 }
 
+func (s *RecorderSuite) TestFreeKeepsBaseCostWhileCostElsewhereClearsIt() {
+	list := s.written()
+	used := Usage{InputTokens: 1_000, OutputTokens: 100}
+
+	given := s.recordedAt(list, priced, Stat{Usage: used, Free: true, Success: true})
+	s.False(given.Billable)
+	s.Zero(given.CostMicros)
+	s.Zero(given.OutputCostMicros)
+	s.EqualValues(3_200, given.BaseCostMicros, "given-away work still cost the operator what the vendor charged")
+	s.Equal("4000", given.Attributes[AttributeFreeCostMicros])
+
+	mirror := s.recordedAt(list, priced, Stat{Usage: used, Free: true, CostElsewhere: true, Success: true})
+	s.False(mirror.Billable)
+	s.Zero(mirror.CostMicros)
+	s.Zero(mirror.OutputCostMicros)
+	s.Zero(mirror.BaseCostMicros, "vendor cost is carried on another row")
+	s.Empty(mirror.Attributes[AttributeFreeCostMicros], "not given away, billed on another row")
+}
+
 func (s *RecorderSuite) TestTheRowStoresItsVersionItsSKUAndItsCostAtTheVendorsRates() {
 	row := s.recordedAt(s.written(), priced, Stat{Usage: Usage{InputTokens: 1_000, OutputTokens: 100}, Success: true})
 

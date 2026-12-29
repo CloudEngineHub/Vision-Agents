@@ -94,6 +94,10 @@ type Stat struct {
 	// Free records the work given away: priced as usual, written at no cost and not billed,
 	// with what it would have cost in attributes.free_cost_micros.
 	Free bool
+	// CostElsewhere records work whose vendor cost other rows carry, such as a reply of a voice
+	// session billed by its seconds and tokens: its row has no base cost and records no
+	// attributes.free_cost_micros, so sums of vendor cost or given-away work do not count it.
+	CostElsewhere bool
 	// VendorTotalTokens is the vendor's own count of every token the work used, where it
 	// sent one. It is not stored: a row whose tokens do not add up to it is counted, either
 	// way, since the row is billed wrong and the adapter needs a fix.
@@ -472,8 +476,9 @@ func (r *Recorder) price(config ProviderConfig, entry Stat) (store.Request, pric
 	if entry.Free {
 		// Given away: nothing is charged, so every sum of what customers pay leaves it out
 		// without asking. What it would have cost is kept beside it, for analysis; what the
-		// vendor charged (BaseCostMicros) is never a charge and stays.
-		if request.CostMicros != 0 {
+		// vendor charged (BaseCostMicros) is never a charge and stays unless another row
+		// already carries it (CostElsewhere).
+		if request.CostMicros != 0 && !entry.CostElsewhere {
 			request.Attributes = maps.Clone(request.Attributes)
 			if request.Attributes == nil {
 				request.Attributes = map[string]string{}
@@ -481,6 +486,9 @@ func (r *Recorder) price(config ProviderConfig, entry Stat) (store.Request, pric
 			request.Attributes[AttributeFreeCostMicros] = strconv.FormatInt(request.CostMicros, 10)
 		}
 		request.CostMicros, request.OutputCostMicros, request.Billable = 0, 0, false
+	}
+	if entry.CostElsewhere {
+		request.BaseCostMicros = 0
 	}
 	return request, priced
 }

@@ -92,9 +92,9 @@ type speaker struct {
 	// not silence, oldest first.
 	armed []armedMark
 	// pooled owns the borrowed gopus.Encoder and output packet scratch buffer while an
-	// utterance is active, returning ~170 KB of arenas to the pool once playout goes silent.
-	// resampler is created only when a provider sends a non-Opus rate or switches rates
-	// mid-utterance.
+	// utterance is active, returning ~170 KB of arenas to the pool after silenceRefreshFrames
+	// (400 ms) of continuous silence. resampler is created only when a provider sends a
+	// non-Opus rate or switches rates mid-utterance.
 	pooled       *pooledOpusEncoder
 	gopusEnc     *gopus.Encoder
 	encRate      int
@@ -227,6 +227,11 @@ func (s *speaker) queueGated(pcm audio.PcmData, marks agent.PlayoutMarks, abando
 	}
 	if abandoned != nil && abandoned() {
 		return time.Time{}, true, nil
+	}
+	if s.gopusEnc != nil && !s.paused && len(s.frames) == 0 && !s.unflushed &&
+		(encoderRate(pcm.SampleRate) != s.encRate || (s.resampler != nil && pcm.SampleRate == s.encRate)) {
+		// Reopen the encoder after an idle gap when the input rate changes so speech encodes natively instead of resampling.
+		s.releaseEncoderLocked()
 	}
 	if s.gopusEnc == nil {
 		if err := s.initEncoder(pcm.SampleRate); err != nil {
@@ -668,8 +673,12 @@ func (s *speaker) next() (webrtcmedia.Sample, agent.PlayoutMarks, time.Time, ech
 		// the rounding of the frames: it went out with the last of them, and the utterance
 		// is over.
 		s.voice, s.voiceAt, s.keeping = s.voice[:0], 0, false
-		s.releaseEncoderLocked()
-		return s.silenceSampleLocked(), nil, time.Time{}, echoRelease
+		sample := s.silenceSampleLocked()
+		// Keep the encoder warm across brief mid-utterance chunk gaps, because releasing on the first empty frame forces a cold restart.
+		if s.quiet >= silenceRefreshFrames {
+			s.releaseEncoderLocked()
+		}
+		return sample, nil, time.Time{}, echoRelease
 	}
 	s.quiet = 0
 

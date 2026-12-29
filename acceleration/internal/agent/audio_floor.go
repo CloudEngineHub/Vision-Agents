@@ -594,6 +594,7 @@ func (p pauseAsker) Overheard(participant stt.Participant, ruled audiofloor.Rule
 	a := p.a
 	left, ok := a.droppingEcho(transcriptOf(participant, ruled), "a check over the agent")
 	if !ok {
+		a.suppressPlayoutPauseForEcho(participant.ID)
 		a.resumePlayoutFor(participant.ID)
 		return false
 	}
@@ -606,9 +607,11 @@ func (p pauseAsker) Overheard(participant stt.Participant, ruled audiofloor.Rule
 	if a.isShortEchoPrefix(transcriptOf(participant, ruled), left) {
 		a.logger.Debug("a check over the agent ruled on a two-word echo prefix, waiting for more words",
 			"participant", participant.ID, "text", left, "floor", ruled.Ruling.Floor)
+		a.suppressPlayoutPauseForEcho(participant.ID)
 		a.resumePlayoutFor(participant.ID)
 		return false
 	}
+	a.clearPlayoutEchoSuppression(participant.ID)
 	state := a.floor()
 	if state.Quiet && state.PlayoutPending {
 		state.Quiet = false
@@ -659,6 +662,10 @@ func (a *Agent) pausePlayout(participant string) {
 	now := time.Now()
 	a.mu.Lock()
 	turnID := a.speakingTurn
+	if participant != "" && turnID != "" && a.playoutEchoSuppressed[participant] == turnID {
+		a.mu.Unlock()
+		return
+	}
 	if a.playoutPaused {
 		if participant != "" && !a.closed && !a.switching.Load() && !a.interrupting && turnID != "" && turnID == a.playoutPausedTurn {
 			if a.playoutHolds == nil {
@@ -682,7 +689,7 @@ func (a *Agent) pausePlayout(participant string) {
 	}
 
 	a.mu.Lock()
-	if !a.canSoftPauseLocked(turnID) {
+	if !a.canSoftPauseLocked(turnID) || (participant != "" && a.playoutEchoSuppressed[participant] == turnID) {
 		a.mu.Unlock()
 		playout.ResumeSpeech()
 		return
@@ -706,6 +713,30 @@ func (a *Agent) pausePlayout(participant string) {
 	}
 	a.mu.Unlock()
 	a.logger.Debug("muted agent playout on caller speech onset", "turn", turnID, "participant", participant)
+}
+
+func (a *Agent) suppressPlayoutPauseForEcho(participant string) {
+	if participant == "" {
+		return
+	}
+	a.mu.Lock()
+	if a.speakingTurn != "" {
+		if a.playoutEchoSuppressed == nil {
+			a.playoutEchoSuppressed = map[string]string{}
+		}
+		// Confirmed echo on this turn suppresses repeat soft pauses, because an uncancelled line would otherwise mute every onset for maxPlayoutPause.
+		a.playoutEchoSuppressed[participant] = a.speakingTurn
+	}
+	a.mu.Unlock()
+}
+
+func (a *Agent) clearPlayoutEchoSuppression(participant string) {
+	if participant == "" {
+		return
+	}
+	a.mu.Lock()
+	delete(a.playoutEchoSuppressed, participant)
+	a.mu.Unlock()
 }
 
 func (a *Agent) canSoftPauseLocked(turnID string) bool {

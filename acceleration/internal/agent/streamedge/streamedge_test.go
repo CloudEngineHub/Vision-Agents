@@ -321,6 +321,127 @@ func (s *StreamEdgeSuite) TestLeavingWhileSpeakingIsNotReportedAsWaiting() {
 	s.False(talker.pending(), "there is nothing left to be heard once the call is left")
 }
 
+func (s *StreamEdgeSuite) TestSpeakerKeepsOpusEncoderWarmAcrossBriefChunkGapAndReleasesAfterIdle() {
+	talker := newSpeaker(slog.New(slog.DiscardHandler), nil)
+	s.T().Cleanup(func() { _ = talker.Close() })
+
+	s.Require().NoError(talker.Write(speech(24_000, 40)))
+	s.drain(talker)
+	talker.mu.Lock()
+	enc := talker.gopusEnc
+	talker.mu.Unlock()
+	s.Require().NotNil(enc, "encoder must stay warm after a single empty frame")
+
+	for range silenceRefreshFrames - 2 {
+		_, err := talker.NextSample(s.ctx)
+		s.Require().NoError(err)
+	}
+	talker.mu.Lock()
+	warmEnc := talker.gopusEnc
+	talker.mu.Unlock()
+	s.Same(enc, warmEnc, "encoder must remain warm before silenceRefreshFrames")
+
+	_, err := talker.NextSample(s.ctx)
+	s.Require().NoError(err)
+	talker.mu.Lock()
+	releasedEnc := talker.gopusEnc
+	talker.mu.Unlock()
+	s.Nil(releasedEnc, "encoder must be released once continuous silence reaches silenceRefreshFrames")
+}
+
+func (s *StreamEdgeSuite) TestSpeakerReinitializesEncoderOnRateChangeAfterBriefGap() {
+	talker := newSpeaker(slog.New(slog.DiscardHandler), nil)
+	s.T().Cleanup(func() { _ = talker.Close() })
+
+	s.Require().NoError(talker.Write(speech(44_100, 40)))
+	s.Require().NoError(talker.Write(speech(44_100, 40)))
+	talker.mu.Lock()
+	initialRate := talker.encRate
+	initialResampler := talker.resampler
+	talker.mu.Unlock()
+	s.Require().Equal(48_000, initialRate)
+	s.Require().NotNil(initialResampler)
+	s.drain(talker)
+
+	s.Require().NoError(talker.Write(speech(24_000, 40)))
+	talker.mu.Lock()
+	reopenedRate := talker.encRate
+	reopenedResampler := talker.resampler
+	talker.mu.Unlock()
+	s.Equal(24_000, reopenedRate, "rate change during a quiet gap must reopen the encoder natively")
+	s.Nil(reopenedResampler, "reopening the encoder after a quiet gap must clear the prior resampler")
+}
+
+func (s *StreamEdgeSuite) TestSpeakerPreservesBufferedSpeechOnRateChangeWhilePaused() {
+	talker := newSpeaker(slog.New(slog.DiscardHandler), nil)
+	s.T().Cleanup(func() { _ = talker.Close() })
+
+	s.Require().NoError(talker.Write(speech(24_000, 10)))
+	talker.pause()
+	_, err := talker.NextSample(s.ctx)
+	s.Require().NoError(err)
+
+	talker.mu.Lock()
+	enc := talker.gopusEnc
+	partialLen := len(talker.partial)
+	unflushed := talker.unflushed
+	quiet := talker.quiet
+	talker.mu.Unlock()
+	s.Require().NotNil(enc)
+	s.Require().Positive(partialLen)
+	s.Require().True(unflushed)
+	s.Require().Positive(quiet)
+
+	s.Require().NoError(talker.Write(speech(48_000, 40)))
+	talker.mu.Lock()
+	afterEnc := talker.gopusEnc
+	afterRate := talker.encRate
+	talker.mu.Unlock()
+	s.Same(enc, afterEnc, "rate change while paused must not release the encoder")
+	s.Equal(24_000, afterRate)
+
+	talker.resume()
+	s.NotEmpty(s.drain(talker))
+}
+
+func (s *StreamEdgeSuite) TestSpeakerPreservesBufferedSpeechOnRateChangeAfterIdleRelease() {
+	talker := newSpeaker(slog.New(slog.DiscardHandler), nil)
+	s.T().Cleanup(func() { _ = talker.Close() })
+
+	s.Require().NoError(talker.Write(speech(24_000, 40)))
+	s.drain(talker)
+	for range silenceRefreshFrames {
+		_, err := talker.NextSample(s.ctx)
+		s.Require().NoError(err)
+	}
+	talker.mu.Lock()
+	idleEnc := talker.gopusEnc
+	idleQuiet := talker.quiet
+	talker.mu.Unlock()
+	s.Require().Nil(idleEnc)
+	s.Require().GreaterOrEqual(idleQuiet, silenceRefreshFrames)
+
+	s.Require().NoError(talker.Write(speech(24_000, 10)))
+	talker.mu.Lock()
+	enc := talker.gopusEnc
+	partialLen := len(talker.partial)
+	unflushed := talker.unflushed
+	talker.mu.Unlock()
+	s.Require().NotNil(enc)
+	s.Require().Positive(partialLen)
+	s.Require().True(unflushed)
+
+	s.Require().NoError(talker.Write(speech(48_000, 40)))
+	talker.mu.Lock()
+	afterEnc := talker.gopusEnc
+	afterRate := talker.encRate
+	talker.mu.Unlock()
+	s.Same(enc, afterEnc, "rate change with buffered partial speech after idle release must not release the encoder")
+	s.Equal(24_000, afterRate)
+
+	s.NotEmpty(s.drain(talker))
+}
+
 func (s *StreamEdgeSuite) TestAnyInputRateIsResampled() {
 	// A voice provider's rate is its own business, and a failover mid-call can change it.
 	// The resampler holds the first chunk back by design, so speech is written twice here

@@ -695,10 +695,11 @@ type Agent struct {
 	// playoutMu serialises edge playout pause/resume/drop calls against Agent.mu so a late
 	// pause cannot overtake a drop or close. Lock order: playoutMu -> mu -> edge lock.
 	playoutMu         sync.Mutex
-	playoutPaused     bool
-	playoutPausedTurn string
-	playoutPausedFrom time.Time
-	playoutHolds      map[string]struct{}
+	playoutPaused         bool
+	playoutPausedTurn     string
+	playoutPausedFrom     time.Time
+	playoutHolds          map[string]struct{}
+	playoutEchoSuppressed map[string]string
 	pausedTotal       time.Duration
 	pauseSnapshot     atomic.Pointer[pauseState]
 	voicedPausedAt    time.Duration
@@ -1805,6 +1806,7 @@ func (a *Agent) close() error {
 	a.dropUpdateLocked()
 	cancel := a.cancel
 	a.stopReleasingLocked()
+	clear(a.playoutEchoSuppressed)
 	paused, _ := a.clearPlayoutPauseLocked(time.Now())
 	a.mu.Unlock()
 	if paused {
@@ -2056,6 +2058,7 @@ func (a *Agent) attend(attendance Attendance) {
 	a.converse.clearOnLeave(attendance.Participant.ID)
 	a.cancelPreSpeculation(attendance.Participant.ID)
 	a.clearPausesAsked(attendance.Participant.ID)
+	a.clearPlayoutEchoSuppression(attendance.Participant.ID)
 	a.resumePlayoutFor(attendance.Participant.ID)
 	a.mu.Lock()
 	a.departed[attendance.Participant.ID] = time.Time{}

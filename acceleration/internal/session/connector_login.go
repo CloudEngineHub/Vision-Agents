@@ -33,6 +33,12 @@ const (
 	loginCallTool  = "call_tool"
 )
 
+// IsConnectorLoginTool reports whether name is one of the login tool verbs an optional
+// session connector binding offers without its <alias>__ prefix (loginTools).
+func IsConnectorLoginTool(name string) bool {
+	return name == loginListTools || name == loginCallTool
+}
+
 // ErrAuthSchemeRemoved reports that the connector's latest revision no longer takes the
 // connection's auth scheme.
 var ErrAuthSchemeRemoved = errors.New("session: connector no longer takes the connection's auth scheme")

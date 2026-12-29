@@ -39,6 +39,16 @@ const (
 const armedByTask = "a scheduled task you are carrying out cannot schedule a task, nor reschedule, " +
 	"snooze or resume one; the user can ask for that in a message of their own"
 
+// IsSchedulingTool reports whether name is one of the scheduling tools a session offers when
+// scheduling is enabled.
+func IsSchedulingTool(name string) bool {
+	switch name {
+	case scheduleTaskTool, listScheduledTool, updateScheduledTool, cancelScheduledTool:
+		return true
+	}
+	return false
+}
+
 // scheduleTools are the scheduling tools a session may offer. The four names
 // are the router's own: a caller that declared one of them keeps it, and the
 // router's is simply not offered (see Manager.schedulingRunner).

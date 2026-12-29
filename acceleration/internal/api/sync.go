@@ -390,6 +390,7 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 			unchanged.Warnings = append(unchanged.Warnings, builtInToolWarnings(existing.ToolGroups)...)
 			unchanged.Warnings = append(unchanged.Warnings, durationWarnings(existing)...)
 			unchanged.Warnings = append(unchanged.Warnings, sandboxEntryWarnings(existing.Sandbox.Options)...)
+			unchanged.Warnings = append(unchanged.Warnings, inlineSubagentToolWarnings(existing)...)
 			// Against itself, so every target it names counts as stored and only warns.
 			_, _, stale, err := s.routerConfigTargets(ctx, customerID, existing, existing)
 			if err != nil {
@@ -701,6 +702,7 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 	config.UIInstructions = value(body.UiInstructions)
 	config.Skills = named
 	config.KnowledgeNamespace = namespace
+	warnings = append(warnings, inlineSubagentToolWarnings(config)...)
 	// The hash is written last, after the skills and simulations: written here, a sync whose
 	// skills then failed was found unchanged when sent again, and never wrote them.
 	config.SyncHash = ""

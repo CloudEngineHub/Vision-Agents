@@ -25,6 +25,18 @@ const (
 	QueryModerationLogsTool    = "query_moderation_logs"
 )
 
+// IsTool reports whether name is one of the moderation tools a session of an agent_moderator
+// config is offered.
+func IsTool(name string) bool {
+	switch name {
+	case QueryReviewQueueTool, GetReviewQueueItemTool, QueryModerationConfigsTool,
+		QueryModerationRulesTool, ListBlocklistsTool, QueryModerationLogsTool,
+		TopFlaggedUsersTool, ModerationSummaryTool:
+		return true
+	}
+	return false
+}
+
 // Tools are the reads of the app's moderation data a session of an agent_moderator config
 // is offered. None of them changes anything: the review queue is read without locking an
 // item, so asking Nora about a case never takes it from a person reviewing it.

@@ -178,3 +178,10 @@ func (s *ToolsSuite) TestAnyOtherToolIsPassedOn() {
 	s.Equal([]string{"search_docs"}, s.next.names)
 	s.Empty(s.asked)
 }
+
+func (s *ToolsSuite) TestIsToolMatchesEveryToolReturnedByTools() {
+	for _, tool := range Tools() {
+		s.True(IsTool(tool.Name), tool.Name)
+	}
+	s.False(IsTool("search_docs"))
+}

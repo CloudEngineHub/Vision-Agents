@@ -19,6 +19,11 @@ func TestConfigChecksSuite(t *testing.T) {
 	runSuite(t, new(ConfigChecksSuite))
 }
 
+func (s *ConfigChecksSuite) SetupSuite() {
+	s.RouterSuite.SetupSuite()
+	s.seedConnectors()
+}
+
 func (s *ConfigChecksSuite) SetupTest() {
 	s.useApp(s.data.createApp())
 }
@@ -371,4 +376,102 @@ func (s *ConfigChecksSuite) routerConfig(name string) string {
 	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/router/configs",
 		map[string]any{"name": name, "llm": map[string]any{"providers": []string{"stub/stub-model"}}}, &created))
 	return created.Id
+}
+
+// inlineSubagent is an inline subagent entry named tool that asks to use tools.
+func inlineSubagent(tool string, tools ...string) map[string]any {
+	return map[string]any{
+		"tool":         tool,
+		"instructions": "Be brief.",
+		"tools":        tools,
+	}
+}
+
+func (s *ConfigChecksSuite) TestASyncWithAnInlineSubagentReferencingAnUndeclaredToolWarnsOnWriteAndUnchangedSync() {
+	body := map[string]any{
+		"name": "assistant", "hash": "v1", "mode": "text",
+		"agents": []any{inlineSubagent("ask_orders", "lookup_order")},
+	}
+	want := `agents[0].tools names "lookup_order" for subagent "ask_orders", which no tool group of the agent declares: ` +
+		`the subagent runs without it. Add "lookup_order" to a tool group under tools in agent.yaml, or remove it from agents[0].tools`
+
+	var first SyncAgentResult
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/sync", body, &first))
+	s.False(first.Unchanged)
+	s.Contains(first.Warnings, want)
+
+	var second SyncAgentResult
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/sync", body, &second))
+	s.True(second.Unchanged)
+	s.Contains(second.Warnings, want)
+}
+
+func (s *ConfigChecksSuite) TestASyncWithAnInlineSubagentReferencingADeclaredToolGroupToolHasNoWarning() {
+	var result SyncAgentResult
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/sync", map[string]any{
+		"name": "assistant", "hash": "v1", "mode": "text",
+		"tools":  pageTools("lookup_order"),
+		"agents": []any{inlineSubagent("ask_orders", "lookup_order")},
+	}, &result))
+	s.Empty(result.Warnings)
+}
+
+func (s *ConfigChecksSuite) TestASyncWithAnInlineSubagentReferencingLookupWarnsWithoutKnowledgeAndClearsOnceKnowledgeIsSynced() {
+	withoutKnowledge := map[string]any{
+		"name": "assistant", "hash": "v1", "mode": "text",
+		"agents": []any{inlineSubagent("ask_docs", "lookup")},
+	}
+	want := `agents[0].tools names "lookup" for subagent "ask_docs", which the agent does not have because it has no knowledge: ` +
+		`the subagent runs without it. Add files or URLs under knowledge/, or remove "lookup" from agents[0].tools in agent.yaml`
+
+	var first SyncAgentResult
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/sync", withoutKnowledge, &first))
+	s.Contains(first.Warnings, want)
+
+	withKnowledge := map[string]any{
+		"name": "assistant", "hash": "v2", "mode": "text",
+		"knowledge": []map[string]any{{"source": "faq.md", "text": "Returns take 30 days."}},
+		"agents":    []any{inlineSubagent("ask_docs", "lookup")},
+	}
+	var second SyncAgentResult
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/sync", withKnowledge, &second))
+	s.Empty(second.Warnings)
+
+	var third SyncAgentResult
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/sync", map[string]any{
+		"name": "assistant", "hash": "v3", "mode": "text",
+		"agents": []any{inlineSubagent("ask_docs", "lookup")},
+	}, &third))
+	s.Contains(third.Warnings, want)
+}
+
+func (s *ConfigChecksSuite) TestASyncWithAnInlineSubagentReferencingSearchWarnsWhenSearchIsNone() {
+	var result SyncAgentResult
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/sync", map[string]any{
+		"name": "assistant", "hash": "v1", "mode": "text", "search": "none",
+		"agents": []any{inlineSubagent("ask_web", "search")},
+	}, &result))
+	s.Contains(result.Warnings, `agents[0].tools names "search" for subagent "ask_web", which the agent does not have because search is set to "none": `+
+		`the subagent runs without it. Remove search: none (or set a search model) in agent.yaml, or remove "search" from agents[0].tools`)
+}
+
+func (s *ConfigChecksSuite) TestASyncWithAnInlineSubagentReferencingAConnectorToolWarnsOnlyWhenUngranted() {
+	var granted SyncAgentResult
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/sync", map[string]any{
+		"name": "assistant", "hash": "v1", "mode": "text",
+		"connectors": []map[string]any{sessionSlack("team")},
+		"agents":     []any{inlineSubagent("ask_slack", "team__"+slackReadTool)},
+	}, &granted))
+	for _, warning := range granted.Warnings {
+		s.NotContains(warning, "agents[0].tools")
+	}
+
+	var ungranted SyncAgentResult
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/sync", map[string]any{
+		"name": "assistant", "hash": "v2", "mode": "text",
+		"connectors": []map[string]any{sessionSlack("team")},
+		"agents":     []any{inlineSubagent("ask_slack", "team__post_message")},
+	}, &ungranted))
+	s.Contains(ungranted.Warnings, `agents[0].tools names "team__post_message" for subagent "ask_slack", which connector "team" does not grant: `+
+		`the subagent runs without it. Grant "post_message" on connector "team" under connectors in agent.yaml, or remove "team__post_message" from agents[0].tools`)
 }

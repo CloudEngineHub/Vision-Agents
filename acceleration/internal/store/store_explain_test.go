@@ -53,10 +53,10 @@ func (s *ExplainSuite) SetupSuite() {
 const seedRows = 100_000
 
 // hotTables are the tables that grow with traffic, which no statement may read in full.
-var hotTables = regexp.MustCompile(`\b(requests|agent_sessions|calls|call_legs|agent_logs|image_jobs|session_homes|call_homes|session_index|call_index|shard_spend_hourly|shard_activity_hourly|shard_people_hourly|shard_session_turns_hourly|shard_tool_hourly|shard_tool_sessions_hourly|shard_concurrency_minute|data_changes)\b`)
+var hotTables = regexp.MustCompile(`\b(requests|agent_sessions|conversation_documents|session_heartbeats|calls|call_bridges|call_legs|call_participants|recordings|episodes|channel_threads|channel_thread_messages|channel_turns|scheduled_tasks|agent_logs|image_jobs|session_homes|call_homes|session_index|call_index|shard_spend_hourly|shard_activity_hourly|shard_people_hourly|shard_session_turns_hourly|shard_tool_hourly|shard_tool_sessions_hourly|shard_concurrency_minute|data_changes)\b`)
 
 // seqScans finds a sequential scan of one of hotTables in a plan.
-var seqScans = regexp.MustCompile(`Seq Scan on (requests|agent_sessions|calls|call_legs|agent_logs|image_jobs|session_homes|call_homes|session_index|call_index|shard_spend_hourly|shard_activity_hourly|shard_people_hourly|shard_session_turns_hourly|shard_tool_hourly|shard_tool_sessions_hourly|shard_concurrency_minute|data_changes)\b`)
+var seqScans = regexp.MustCompile(`Seq Scan on (requests|agent_sessions|conversation_documents|session_heartbeats|calls|call_bridges|call_legs|call_participants|recordings|episodes|channel_threads|channel_thread_messages|channel_turns|scheduled_tasks|agent_logs|image_jobs|session_homes|call_homes|session_index|call_index|shard_spend_hourly|shard_activity_hourly|shard_people_hourly|shard_session_turns_hourly|shard_tool_hourly|shard_tool_sessions_hourly|shard_concurrency_minute|data_changes)\b`)
 
 // seededDatabase fills a template database once with seedRows of each hot table and clones
 // store_explain from it. Row n belongs to customer n % 200, as do agent n % 2000, user
@@ -105,7 +105,8 @@ func (s *ExplainSuite) seededDatabase() string {
 				return err
 			}
 			_, err := tx.ExecContext(ctx, "SET LOCAL default_statistics_target = 1000; "+
-				"ANALYZE agent_sessions, calls, call_legs, requests, agent_logs, image_jobs, session_homes, call_homes, session_index, call_index, "+
+				"ANALYZE agent_sessions, conversation_documents, session_heartbeats, calls, call_bridges, call_legs, call_participants, recordings, "+
+				"episodes, channel_threads, channel_thread_messages, channel_turns, scheduled_tasks, requests, agent_logs, image_jobs, session_homes, call_homes, session_index, call_index, "+
 				"shard_spend_hourly, shard_activity_hourly, shard_people_hourly, shard_session_turns_hourly, shard_tool_hourly, "+
 				"shard_tool_sessions_hourly, shard_concurrency_minute, data_changes")
 			return err
@@ -259,6 +260,55 @@ var seedStatements = []string{
 	FROM agent_sessions, generate_series(date_trunc('minute', created_at),
 		COALESCE(closed_at, created_at + interval '10 minutes'), interval '1 minute') AS minute
 	WHERE ?0::timestamptz IS NOT NULL AND ?1 > 0 GROUP BY 2, 3`,
+
+	`INSERT INTO session_heartbeats (customer_id, session_id, held_at)
+	SELECT 'customer-' || (n % 200), 'seeded-session-' || n,
+		CASE WHEN n % 100 = 0 THEN ?0::timestamptz ELSE at END
+	FROM generate_series(1, ?1) AS n, LATERAL (SELECT ?0::timestamptz - (?1 - n) * interval '77 seconds' AS at) AS t`,
+
+	`INSERT INTO conversation_documents (id, customer_id, owner_user_id, session_id, response_id, name, pages, sha256, markdown, created_at)
+	SELECT 'seeded-doc-' || n, 'customer-' || (n % 200), 'user-' || (n % 20000),
+		CASE WHEN n % 10 = 0 THEN 'orphan-session-' || n ELSE 'seeded-session-' || n END,
+		'resp-' || n, 'doc-' || n || '.pdf', 1, md5('doc-' || n), 'content', at
+	FROM generate_series(1, ?1) AS n, LATERAL (SELECT ?0::timestamptz - (?1 - n) * interval '77 seconds' AS at) AS t`,
+
+	`INSERT INTO call_bridges (token_hash, customer_id, vendor, trunk_uri, call_id, created_at, expires_at)
+	SELECT encode(sha256(convert_to('bridge-' || n, 'UTF8')), 'hex'), 'customer-' || (n % 200), 'telnyx',
+		'sip:trunk-' || n, 'stream-' || n, at, at + interval '5 minutes'
+	FROM generate_series(1, ?1) AS n, LATERAL (SELECT ?0::timestamptz - (?1 - n) * interval '77 seconds' AS at) AS t`,
+
+	`INSERT INTO call_participants (stream_app_pk, unpinned, call_type, call_id, participant_session, number, recorded_at)
+	SELECT 0, true, 'default', 'stream-' || n, 'part-' || n, '', at
+	FROM generate_series(1, ?1) AS n, LATERAL (SELECT ?0::timestamptz - (?1 - n) * interval '77 seconds' AS at) AS t`,
+
+	`INSERT INTO recordings (id, customer_id, modality, status, created_at, updated_at, completed_at)
+	SELECT 'seeded-rec-' || n, 'customer-' || (n % 200), 'stt', 'completed', at, at, at
+	FROM generate_series(1, ?1) AS n, LATERAL (SELECT ?0::timestamptz - (?1 - n) * interval '77 seconds' AS at) AS t`,
+
+	`INSERT INTO episodes (id, customer_id, contact_id, source, thread_channel, card_message_id, status, created_at, started_at, ended_at, last_message_at)
+	SELECT 'seeded-ep-' || n, 'customer-' || (n % 200), 'contact-' || (n % 1000), 'sms', 'agent:ep-thread-' || n,
+		'card-' || n, CASE WHEN n % 100 = 0 THEN 'in_progress' ELSE 'summarized' END,
+		at, at, CASE WHEN n % 100 <> 0 THEN at + interval '5 minutes' END, at + interval '4 minutes'
+	FROM generate_series(1, ?1) AS n, LATERAL (SELECT ?0::timestamptz - (?1 - n) * interval '77 seconds' AS at) AS t`,
+
+	`INSERT INTO channel_threads (channel_id, customer_id, connector_id, provider_unit_id, thread_key, connection_id, created_at, last_inbound_at)
+	SELECT 'seeded-ch-' || n, 'customer-' || (n % 200), 'slack', 'team-' || (n % 50), 'tk-' || n, 'conn-' || (n % 20), at, at
+	FROM generate_series(1, ?1) AS n, LATERAL (SELECT ?0::timestamptz - (?1 - n) * interval '77 seconds' AS at) AS t`,
+
+	`INSERT INTO channel_thread_messages (channel_id, kind, message_id, created_at)
+	SELECT 'seeded-ch-' || n, 'inbound', 'msg-' || n, at
+	FROM generate_series(1, ?1) AS n, LATERAL (SELECT ?0::timestamptz - (?1 - n) * interval '77 seconds' AS at) AS t`,
+
+	`INSERT INTO channel_turns (stream_app_pk, cid, leased_by, lease_until)
+	SELECT 0, 'agent:seeded-ch-' || n, 'router-1', at
+	FROM generate_series(1, ?1) AS n, LATERAL (SELECT ?0::timestamptz - (?1 - n) * interval '77 seconds' AS at) AS t`,
+
+	`INSERT INTO scheduled_tasks (id, customer_id, config_id, user_id, title, instructions, channel_thread, start_local, timezone, next_run_at, state, created_at, updated_at)
+	SELECT 'seeded-task-' || n, 'customer-' || (n % 200), 'config-' || (n % 2000), 'user-' || (n % 20000),
+		'task ' || n, 'remind', CASE WHEN n % 5 = 0 THEN 'seeded-ch-' || n ELSE '' END,
+		at::timestamp, 'UTC', CASE WHEN n % 4 = 0 THEN at + interval '1 day' END,
+		(ARRAY['active', 'paused', 'completed', 'failed'])[n % 4 + 1], at, at
+	FROM generate_series(1, ?1) AS n, LATERAL (SELECT ?0::timestamptz - (?1 - n) * interval '77 seconds' AS at) AS t`,
 }
 
 // explained runs read on a store of the seeded database and answers the plan of each
@@ -466,7 +516,7 @@ func (s *ExplainSuite) TestReads() {
 			_, err := store.Calls.Select(ctx, "customer-7", CallFilter{From: since, To: until})
 			return err
 		}},
-		{name: "Calls.Select running", index: "calls_customer_agent_idx", run: func(ctx context.Context, store *Store) error {
+		{name: "Calls.Select running", index: "calls_retention_idx", run: func(ctx context.Context, store *Store) error {
 			_, err := store.Calls.Select(ctx, "customer-7", CallFilter{Running: true, MaxReviewScore: 3})
 			return err
 		}},
@@ -708,7 +758,7 @@ func (s *ExplainSuite) TestReads() {
 			_, _, err := store.Sessions.ConversationPin(ctx, "customer-7", "conversation-7")
 			return err
 		}},
-		{name: "Sessions.HeldConversations", index: "agent_sessions_conversation_idx", run: func(ctx context.Context, store *Store) error {
+		{name: "Sessions.HeldConversations", index: "agent_sessions_retention_idx", run: func(ctx context.Context, store *Store) error {
 			_, err := store.Sessions.HeldConversations(ctx, "customer-7", HeldConversation{}, 500)
 			return err
 		}},
@@ -756,7 +806,7 @@ func (s *ExplainSuite) TestReads() {
 			_, err := store.Sessions.Select(ctx, "customer-7", SessionFilter{Order: SessionOrder{PinnedFirst: true}})
 			return err
 		}},
-		{name: "Sessions.Select by review score", index: "agent_sessions_conversation_idx", run: func(ctx context.Context, store *Store) error {
+		{name: "Sessions.Select by review score", index: "agent_sessions_retention_idx", run: func(ctx context.Context, store *Store) error {
 			_, err := store.Sessions.Select(ctx, "customer-7", SessionFilter{Order: SessionOrder{By: SessionSortReviewScore}})
 			return err
 		}},
@@ -779,7 +829,7 @@ func (s *ExplainSuite) TestReads() {
 			_, err := store.Sessions.Select(ctx, "customer-7", SessionFilter{Where: &where})
 			return err
 		}},
-		{name: "Sessions.Search", index: "agent_sessions_conversation_idx", run: func(ctx context.Context, store *Store) error {
+		{name: "Sessions.Search", index: "agent_sessions_retention_idx", run: func(ctx context.Context, store *Store) error {
 			_, err := store.Sessions.Search(ctx, "customer-7", "call 7", SessionFilter{})
 			return err
 		}},
@@ -879,7 +929,7 @@ func (s *ExplainSuite) TestReads() {
 			_, err := store.CustomerActivity(ctx, "customer-7", ActivityDaily, since, until)
 			return err
 		}},
-		{name: "Store.CustomerConcurrencyPeak", index: "agent_sessions_agent_idx", run: func(ctx context.Context, store *Store) error {
+		{name: "Store.CustomerConcurrencyPeak", index: "agent_sessions_retention_idx", run: func(ctx context.Context, store *Store) error {
 			_, err := store.CustomerConcurrencyPeak(ctx, "customer-7", since, until)
 			return err
 		}},
@@ -918,8 +968,8 @@ func (s *ExplainSuite) TestReads() {
 			return store.ImportRow(ctx, "customer-7", "agent_responses", json.RawMessage(`{"id": "imported-turn", "session_id": "seeded-session-7",
 				"said": "hello", "status": "completed", "error": "", "created_at": "2026-03-01T10:00:00Z"}`))
 		}},
-		{name: "Store.HoldingTable", index: "agent_logs_customer_order", run: func(ctx context.Context, store *Store) error {
-			_, err := store.HoldingTable(ctx, "customer-123")
+		{name: "Store.HoldingTable", index: "agent_logs_(customer|session)_order", run: func(ctx context.Context, store *Store) error {
+			_, err := store.HoldingTable(ctx, "customer-never")
 			return err
 		}},
 
@@ -1061,6 +1111,58 @@ func (s *ExplainSuite) TestReads() {
 			_, err := store.CustomerTurns(ctx, "customer-7", "config-7", since, until)
 			return err
 		}},
+		{name: "Store.PruneShardConversations sessions", index: "agent_sessions_retention_idx", run: func(ctx context.Context, store *Store) error {
+			_, _, err := store.pruneSessionBatch(ctx, "customer-7", s.base.Add(-30*24*time.Hour), 10)
+			return err
+		}},
+		{name: "Store.PruneShardConversations orphan documents", index: "conversation_documents_retention_idx", run: func(ctx context.Context, store *Store) error {
+			_, err := store.pruneOrphanDocumentBatch(ctx, "customer-7", s.base.Add(-30*24*time.Hour), 10)
+			return err
+		}},
+		{name: "Store.PruneShardConversations calls", index: "calls_retention_idx", run: func(ctx context.Context, store *Store) error {
+			_, err := store.pruneCallBatch(ctx, "customer-7", s.base.Add(-30*24*time.Hour), 10)
+			return err
+		}},
+		{name: "Store.PruneShardConversations call bridges", index: "call_bridges_retention_idx", run: func(ctx context.Context, store *Store) error {
+			_, err := store.pruneCallBridgeBatch(ctx, "customer-7", s.base.Add(-30*24*time.Hour), 10)
+			return err
+		}},
+		{name: "Store.PruneShardConversations call legs", index: "call_legs_retention_idx", run: func(ctx context.Context, store *Store) error {
+			_, err := store.pruneCallLegBatch(ctx, "customer-7", s.base.Add(-30*24*time.Hour), 10)
+			return err
+		}},
+		{name: "Store.PruneShardConversations call participants", index: "call_participants_recorded_idx", run: func(ctx context.Context, store *Store) error {
+			_, err := store.pruneCallParticipants(ctx, s.base.Add(-30*24*time.Hour), 10, 1)
+			return err
+		}},
+		{name: "Store.PruneShardConversations recordings", index: "recordings_retention_idx", run: func(ctx context.Context, store *Store) error {
+			_, err := store.pruneRecordingBatch(ctx, "customer-7", s.base.Add(-30*24*time.Hour), 10)
+			return err
+		}},
+		{name: "Store.PruneShardConversations requests", index: "requests_customer_spend_idx", run: func(ctx context.Context, store *Store) error {
+			_, err := store.pruneRequestBatch(ctx, "customer-7", s.base.Add(-30*24*time.Hour), 10)
+			return err
+		}},
+		{name: "Store.PruneGlobalConversations episodes", index: "episodes_retention_idx", run: func(ctx context.Context, store *Store) error {
+			_, err := store.pruneEpisodeBatch(ctx, "customer-7", s.base, s.base.Add(-30*24*time.Hour), 10)
+			return err
+		}},
+		{name: "Store.PruneGlobalConversations channel threads", index: "channel_threads_retention_idx", run: func(ctx context.Context, store *Store) error {
+			_, _, _, err := store.pruneChannelThreadBatch(ctx, "customer-7", s.base, s.base.Add(-30*24*time.Hour), 10)
+			return err
+		}},
+		{name: "Store.PruneGlobalConversations channel thread messages", index: "(channel_thread_messages_created_idx|channel_thread_messages_pkey)", run: func(ctx context.Context, store *Store) error {
+			_, err := store.pruneChannelThreadMessageBatch(ctx, "customer-7", s.base.Add(-30*24*time.Hour), 10)
+			return err
+		}},
+		{name: "Store.PruneGlobalConversations channel turns", index: "channel_turns_lease_idx", run: func(ctx context.Context, store *Store) error {
+			_, err := store.pruneChannelTurns(ctx, s.base.Add(-30*24*time.Hour), 10, 1)
+			return err
+		}},
+		{name: "Store.PruneShardConversations distinct customers", index: "agent_sessions_retention_idx", run: func(ctx context.Context, store *Store) error {
+			_, err := distinctCustomers(ctx, store.shard, "agent_sessions", "")
+			return err
+		}},
 	}
 	for _, read := range reads {
 		s.Run(read.name, func() {
@@ -1076,6 +1178,9 @@ func (s *ExplainSuite) TestReads() {
 						s.Contains(plan, read.index, plan)
 					}
 				}
+			}
+			if read.index == "channel_threads_retention_idx" {
+				s.Contains(strings.Join(plans, "\n"), "scheduled_tasks_channel_thread_idx", plans)
 			}
 			if read.inOrder {
 				s.NotContains(strings.Join(plans, "\n"), "Sort", plans)

@@ -412,6 +412,29 @@ var usageIndexes = []struct{ set, name, create string }{
 	// Who holds a number.
 	{"global", "phone_numbers_e164_held_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS phone_numbers_e164_held_idx " +
 		"ON phone_numbers (e164) WHERE released_at IS NULL"},
+	// Per-customer conversation retention sweep indexes.
+	{"shard", "agent_sessions_retention_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS agent_sessions_retention_idx " +
+		"ON agent_sessions (customer_id, GREATEST(created_at, updated_at, last_response_at))"},
+	{"shard", "conversation_documents_retention_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS conversation_documents_retention_idx " +
+		"ON conversation_documents (customer_id, created_at)"},
+	{"shard", "calls_retention_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS calls_retention_idx " +
+		"ON calls (customer_id, GREATEST(started_at, ended_at))"},
+	{"shard", "call_bridges_retention_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS call_bridges_retention_idx " +
+		"ON call_bridges (customer_id, GREATEST(created_at, expires_at))"},
+	{"shard", "call_legs_retention_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS call_legs_retention_idx " +
+		"ON call_legs (customer_id, GREATEST(dialed_at, placed_at, started_at, ended_at, decided_at, outcome_ended_at))"},
+	{"shard", "recordings_retention_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS recordings_retention_idx " +
+		"ON recordings (customer_id, GREATEST(created_at, updated_at, completed_at))"},
+	{"global", "episodes_retention_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS episodes_retention_idx " +
+		"ON episodes (customer_id, GREATEST(created_at, started_at, ended_at, last_message_at)) WHERE status <> 'in_progress'"},
+	{"global", "channel_threads_retention_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS channel_threads_retention_idx " +
+		"ON channel_threads (customer_id, GREATEST(created_at, last_inbound_at))"},
+	{"global", "channel_thread_messages_created_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS channel_thread_messages_created_idx " +
+		"ON channel_thread_messages (created_at)"},
+	{"global", "channel_turns_lease_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS channel_turns_lease_idx " +
+		"ON channel_turns (lease_until)"},
+	{"global", "scheduled_tasks_channel_thread_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS scheduled_tasks_channel_thread_idx " +
+		"ON scheduled_tasks (customer_id, channel_thread) WHERE channel_thread <> '' AND state IN ('active', 'paused')"},
 }
 
 // ensureUsageIndexes builds each usage index of the set that is missing, dropping one a failed

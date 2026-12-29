@@ -399,6 +399,7 @@ TABLE channel_thread_messages
     CONSTRAINT channel_thread_messages_channel_id_fkey FOREIGN KEY (channel_id) REFERENCES channel_threads(channel_id)
     CONSTRAINT channel_thread_messages_kind_check CHECK ((kind = ANY (ARRAY['inbound'::text, 'turn'::text, 'reply'::text])))
     CONSTRAINT channel_thread_messages_pkey PRIMARY KEY (channel_id, kind, message_id)
+    CREATE INDEX channel_thread_messages_created_idx ON public.channel_thread_messages USING btree (created_at)
 
 TABLE channel_thread_waiting
     author_id text NOT NULL
@@ -427,6 +428,7 @@ TABLE channel_threads
     thread_key text NOT NULL
     thread_parts jsonb NOT NULL DEFAULT '{}'::jsonb
     CONSTRAINT channel_threads_pkey PRIMARY KEY (channel_id)
+    CREATE INDEX channel_threads_retention_idx ON public.channel_threads USING btree (customer_id, GREATEST(created_at, last_inbound_at))
     CREATE UNIQUE INDEX channel_threads_thread ON public.channel_threads USING btree (customer_id, connector_id, provider_unit_id, thread_key)
 
 TABLE channel_turns
@@ -435,6 +437,7 @@ TABLE channel_turns
     leased_by text NOT NULL
     stream_app_pk bigint NOT NULL
     CONSTRAINT channel_turns_pkey PRIMARY KEY (stream_app_pk, cid)
+    CREATE INDEX channel_turns_lease_idx ON public.channel_turns USING btree (lease_until)
 
 TABLE chat_inbound
     api_key text NOT NULL DEFAULT ''::text
@@ -891,6 +894,7 @@ TABLE episodes
     CREATE INDEX episodes_lease ON public.episodes USING btree (lease_until) WHERE (lease_until IS NOT NULL)
     CREATE INDEX episodes_open_call ON public.episodes USING btree (call_id) WHERE ((status = 'in_progress'::text) AND (session_id IS NOT NULL))
     CREATE UNIQUE INDEX episodes_open_thread ON public.episodes USING btree (customer_id, thread_channel) WHERE ((status = 'in_progress'::text) AND (session_id IS NULL))
+    CREATE INDEX episodes_retention_idx ON public.episodes USING btree (customer_id, GREATEST(created_at, started_at, ended_at, last_message_at)) WHERE (status <> 'in_progress'::text)
     CREATE INDEX episodes_thread ON public.episodes USING btree (customer_id, thread_channel, started_at)
 
 TABLE guest_memory_moves
@@ -1298,6 +1302,7 @@ TABLE scheduled_tasks
     usage_categories text[] NOT NULL DEFAULT '{}'::text[]
     user_id text NOT NULL
     CONSTRAINT scheduled_tasks_pkey PRIMARY KEY (customer_id, id)
+    CREATE INDEX scheduled_tasks_channel_thread_idx ON public.scheduled_tasks USING btree (customer_id, channel_thread) WHERE ((channel_thread <> ''::text) AND (state = ANY (ARRAY['active'::text, 'paused'::text])))
     CREATE INDEX scheduled_tasks_due_idx ON public.scheduled_tasks USING btree (next_run_at) WHERE (state = 'active'::text)
     CREATE INDEX scheduled_tasks_origin_session_idx ON public.scheduled_tasks USING btree (customer_id, origin_session_id) WHERE (origin_session_id <> ''::text)
     CREATE INDEX scheduled_tasks_pruned_idx ON public.scheduled_tasks USING btree (updated_at) WHERE (state = ANY (ARRAY['completed'::text, 'failed'::text]))

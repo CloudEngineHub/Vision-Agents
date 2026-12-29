@@ -453,7 +453,8 @@ func (s *Server) updateCustomerPolicy(ctx context.Context, request *updateCustom
 			return nil, refusal
 		}
 		if sent.DataPolicy != nil || sent.PromptInjection != nil || sent.PromptInjectionFailClosed != nil ||
-			sent.AllowedModels != nil || sent.Tags != nil || sent.RequireOwnStreamApp != nil || sent.BalanceWarningMicros != nil {
+			sent.AllowedModels != nil || sent.Tags != nil || sent.RequireOwnStreamApp != nil || sent.BalanceWarningMicros != nil ||
+			sent.ToolOutputRetention != nil || sent.ConversationRetention != nil || sent.ResumeHistory != nil {
 			return nil, errUserPolicyQuotaOnly
 		}
 		if err := s.saveUserPolicy(ctx, appID, userID, sent.Quota, appID); err != nil {

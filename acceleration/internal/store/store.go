@@ -98,6 +98,10 @@ type Store struct {
 	writeTimeout time.Duration
 	// writeBatch overrides defaultWriteBatch on this store when non-zero (tests set it to 1).
 	writeBatch atomic.Int64
+	// pruneCursorMu guards pruneCursor, which tracks the last customer_id visited per
+	// retention table so sweeps rotate past maxBatches instead of starving later tenants.
+	pruneCursorMu sync.Mutex
+	pruneCursor   map[string]string
 	// logger overrides slog.Default() for this store's background cache logs in parallel tests.
 	logger *slog.Logger
 }

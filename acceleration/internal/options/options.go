@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -150,8 +151,8 @@ func (r Retention) Window() (time.Duration, bool) {
 	// Days are the unit a retention policy is written in and the one unit
 	// time.ParseDuration does not have.
 	if digits, ok := strings.CutSuffix(string(r), "d"); ok {
-		days, err := strconv.Atoi(digits)
-		if err != nil || days < 0 {
+		days, err := strconv.ParseInt(digits, 10, 64)
+		if err != nil || days < 0 || days > math.MaxInt64/int64(24*time.Hour) {
 			return 0, false
 		}
 		return time.Duration(days) * 24 * time.Hour, true

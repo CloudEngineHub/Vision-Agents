@@ -78,6 +78,10 @@ type PolicyDocument struct {
 	// ToolOutputRetention is the longest any of the scope's sessions keeps what its tools
 	// were given and gave back. An agent config can shorten it and never lengthen it.
 	ToolOutputRetention options.Retention `json:"tool_output_retention,omitempty"`
+	// ConversationRetention is how long inactive conversations, turns, documents, calls, and
+	// closed episodes are kept before background pruning. Empty uses the 90-day default, and
+	// "none" disables pruning. The shorter of the organization and app settings applies.
+	ConversationRetention options.Retention `json:"conversation_retention,omitempty"`
 	// AllowedReturnURLs are the return URLs an app's devices may name for a session. On an
 	// app's document only.
 	AllowedReturnURLs []string `json:"allowed_return_urls,omitempty"`

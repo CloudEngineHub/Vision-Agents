@@ -324,6 +324,73 @@ func (s *PoliciesSuite) TestAToolOutputRetentionOutsideItsBoundsIsRefused() {
 	}
 }
 
+func (s *PoliciesSuite) TestAConversationRetentionIsStoredReadBackAndCleared() {
+	stored := s.put(map[string]any{"conversation_retention": "30d"})
+	s.Equal("30d", value(stored.ConversationRetention))
+
+	var read Policy
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/policies/app", nil, &read))
+	s.Equal("30d", value(read.ConversationRetention))
+
+	disabled := s.put(map[string]any{"conversation_retention": "none"})
+	s.Equal("none", value(disabled.ConversationRetention))
+
+	cleared := s.put(map[string]any{})
+	s.Nil(cleared.ConversationRetention, "a policy left out falls back to the organization or 90d default")
+}
+
+func (s *PoliciesSuite) TestAConversationRetentionOutsideBoundsIsRefused() {
+	// Below 24h, above 1825d on an app policy, and above 3650d everywhere are refused.
+	for _, retention := range []string{"1h", "23h", "1826d", "3650d", "3651d"} {
+		status, failure := s.serverClient.failure(http.MethodPut, "/v1/policies/app",
+			map[string]any{"conversation_retention": retention})
+		s.Equal(http.StatusBadRequest, status, retention)
+		s.Contains(failure, "conversation_retention", retention)
+	}
+	for _, retention := range []string{"0d", "30m", "forever", "1w", "213505d"} {
+		status, body := s.serverClient.call(http.MethodPut, "/v1/policies/app",
+			map[string]any{"conversation_retention": retention})
+		s.Equal(http.StatusBadRequest, status, retention)
+		s.Contains(string(body), `"code":"validation_failed"`, retention)
+	}
+	// Minimum (24h) and standard maximum (1825d) succeed on an app policy.
+	s.Equal("24h", value(s.put(map[string]any{"conversation_retention": "24h"}).ConversationRetention))
+	s.Equal("1825d", value(s.put(map[string]any{"conversation_retention": "1825d"}).ConversationRetention))
+}
+
+func (s *PoliciesSuite) TestEnterpriseOrganizationMaySetConversationRetentionUpToTenYears() {
+	// Non-enterprise organization is capped at 1825d.
+	status, failure := s.serverClient.failure(http.MethodPut, "/v1/policies/organization",
+		map[string]any{"conversation_retention": "3650d"})
+	s.Equal(http.StatusBadRequest, status)
+	s.Contains(failure, "enterprise")
+
+	// Upgrade organization to enterprise tier: up to 3650d is allowed on the organization policy.
+	_, err := s.store.Organizations.SetTier(context.Background(), s.app.organization.ID, "enterprise")
+	s.Require().NoError(err)
+
+	var stored Policy
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/policies/organization",
+		map[string]any{"conversation_retention": "3650d"}, &stored))
+	s.Equal("3650d", value(stored.ConversationRetention))
+
+	// Even on an enterprise organization, > 3650d is refused and an app policy stays capped at 1825d.
+	status, _ = s.serverClient.failure(http.MethodPut, "/v1/policies/organization",
+		map[string]any{"conversation_retention": "3651d"})
+	s.Equal(http.StatusBadRequest, status)
+	status, _ = s.serverClient.failure(http.MethodPut, "/v1/policies/app",
+		map[string]any{"conversation_retention": "3650d"})
+	s.Equal(http.StatusBadRequest, status)
+}
+
+func (s *PoliciesSuite) TestAConversationRetentionIsRefusedInAUserPolicy() {
+	status, failure := s.staff().failure(http.MethodPut,
+		s.customerPolicyPath(s.app.organization.ID, "user", store.UserScopeID(s.customerID(), "ann")),
+		map[string]any{"conversation_retention": "30d"})
+	s.Equal(http.StatusBadRequest, status)
+	s.Contains(failure, "quota")
+}
+
 func (s *PoliciesSuite) TestAllowedReturnURLsAreStoredAndReadBack() {
 	entries := []string{"https://app.example/connected/*", "com.example.app:/connected", "http://127.0.0.1/callback"}
 

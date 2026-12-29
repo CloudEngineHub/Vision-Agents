@@ -42,7 +42,7 @@ func (s *OptionsSuite) TestRetentionOfNoneIsAWindowOfZero() {
 }
 
 func (s *OptionsSuite) TestAnUndeclaredRetentionHasNoWindow() {
-	for _, retention := range []Retention{"", RetentionUnspecified, RetentionUnknown, "a while", "-1d"} {
+	for _, retention := range []Retention{"", RetentionUnspecified, RetentionUnknown, "a while", "-1d", "106752d", "213505d", "99999999999999999999d"} {
 		_, ok := retention.Window()
 		s.Falsef(ok, "%q should say nothing about how long anything is kept", retention)
 	}

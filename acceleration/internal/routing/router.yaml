@@ -3670,6 +3670,39 @@ sts:
         trains_on_data: "no"
         retention: unspecified
 
+    # Alibaba's Qwen-Audio 3.1 Flash (2026-12-25), the cheaper sibling of 3.1 Plus on the
+    # same Singapore socket and dialect. Scores 85 on Artificial Analysis' Speech-to-Speech
+    # Index at 2.09s TTFA, so it sits in high-quality rather than low-latency. Priced on
+    # Model Studio International at $0.23 text in, $0.93 audio in, $0.70 text out and $1.87
+    # audio out per million tokens (read 2026-12-28); like Plus it reports no usage, so
+    # turns are priced by the caller's audio at 12.5 tokens/s ($0.04185/hr), which
+    # undercounts its own speech at $1.87 per million. Alibaba say they never train on Model
+    # Studio data and publish no retention window.
+    - provider: qwen
+      model: qwen-audio-3.1-realtime-flash
+      description: "Alibaba's Qwen-Audio Flash: cheaper sibling of 3.1 Plus with tools, typed turns and semantic turn detection. Cannot see."
+      languages: [de, en, es, fr, id, it, ja, ko, pt, ru, zh]
+      voices:
+        - { id: longanqian_v3.1, name: "Longanqian v3.1", description: "Warm, natural", gender: female, default: true }
+        - { id: longanhuan_v3.1, name: "Longanhuan v3.1", description: "Bright, lively", gender: female }
+        - { id: longanlingxin_v3.1, name: "Longanlingxin v3.1", description: "Clear, gentle", gender: female }
+        - { id: longanfengyue_v3.1, name: "Longanfengyue v3.1", description: "Warm, calm", gender: male }
+        - { id: xunanchuan_v3.1, name: "Xunanchuan v3.1", description: "Steady, expressive", gender: male }
+        - { id: beth_v3.1, name: "Beth v3.1", description: "English, friendly", gender: female }
+        - { id: betty_v3.1, name: "Betty v3.1", description: "English, warm", gender: female }
+        - { id: cally_v3.1, name: "Cally v3.1", description: "English, clear", gender: female }
+        - { id: longanqian, name: Longanqian, description: "Warm, conversational", gender: female }
+        - { id: longanlingxin, name: Longanlingxin, description: "Gentle, steady", gender: female }
+        - { id: longanlingxi, name: Longanlingxi, description: "Soft, natural", gender: female }
+        - { id: longanxiaoxin, name: Longanxiaoxin, description: "Youthful, bright", gender: female }
+        - { id: longanlufeng, name: Longanlufeng, description: "Clear, resonant", gender: male }
+      realtime: true
+      tier: high-quality
+      supports: [semantic_turns, endpointing, tools, text, input_transcript, output_transcript]
+      data_policy:
+        trains_on_data: "no"
+        retention: unspecified
+
     # Fish Audio's Realtime1-Mini (2026-12-14), on a socket that speaks OpenAI's Realtime
     # events. Fifth on the Artificial Analysis speech-to-speech index at 85, with 1.45s to
     # first audio there. It ends a turn by the words alone, ignores a silence timer's

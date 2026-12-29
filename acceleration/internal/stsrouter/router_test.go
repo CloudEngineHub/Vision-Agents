@@ -826,9 +826,11 @@ func (s *STSRouterSuite) TestSTSVendorRatesCoverQwenAudioAndOpenAITranscribers()
 	vendor, err := pricing.NewList("vendor", pricing.AllAtCost(listed.Entries()), slog.New(slog.DiscardHandler))
 	s.Require().NoError(err)
 
-	qwenQuote := vendor.Quote(pricing.Item{Modality: string(routing.STS), Provider: "qwen", Model: "qwen-audio-3.1-realtime-plus", Region: pricing.RegionUS}, pricing.Quantities{pricing.AudioMs: 60_000})
-	s.True(qwenQuote.Rated, "qwen-audio-3.1-realtime-plus must rate AudioMs so turns do not bill $0")
-	s.Positive(qwenQuote.CostMicros)
+	for _, model := range []string{"qwen-audio-3.1-realtime-plus", "qwen-audio-3.1-realtime-flash"} {
+		qwenQuote := vendor.Quote(pricing.Item{Modality: string(routing.STS), Provider: "qwen", Model: model, Region: pricing.RegionUS}, pricing.Quantities{pricing.AudioMs: 60_000})
+		s.Truef(qwenQuote.Rated, "%s must rate AudioMs so turns do not bill $0", model)
+		s.Positive(qwenQuote.CostMicros, model)
+	}
 
 	miniAudio := vendor.Quote(pricing.Item{Modality: string(routing.STS), Provider: "openai", Model: "gpt-4o-mini-transcribe", Region: pricing.RegionUS}, pricing.Quantities{pricing.InputAudioTokens: 1_000_000})
 	s.EqualValues(3_000_000, miniAudio.CostMicros, "gpt-4o-mini-transcribe audio tokens must bill at $3/M, not the $1.25/M text rate")

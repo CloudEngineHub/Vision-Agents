@@ -98,13 +98,15 @@ func (s *RealtimeSuite) TestCapabilitiesDifferPerVendor() {
 	s.False(CapabilitiesFor(Qwen, "qwen3.5-omni-plus-realtime").Tools, "Qwen calls no tools")
 	s.Equal(60*time.Minute, CapabilitiesFor(OpenAI, "gpt-realtime-2").MaxDuration)
 
-	audio := CapabilitiesFor(Qwen, "qwen-audio-3.1-realtime-plus")
-	s.True(audio.Text, "Qwen-Audio takes typed turns")
-	s.True(audio.Tools, "Qwen-Audio calls tools")
-	s.True(audio.SemanticTurns, "smart_turn reads the words")
-	s.False(audio.Accepts(options.ModalityImage), "Qwen-Audio hears, it does not see")
-	s.False(audio.ToolsMidSession)
-	s.False(audio.Usage)
+	for _, model := range []string{"qwen-audio-3.1-realtime-plus", "qwen-audio-3.1-realtime-flash"} {
+		audio := CapabilitiesFor(Qwen, model)
+		s.True(audio.Text, "Qwen-Audio takes typed turns")
+		s.True(audio.Tools, "Qwen-Audio calls tools")
+		s.True(audio.SemanticTurns, "smart_turn reads the words")
+		s.False(audio.Accepts(options.ModalityImage), "Qwen-Audio hears, it does not see")
+		s.False(audio.ToolsMidSession)
+		s.False(audio.Usage)
+	}
 }
 
 func (s *RealtimeSuite) TestQwenAudioIsSpelledItsOwnWay() {

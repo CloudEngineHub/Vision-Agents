@@ -70,3 +70,13 @@ func TestQwenAudioIntegrationSuite(t *testing.T) {
 	vendor.Model = "qwen-audio-3.1-realtime-plus"
 	suite.Run(t, &QwenAudioIntegrationSuite{Suite: realtimeSuite(t, vendor)})
 }
+
+type QwenAudioFlashIntegrationSuite struct {
+	stssuite.Suite
+}
+
+func TestQwenAudioFlashIntegrationSuite(t *testing.T) {
+	vendor := Qwen
+	vendor.Model = "qwen-audio-3.1-realtime-flash"
+	suite.Run(t, &QwenAudioFlashIntegrationSuite{Suite: realtimeSuite(t, vendor)})
+}

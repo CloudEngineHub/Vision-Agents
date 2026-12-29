@@ -2081,6 +2081,10 @@ func (s *RoutingSuite) TestDefaultConfigDeclaresVoicesForEverySTSModel() {
 	s.Contains(voiceIDs("qwen/qwen-audio-3.1-realtime-plus"), "longanqian_v3.1")
 	s.Contains(voiceIDs("qwen/qwen-audio-3.1-realtime-plus"), "beth_v3.1")
 	s.Equal("longanqian_v3.1", defaultVoice("qwen/qwen-audio-3.1-realtime-plus"))
+
+	s.Contains(voiceIDs("qwen/qwen-audio-3.1-realtime-flash"), "longanqian_v3.1")
+	s.Contains(voiceIDs("qwen/qwen-audio-3.1-realtime-flash"), "beth_v3.1")
+	s.Equal("longanqian_v3.1", defaultVoice("qwen/qwen-audio-3.1-realtime-flash"))
 }
 
 func (s *RoutingSuite) TestModalityConfigRejectsInvalidVoiceDeclarations() {

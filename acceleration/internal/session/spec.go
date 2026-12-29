@@ -229,6 +229,9 @@ type Spec struct {
 	// the grant changes it causes are audited with no request or session id. The row is the
 	// use of a credential, which its owner is owed; nothing in it names the conversation.
 	Incognito bool
+	// Ephemeral marks an unowned playground or CLI test session whose router-created Stream
+	// Chat transcript channel is hard-deleted on DeleteSession and pruned after 24h of inactivity.
+	Ephemeral bool
 	// runIncognito is true when Manager.Run made the session incognito. The router chose it, so the
 	// permission check does not count it as a feature the device asked for.
 	runIncognito bool

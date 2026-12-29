@@ -556,9 +556,14 @@ func (s *Server) Fail(method, suffix string) {
 }
 
 // FailWith is Fail answering with status, such as a 404 for something the app still holds.
+// A status of 0 clears a previously configured failure.
 func (s *Server) FailWith(method, suffix string, status int) {
 	s.db.mu.Lock()
 	defer s.db.mu.Unlock()
+	if status == 0 {
+		delete(s.db.failing[method], suffix)
+		return
+	}
 	if s.db.failing == nil {
 		s.db.failing = map[string]map[string]int{}
 	}
@@ -574,6 +579,14 @@ func (s *Server) FailNextRuleDelete() {
 	s.db.mu.Lock()
 	defer s.db.mu.Unlock()
 	s.db.failRuleDelete = true
+}
+
+// HasChannel reports whether cid currently exists in the fake Stream Chat server.
+func (s *Server) HasChannel(cid string) bool {
+	s.db.mu.Lock()
+	defer s.db.mu.Unlock()
+	_, ok := s.db.channels[cid]
+	return ok
 }
 
 // DeleteChannel removes a channel and all of its stored messages, as Stream Chat retention does
@@ -1219,6 +1232,24 @@ func (db *store) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		result["users"] = written
+	case r.Method == http.MethodDelete && len(parts) >= 3 && parts[len(parts)-3] == "channels":
+		cid := parts[len(parts)-2] + ":" + parts[len(parts)-1]
+		data, exists := db.channels[cid]
+		if !exists {
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 16, "message": "channel " + cid + " does not exist", "StatusCode": http.StatusNotFound})
+			return
+		}
+		delete(db.channels, cid)
+		db.order = slices.DeleteFunc(db.order, func(id string) bool {
+			msg := db.messages[id]
+			if msg != nil && msg["cid"] == cid {
+				delete(db.messages, id)
+				return true
+			}
+			return false
+		})
+		result["channel"] = data
 	case r.Method == http.MethodPatch && len(parts) >= 3 && parts[len(parts)-3] == "channels":
 		// A partial update sets the fields it names on the channel. The path is
 		// .../channels/<type>/<id>.

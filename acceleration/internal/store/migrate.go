@@ -358,6 +358,8 @@ var usageIndexes = []struct{ set, name, create string }{
 	// The sessions and calls the index shipper reads, changed since its mark.
 	{"shard", "agent_sessions_changed_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS agent_sessions_changed_idx ON agent_sessions (changed_at, customer_id, id)"},
 	{"shard", "calls_changed_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS calls_changed_idx ON calls (changed_at, customer_id, id)"},
+	// Unowned ephemeral (playground/CLI test) sessions swept after 24 hours if their caller exited without DeleteSession.
+	{"shard", "idx_agent_sessions_unowned_playground", "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_agent_sessions_unowned_playground ON agent_sessions (COALESCE(last_response_at, closed_at, created_at), id) WHERE user_id = '' AND ephemeral"},
 	// What the stats shipper reads of every customer in an hour.
 	{"shard", "agent_sessions_created_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS agent_sessions_created_idx ON agent_sessions (created_at)"},
 	{"shard", "agent_sessions_open_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS agent_sessions_open_idx ON agent_sessions (created_at) WHERE closed_at IS NULL"},

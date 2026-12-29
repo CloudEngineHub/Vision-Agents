@@ -1333,6 +1333,7 @@ TABLE session_index
     customer_id text NOT NULL
     description text NOT NULL DEFAULT ''::text
     end_reason text NOT NULL DEFAULT ''::text
+    ephemeral boolean NOT NULL DEFAULT false
     floor_control jsonb
     fork_point jsonb
     forked_from text

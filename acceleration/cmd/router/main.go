@@ -1847,6 +1847,7 @@ func runProcess(settings config.Config, logger *slog.Logger, workerOnly bool) er
 		pgStore:        pgStore,
 		retention:      settings.DataMove.Retention,
 		server:         server,
+		sessions:       sessions,
 		channels:       inbound,
 		pages:          pages,
 		uploads:        uploads,

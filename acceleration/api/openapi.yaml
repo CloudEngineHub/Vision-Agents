@@ -4932,6 +4932,9 @@ components:
         description:
           description: A long note about the conversation. A session search looks in it and in the title.
           type: string
+        ephemeral:
+          description: If true and the session has no owning user, the router hard-deletes its router-created Stream Chat transcript channel when you delete the session, and prunes the session and channel after 24 hours of inactivity. Only a server-side caller can set it.
+          type: boolean
         floor_control:
           $ref: '#/components/schemas/FloorControl'
           description: The model that decides when the agent speaks (the floor) in this session, and the maximum wait after the caller stops. It replaces the floor_control of the agent config. With an empty object, the router uses its default rules. By default, the session uses the floor_control of the agent config. Only a server-side caller can set it.
@@ -20471,7 +20474,7 @@ paths:
       x-client-accessible: true
   /v1/agents/sessions/{id}:
     delete:
-      description: Stops the session if it runs, then deletes its turns, their items and the memories that it added. The router does not delete the memories from other sessions or the Stream Chat transcript. If the memory store fails, the request fails with a 503 memory_unavailable, and the session stays stopped. Send the delete request again. A client device can call it.
+      description: 'Stops the session if it runs, then deletes its turns, their items and the memories that it added. The router does not delete the memories from other sessions or the Stream Chat transcript, except for unowned ephemeral sessions (`ephemeral: true` with no owning user), where the router-created transcript channel is also hard-deleted. If the memory store fails, the request fails with a 503 memory_unavailable, and the session stays stopped. If deleting an ephemeral session''s transcript channel fails, the request fails with a 503 unavailable and the session row is kept so a retry or the 24-hour sweep can finish cleanup. Send the delete request again. A client device can call it.'
       operationId: deleteSession
       parameters:
         - description: The ID of the session.

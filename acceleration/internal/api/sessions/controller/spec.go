@@ -71,6 +71,7 @@ func NewSessionSpec(
 	}
 
 	spec.Incognito = schema.Value(request.Incognito)
+	spec.Ephemeral = schema.Value(request.Ephemeral)
 	if schema.Value(request.Instructions) != "" {
 		spec.Instructions = *request.Instructions
 	}

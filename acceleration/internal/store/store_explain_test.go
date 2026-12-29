@@ -746,6 +746,10 @@ func (s *ExplainSuite) TestReads() {
 			_, err := store.Sessions.Exists(ctx, "unseeded-session")
 			return err
 		}},
+		{name: "Sessions.ExpiredPlayground", index: "idx_agent_sessions_unowned_playground", sharded: true, run: func(ctx context.Context, store *Store) error {
+			_, err := store.Sessions.ExpiredPlayground(ctx, s.base.Add(-24*time.Hour), s.base.Add(-15*time.Minute), 100)
+			return err
+		}},
 		{name: "Sessions.Exists", index: "agent_sessions_pkey", run: func(ctx context.Context, store *Store) error {
 			_, err := store.Sessions.Exists(ctx, "seeded-session-7")
 			return err

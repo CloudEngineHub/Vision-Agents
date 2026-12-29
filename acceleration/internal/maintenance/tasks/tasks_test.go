@@ -27,6 +27,7 @@ func TestMaintenanceTasksScopesAndSchedules(t *testing.T) {
 		PruneScheduledTasks:      record("prune_sched"),
 		PruneConversationsShard:  record("prune_conv_shard"),
 		PruneConversationsGlobal: record("prune_conv_global"),
+		PrunePlaygroundSessions:  record("prune_playground"),
 		SyncChatRetention:        record("sync_chat_retention"),
 		RedactToolOutput:         record("redact"),
 		SweepPhone:               record("phone"),
@@ -47,6 +48,7 @@ func TestMaintenanceTasksScopesAndSchedules(t *testing.T) {
 		mainttasks.TypePruneScheduledTasks:      {tasks.ScopeGlobal, "@hourly"},
 		mainttasks.TypePruneConversationsShard:  {tasks.ScopeShard, "@hourly"},
 		mainttasks.TypePruneConversationsGlobal: {tasks.ScopeGlobal, "@hourly"},
+		mainttasks.TypePrunePlaygroundSessions:  {tasks.ScopeShard, "@hourly"},
 		mainttasks.TypeSyncChatRetention:        {tasks.ScopeGlobal, "@hourly"},
 		mainttasks.TypeRedactToolOutput:         {tasks.ScopeShard, "@every 10m"},
 		mainttasks.TypeSweepPhone:               {tasks.ScopeShard, "@every 10m"},
@@ -79,7 +81,9 @@ func TestMaintenanceTasksScopesAndSchedules(t *testing.T) {
 	require.NoError(t, err)
 	_, err = tasks.Enqueue(context.Background(), tr, mainttasks.PruneConversationsGlobal{})
 	require.NoError(t, err)
+	_, err = tasks.Enqueue(context.Background(), tr, mainttasks.PrunePlaygroundSessions{})
+	require.NoError(t, err)
 	_, err = tasks.Enqueue(context.Background(), tr, mainttasks.SyncChatRetention{})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"redact", "phone", "phone_orders", "legacy_chat", "prune_conv_shard", "prune_conv_global", "sync_chat_retention"}, ran)
+	assert.Equal(t, []string{"redact", "phone", "phone_orders", "legacy_chat", "prune_conv_shard", "prune_conv_global", "prune_playground", "sync_chat_retention"}, ran)
 }

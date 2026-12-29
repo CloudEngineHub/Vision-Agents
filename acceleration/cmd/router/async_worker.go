@@ -40,6 +40,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/omnichannel/tasks"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox/daytona"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/simulation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/simulation/tasks"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/slowclient"
@@ -156,6 +157,7 @@ type asyncTaskDeps struct {
 	pgStore        *store.Store
 	retention      time.Duration
 	server         *api.Server
+	sessions       *session.Manager
 	channels       *channels.Service
 	pages          *urls.Service
 	uploads        *files.Service
@@ -240,6 +242,17 @@ func registerAsyncTasks(reg *tasks.Registry, deps asyncTaskDeps) {
 		}
 		maint.PruneConversationsGlobal = func(ctx context.Context) error {
 			return pruneConversationsGlobalOnce(ctx, deps.pgStore, deps.logger)
+		}
+		if deps.sessions != nil {
+			sessions := deps.sessions
+			logger := deps.logger
+			maint.PrunePlaygroundSessions = func(ctx context.Context) error {
+				pruned, err := sessions.PrunePlaygroundSessions(ctx, time.Now().UTC())
+				if pruned > 0 {
+					logger.Info("pruned expired playground sessions", "sessions", pruned)
+				}
+				return err
+			}
 		}
 		maint.RedactToolOutput = func(ctx context.Context) error {
 			return redactToolOutputOnce(ctx, deps.pgStore, deps.logger)

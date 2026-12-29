@@ -700,6 +700,7 @@ func sessionRow(created *Session) store.AgentSession {
 		ForkPoint:       spec.ForkPoint,
 		ReturnURL:       spec.ReturnURL,
 		NoUI:            spec.NoUI,
+		Ephemeral:       spec.Ephemeral,
 		State:           store.SessionRunning,
 		Modality:        created.Modality(),
 		CreatedAt:       created.created.UTC(),

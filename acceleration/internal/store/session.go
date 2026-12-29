@@ -26,6 +26,13 @@ const (
 	SessionClosed = "closed"
 )
 
+// IsUnownedEphemeral reports whether a session was opened as an ephemeral (playground or CLI
+// test) run without an owning end user, so its router-created transcript channel is deleted
+// with the session and pruned after 24 hours of inactivity.
+func IsUnownedEphemeral(row AgentSession) bool {
+	return row.UserID == "" && row.Ephemeral
+}
+
 // How the user took part in a session. It only moves up: a session that has seen video
 // stays video.
 const (
@@ -142,6 +149,9 @@ type AgentSession struct {
 	// NoUI is a session opened with ui false, whose model is not told its config's
 	// UIInstructions, which reopening it keeps. False, stored as NULL, is the default.
 	NoUI bool `bun:"no_ui,nullzero"`
+	// Ephemeral marks an unowned playground or CLI test session whose router-created Stream
+	// Chat transcript channel is deleted on DeleteSession and pruned after 24h of inactivity.
+	Ephemeral bool `bun:"ephemeral,notnull"`
 	// Remembers is whether the session was opened with a memory user id, so it could have
 	// taught the memory store anything. Nil, as on a row made before it was kept, is not known.
 	Remembers *bool `bun:"remembers"`
@@ -766,6 +776,34 @@ func (r *Sessions) Delete(ctx context.Context, customerID, id string) error {
 		return err
 	}
 	return r.store.SessionHomes.forget(ctx, customerID, id)
+}
+
+// ExpiredPlayground returns up to limit unowned ephemeral (playground/CLI test) sessions on
+// this shard whose latest activity (last_response_at, closed_at, or created_at) is before
+// cutoff and that have no live heartbeat (session_heartbeats.held_at >= heldAfter) from any
+// router pod.
+func (r *Sessions) ExpiredPlayground(ctx context.Context, cutoff, heldAfter time.Time, limit int) ([]AgentSession, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	var rows []AgentSession
+	err := r.store.shard.NewSelect().Model(&rows).
+		Where("user_id = ''").
+		Where("ephemeral").
+		Where("COALESCE(last_response_at, closed_at, created_at) < ?", cutoff.UTC()).
+		Where(`NOT EXISTS (
+			SELECT 1 FROM session_heartbeats AS h
+			WHERE h.customer_id = asn.customer_id
+			  AND h.session_id = asn.id
+			  AND h.held_at >= ?
+		)`, heldAfter.UTC()).
+		OrderExpr("COALESCE(last_response_at, closed_at, created_at) ASC, id ASC").
+		Limit(limit).
+		Scan(ctx)
+	if err != nil {
+		return nil, stack.Wrap(fmt.Errorf("store: list expired playground sessions: %w", err))
+	}
+	return rows, nil
 }
 
 // Select returns a customer's sessions in the filter's order, the most recent message first

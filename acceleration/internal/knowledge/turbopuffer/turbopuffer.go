@@ -1,10 +1,10 @@
 // Package turbopuffer looks knowledge up in turbopuffer's hosted search.
 //
-// turbopuffer publishes no Go SDK, so this speaks its v2 REST API directly: one call that
-// ranks a namespace against a question. Ranking is BM25 rather than vector search because
-// this service embeds nothing: an agent looking something up mid-sentence cannot wait for
-// an embedding round trip on top of the search, and a caller's words are already the terms
-// the handbook was written in.
+// turbopuffer publishes no Go SDK, so this speaks its v2 REST API directly. When an
+// Embedder is configured, passages are indexed with both dense vectors and stemmed BM25
+// full-text search, and lookups run a multi-query combining vector ANN and BM25 through
+// Reciprocal Rank Fusion so paraphrased questions and exact keywords both match. Without an
+// Embedder, or on namespaces created before vectors were indexed, it falls back to BM25.
 package turbopuffer
 
 import (
@@ -23,11 +23,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/keypool"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -44,6 +46,32 @@ const (
 	// defaultTimeout is short because a lookup happens while somebody is waiting on the
 	// phone. A search that has not answered by now is worth less than the pause it costs.
 	defaultTimeout = 5 * time.Second
+	// defaultEmbedTimeout bounds embedding a lookup query so a slow embedding call falls
+	// back to keyword search while time remains for turbopuffer to answer.
+	defaultEmbedTimeout = 3 * time.Second
+	// rrfK is the Reciprocal Rank Fusion smoothing constant (Cormack et al., 2009), matching
+	// the Python turbopuffer plugin.
+	rrfK = 60
+	// hybridCandidateMultiplier fetches extra candidates from each leg before RRF trims to
+	// the requested limit, matching the Python turbopuffer plugin.
+	hybridCandidateMultiplier = 3
+	// maxCandidateLimit caps per-leg candidates so a large limit does not pull back an
+	// unbounded payload.
+	maxCandidateLimit = 100
+	// maxANNCosineDistance drops ANN rows that are semantically unrelated to the query.
+	// Cosine distance is 1 - cosine_similarity (0 identical, 1 orthogonal, 2 opposite), so
+	// dropping rows past 0.65 (cosine similarity < 0.35) lets unrelated questions return no
+	// passages and reach the agent's abstain path instead of always filling limit.
+	maxANNCosineDistance = 0.65
+	// maxVectorlessNamespaces bounds the cache of pre-existing namespaces known to reject
+	// vector queries and writes so memory stays capped on long-lived processes.
+	maxVectorlessNamespaces = 4096
+	// vectorlessTTL bounds how long a namespace stays cached as vectorless before a pod
+	// re-probes it, so a base dropped and re-indexed with vectors on another pod resumes
+	// hybrid search and vector writes without waiting for a restart.
+	vectorlessTTL = 5 * time.Minute
+	// warnThrottleEvery caps repeated degraded-mode warning logs per key.
+	warnThrottleEvery = time.Minute
 )
 
 // errorBodyLimit caps how much of a failed response is read into an error message.
@@ -54,6 +82,8 @@ const errorBodyLimit = 2048
 const (
 	textAttribute   = "text"
 	sourceAttribute = "source"
+	vectorAttribute = "vector"
+	cosineDistance  = "cosine_distance"
 	distanceField   = "$dist"
 	idField         = "id"
 )
@@ -115,17 +145,106 @@ type Options struct {
 	Timeout time.Duration
 	// HTTPClient replaces the one built from Timeout.
 	HTTPClient *http.Client
-	Logger     *slog.Logger
+	// Embedder turns passages and questions into vectors for semantic search alongside BM25.
+	// Nil keeps BM25 full-text search alone.
+	Embedder knowledge.Embedder
+	// VectorlessCache shares the bounded TTL cache of namespaces known to reject vectors across
+	// stores (for example, per-call customer BYOK stores). Nil creates a per-store cache.
+	VectorlessCache *VectorlessCache
+	// WarnThrottle shares degraded-mode warning throttling across stores so per-call customer
+	// stores do not bypass the per-minute log cap. Nil creates a per-store throttle.
+	WarnThrottle *quota.Throttle
+	Logger       *slog.Logger
+}
+
+// VectorlessCache is a concurrency-safe, bounded TTL cache of endpoint+namespace keys known
+// to reject vector queries and writes. Sharing one instance across stores lets per-call
+// customer-account stores remember vectorless namespaces across lookups while expiring
+// entries after vectorlessTTL so a base re-indexed on another pod resumes hybrid search.
+type VectorlessCache struct {
+	mu      sync.Mutex
+	entries map[string]time.Time
+}
+
+// NewVectorlessCache returns an empty VectorlessCache.
+func NewVectorlessCache() *VectorlessCache {
+	return &VectorlessCache{entries: map[string]time.Time{}}
+}
+
+// Has reports whether key is cached as vectorless at now. Expired entries are removed so
+// the caller re-probes the namespace.
+func (c *VectorlessCache) Has(key string, now time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	markedAt, ok := c.entries[key]
+	if !ok {
+		return false
+	}
+	if now.Sub(markedAt) >= vectorlessTTL {
+		delete(c.entries, key)
+		return false
+	}
+	return true
+}
+
+// Mark records key as vectorless at now and reports whether it was newly marked (either
+// absent or previously expired). When full, expired entries are evicted before dropping the
+// oldest live entry.
+func (c *VectorlessCache) Mark(key string, now time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = map[string]time.Time{}
+	}
+	if markedAt, exists := c.entries[key]; exists && now.Sub(markedAt) < vectorlessTTL {
+		return false
+	}
+	if _, exists := c.entries[key]; !exists && len(c.entries) >= maxVectorlessNamespaces {
+		for k, markedAt := range c.entries {
+			if now.Sub(markedAt) >= vectorlessTTL {
+				delete(c.entries, k)
+			}
+		}
+		if len(c.entries) >= maxVectorlessNamespaces {
+			var oldestKey string
+			var oldestTime time.Time
+			first := true
+			for k, markedAt := range c.entries {
+				if first || markedAt.Before(oldestTime) {
+					oldestKey = k
+					oldestTime = markedAt
+					first = false
+				}
+			}
+			if !first {
+				delete(c.entries, oldestKey)
+			}
+		}
+	}
+	c.entries[key] = now
+	return true
+}
+
+// Clear removes key from the cache so subsequent operations probe vectors immediately.
+func (c *VectorlessCache) Clear(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.entries, key)
 }
 
 // Store is a turbopuffer knowledge base. It satisfies knowledge.Backend: every call says what
 // turbopuffer billed it, read from the response's billing object.
 type Store struct {
-	apiKey  string
-	baseURL string
-	cost    Cost
-	client  *http.Client
-	logger  *slog.Logger
+	apiKey     string
+	baseURL    string
+	cost       Cost
+	timeout    time.Duration
+	client     *http.Client
+	embedder   knowledge.Embedder
+	logger     *slog.Logger
+	vectorless *VectorlessCache
+	warnLogs   *quota.Throttle
+	now        func() time.Time
 }
 
 // Region is the turbopuffer region a Store given region reaches: region, else
@@ -151,18 +270,75 @@ func New(options Options) (*Store, error) {
 	if options.Logger == nil {
 		options.Logger = slog.Default()
 	}
+	vectorless := options.VectorlessCache
+	if vectorless == nil {
+		vectorless = NewVectorlessCache()
+	}
+	warnLogs := options.WarnThrottle
+	if warnLogs == nil {
+		warnLogs = &quota.Throttle{}
+	}
 
 	return &Store{
-		apiKey:  options.APIKey,
-		baseURL: strings.TrimSuffix(options.BaseURL, "/"),
-		cost:    options.Cost,
-		client:  keys.WrapClient(options.HTTPClient, keypool.Bearer),
-		logger:  options.Logger,
+		apiKey:     options.APIKey,
+		baseURL:    strings.TrimSuffix(options.BaseURL, "/"),
+		cost:       options.Cost,
+		timeout:    options.Timeout,
+		client:     keys.WrapClient(options.HTTPClient, keypool.Bearer),
+		embedder:   options.Embedder,
+		logger:     options.Logger,
+		vectorless: vectorless,
+		warnLogs:   warnLogs,
+		now:        time.Now,
 	}, nil
+}
+
+func (s *Store) currentTime() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+func (s *Store) vectorlessKey(namespace string) string {
+	return s.baseURL + "\x00" + namespace
+}
+
+func (s *Store) isVectorless(namespace string) bool {
+	return s.vectorless.Has(s.vectorlessKey(namespace), s.currentTime())
+}
+
+// markVectorless records a namespace that rejected vectors and reports whether it was newly
+// marked, so callers log the degradation once per TTL window and subsequent lookups skip embedding.
+func (s *Store) markVectorless(namespace string) bool {
+	return s.vectorless.Mark(s.vectorlessKey(namespace), s.currentTime())
+}
+
+func (s *Store) clearVectorless(namespace string) {
+	s.vectorless.Clear(s.vectorlessKey(namespace))
+}
+
+// warnDue reports whether a degraded-mode warning of kind for namespace may be logged now.
+// Customer-scoped namespaces ("<customerID>__<base>") are keyed by customer so the throttle
+// map does not grow with caller-chosen base names.
+func (s *Store) warnDue(kind, namespace string) bool {
+	return s.warnLogs.Due(throttleKey(kind, namespace), warnThrottleEvery)
+}
+
+func throttleKey(kind, namespace string) string {
+	if customer, _, scoped := strings.Cut(namespace, "__"); scoped && customer != "" {
+		return kind + "\x00" + customer
+	}
+	return kind + "\x00" + namespace
 }
 
 // Search returns the passages that bear on the question, most relevant first, and what
 // turbopuffer billed the query.
+//
+// When an Embedder is configured, Search combines vector ANN and BM25 full-text search in
+// one multi-query and merges both ranked lists with Reciprocal Rank Fusion. If embedding
+// fails transiently or the namespace predates vector indexing, it falls back to BM25 so
+// lookups keep answering.
 //
 // A namespace nobody has written to yet is not an error: an agent configured against a
 // knowledge base that is still empty should say it does not know, not fail the turn.
@@ -176,13 +352,131 @@ func (s *Store) Search(ctx context.Context, query knowledge.Query) (knowledge.Fo
 		limit = defaultLimit
 	}
 
+	if s.embedder != nil && !s.isVectorless(query.Namespace) {
+		vector, ok, err := s.embedQuery(ctx, query.Namespace, query.Text)
+		if err != nil {
+			return knowledge.Found{}, err
+		}
+		if ok {
+			found, rejectedStatus, err := s.searchHybrid(ctx, query.Namespace, query.Text, vector, limit)
+			if err != nil {
+				return knowledge.Found{}, err
+			}
+			if rejectedStatus == 0 {
+				return found, nil
+			}
+			found, err = s.searchBM25(ctx, query.Namespace, query.Text, limit)
+			if err != nil {
+				return knowledge.Found{}, err
+			}
+			if s.markVectorless(query.Namespace) && s.warnDue("vectorless_search", query.Namespace) {
+				s.logger.Warn("hybrid knowledge query rejected by namespace, falling back to keyword search",
+					"namespace", query.Namespace, "status", rejectedStatus)
+			}
+			return found, nil
+		}
+	}
+
+	return s.searchBM25(ctx, query.Namespace, query.Text, limit)
+}
+
+// embedQuery embeds a search question within a short budget so a stalled embedding provider
+// degrades to BM25 while time remains for turbopuffer. Caller cancellation stops immediately.
+func (s *Store) embedQuery(ctx context.Context, namespace, text string) ([]float32, bool, error) {
+	embedCtx, cancel := context.WithTimeout(ctx, min(s.timeout, defaultEmbedTimeout))
+	defer cancel()
+
+	vectors, err := s.embedder.Embed(embedCtx, []string{text})
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, false, ctx.Err()
+		}
+		// Degrade to BM25 when the embedding provider has a transient error or times out
+		// because keyword lookup can still answer a live turn.
+		if s.warnDue("embed_query", namespace) {
+			s.logger.Warn("could not embed knowledge query, falling back to keyword search",
+				"namespace", namespace, "error", err)
+		}
+		return nil, false, nil
+	}
+	if len(vectors) != 1 || len(vectors[0]) == 0 {
+		if s.warnDue("embed_query_empty", namespace) {
+			s.logger.Warn("embedding provider returned no vector for query, falling back to keyword search",
+				"namespace", namespace)
+		}
+		return nil, false, nil
+	}
+	return vectors[0], true, nil
+}
+
+// searchHybrid runs vector ANN and BM25 together in one multi-query and merges them with RRF.
+// It returns a non-zero rejectedStatus when turbopuffer rejects the vector query (for example
+// on a pre-existing namespace created without vectors), so Search retries with BM25 alone.
+func (s *Store) searchHybrid(
+	ctx context.Context, namespace, text string, vector []float32, limit int,
+) (knowledge.Found, int, error) {
+	candidates := candidateLimit(limit)
+	attrs := []string{textAttribute, sourceAttribute}
+	body := multiQueryRequest{
+		Queries: []queryRequest{
+			{
+				RankBy:            []any{vectorAttribute, "ANN", vector},
+				Limit:             candidates,
+				IncludeAttributes: attrs,
+			},
+			{
+				RankBy:            []any{textAttribute, "BM25", text},
+				Limit:             candidates,
+				IncludeAttributes: attrs,
+			},
+		},
+	}
+
+	path := "/v2/namespaces/" + url.PathEscape(namespace) + "/query"
+	var response multiQueryResponse
+	found, err := s.call(ctx, http.MethodPost, path, body, &response)
+	if err != nil {
+		// Pre-existing vectorless namespaces reject ANN queries with HTTP 400 or 422, so
+		// fall back to BM25 rather than failing lookups during rollout.
+		if statusErr, ok := errors.AsType[*statusError](err); ok &&
+			(statusErr.statusCode == http.StatusBadRequest || statusErr.statusCode == http.StatusUnprocessableEntity) {
+			return knowledge.Found{}, statusErr.statusCode, nil
+		}
+		return knowledge.Found{}, 0, err
+	}
+	if !found {
+		s.logger.Debug("nothing has been written to this knowledge base yet",
+			"namespace", namespace)
+		return knowledge.Found{Billed: knowledge.Billed{Requests: 1}}, 0, nil
+	}
+
+	var annRows, bm25Rows []map[string]json.RawMessage
+	if len(response.Results) > 0 {
+		annRows = filterByMaxDistance(response.Results[0].Rows, maxANNCosineDistance)
+	}
+	if len(response.Results) > 1 {
+		bm25Rows = response.Results[1].Rows
+	}
+	documents := fuseRRF([][]map[string]json.RawMessage{annRows, bm25Rows}, limit)
+	billed := knowledge.Billed{
+		Requests:      1,
+		BytesQueried:  response.Billing.BytesQueried,
+		BytesReturned: response.Billing.BytesReturned,
+		Results:       int64(len(documents)),
+		CostNanos:     s.cost.query(response.Billing),
+	}
+	return knowledge.Found{Documents: documents, Billed: billed}, 0, nil
+}
+
+// searchBM25 runs a single BM25 full-text query against namespace.
+func (s *Store) searchBM25(ctx context.Context, namespace, text string, limit int) (knowledge.Found, error) {
 	body := queryRequest{
-		RankBy:            []any{textAttribute, "BM25", query.Text},
+		RankBy:            []any{textAttribute, "BM25", text},
 		Limit:             limit,
 		IncludeAttributes: []string{textAttribute, sourceAttribute},
 	}
 
-	path := "/v2/namespaces/" + url.PathEscape(query.Namespace) + "/query"
+	path := "/v2/namespaces/" + url.PathEscape(namespace) + "/query"
 	var response queryResponse
 	found, err := s.call(ctx, http.MethodPost, path, body, &response)
 	if err != nil {
@@ -190,24 +484,117 @@ func (s *Store) Search(ctx context.Context, query knowledge.Query) (knowledge.Fo
 	}
 	if !found {
 		s.logger.Debug("nothing has been written to this knowledge base yet",
-			"namespace", query.Namespace)
+			"namespace", namespace)
 		return knowledge.Found{Billed: knowledge.Billed{Requests: 1}}, nil
 	}
 
 	documents := make([]knowledge.Document, 0, len(response.Rows))
 	for _, row := range response.Rows {
-		text := attribute(row, textAttribute)
-		if text == "" {
+		passage := attribute(row, textAttribute)
+		if passage == "" {
 			continue
 		}
 		documents = append(documents, knowledge.Document{
 			ID:     attribute(row, idField),
-			Text:   text,
+			Text:   passage,
 			Source: attribute(row, sourceAttribute),
 			Score:  score(row),
 		})
 	}
 	return knowledge.Found{Documents: documents, Billed: s.queried(response)}, nil
+}
+
+// candidateLimit is how many rows each leg of a hybrid query fetches before RRF trims to limit.
+func candidateLimit(limit int) int {
+	candidates := limit * hybridCandidateMultiplier
+	if candidates > maxCandidateLimit {
+		candidates = max(limit, maxCandidateLimit)
+	}
+	return candidates
+}
+
+// filterByMaxDistance keeps only ANN rows whose cosine distance is within maxDistance, so
+// unrelated queries do not fill the result list with distant nearest neighbors.
+func filterByMaxDistance(rows []map[string]json.RawMessage, maxDistance float64) []map[string]json.RawMessage {
+	if len(rows) == 0 {
+		return nil
+	}
+	kept := make([]map[string]json.RawMessage, 0, len(rows))
+	for _, row := range rows {
+		dist, ok := rowDistance(row)
+		if !ok || math.IsNaN(dist) || dist > maxDistance {
+			continue
+		}
+		kept = append(kept, row)
+	}
+	return kept
+}
+
+// fuseRRF combines ranked passage lists from each subquery with Reciprocal Rank Fusion
+// (score = sum(1 / (rrfK + rank))) and returns at most limit passages, highest score first.
+func fuseRRF(legs [][]map[string]json.RawMessage, limit int) []knowledge.Document {
+	type fused struct {
+		doc      knowledge.Document
+		bestRank int
+	}
+	byID := make(map[string]*fused)
+	for _, rows := range legs {
+		seen := make(map[string]struct{}, len(rows))
+		rank := 0
+		for _, row := range rows {
+			text := attribute(row, textAttribute)
+			if text == "" {
+				continue
+			}
+			id := attribute(row, idField)
+			if _, duplicate := seen[id]; duplicate {
+				continue
+			}
+			seen[id] = struct{}{}
+			rank++
+			contribution := 1.0 / float64(rrfK+rank)
+			entry, exists := byID[id]
+			if !exists {
+				byID[id] = &fused{
+					doc: knowledge.Document{
+						ID:     id,
+						Text:   text,
+						Source: attribute(row, sourceAttribute),
+						Score:  contribution,
+					},
+					bestRank: rank,
+				}
+				continue
+			}
+			entry.doc.Score += contribution
+			if rank < entry.bestRank {
+				entry.bestRank = rank
+			}
+		}
+	}
+
+	merged := make([]*fused, 0, len(byID))
+	for _, entry := range byID {
+		merged = append(merged, entry)
+	}
+	slices.SortFunc(merged, func(a, b *fused) int {
+		if c := cmp.Compare(b.doc.Score, a.doc.Score); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(a.bestRank, b.bestRank); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.doc.ID, b.doc.ID)
+	})
+	if len(merged) > limit {
+		merged = merged[:limit]
+	}
+
+	documents := make([]knowledge.Document, len(merged))
+	for i, entry := range merged {
+		documents[i] = entry.doc
+	}
+	return documents
 }
 
 // Upsert writes passages into a namespace, replacing any that already have those ids, and
@@ -217,6 +604,8 @@ func (s *Store) Search(ctx context.Context, query knowledge.Query) (knowledge.Fo
 // it is here rather than on knowledge.Store: reading is the same everywhere and writing is
 // the provider's own. The schema is declared on every write because turbopuffer creates a
 // namespace on first use, and a passage nobody indexed for BM25 could not be found again.
+// When an Embedder is configured, each passage also carries its embedding vector and
+// cosine_distance so hybrid lookups can match by meaning.
 func (s *Store) Upsert(ctx context.Context, namespace string, documents []knowledge.Document) (knowledge.Billed, error) {
 	if strings.TrimSpace(namespace) == "" {
 		return knowledge.Billed{}, stack.Wrap(errors.New("turbopuffer: a namespace is required"))
@@ -231,35 +620,93 @@ func (s *Store) Upsert(ctx context.Context, namespace string, documents []knowle
 
 	path := "/v2/namespaces/" + url.PathEscape(namespace)
 	var billed knowledge.Billed
+	vectorless := s.isVectorless(namespace)
 	for batch := range slices.Chunk(documents, upsertBatch) {
-		rows := make([]upsertRow, 0, len(batch))
-		for _, document := range batch {
-			rows = append(rows, upsertRow{
-				ID:     document.ID,
-				Text:   document.Text,
-				Source: document.Source,
-			})
+		var vectors [][]float32
+		if s.embedder != nil && !vectorless {
+			texts := make([]string, len(batch))
+			for i, document := range batch {
+				texts[i] = document.Text
+			}
+			var err error
+			vectors, err = s.embedder.Embed(ctx, texts)
+			if err != nil {
+				return billed, stack.Wrap(fmt.Errorf("turbopuffer: embed passages: %w", err))
+			}
+			if len(vectors) != len(batch) {
+				return billed, stack.Wrap(fmt.Errorf("turbopuffer: embedder returned %d vectors for %d passages", len(vectors), len(batch)))
+			}
+			for i, vector := range vectors {
+				if len(vector) == 0 {
+					return billed, stack.Wrap(fmt.Errorf("turbopuffer: embedder returned an empty vector for passage %d", i))
+				}
+			}
 		}
 
-		body := writeRequest{
-			UpsertRows: rows,
-			Schema: &writeSchema{
-				Text:   attributeSchema{Type: "string", FullTextSearch: &passageSearch},
-				Source: attributeSchema{Type: "string"},
-			},
+		response, err := s.writeBatch(ctx, path, namespace, batch, vectors)
+		if err != nil && len(vectors) > 0 {
+			// Turbopuffer does not allow adding a distance_metric to a namespace created
+			// without vectors, returning HTTP 400 or 422. Fall back to writing full-text rows
+			// so existing namespaces stay writable until re-indexed.
+			if statusErr, ok := errors.AsType[*statusError](err); ok &&
+				(statusErr.statusCode == http.StatusBadRequest || statusErr.statusCode == http.StatusUnprocessableEntity) {
+				fallbackResponse, fallbackErr := s.writeBatch(ctx, path, namespace, batch, nil)
+				if fallbackErr == nil {
+					vectorless = true
+					if s.markVectorless(namespace) && s.warnDue("vectorless_upsert", namespace) {
+						s.logger.Warn("existing knowledge namespace rejected vectors, writing full-text only",
+							"namespace", namespace, "status", statusErr.statusCode)
+					}
+					response, err = fallbackResponse, nil
+				} else {
+					err = fallbackErr
+				}
+			}
 		}
-		var response writeResponse
-		found, err := s.call(ctx, http.MethodPost, path, body, &response)
 		if err != nil {
 			return billed, stack.Wrap(err)
-		}
-		if !found {
-			return billed, stack.Wrap(fmt.Errorf("turbopuffer: %s does not exist and was not created", namespace))
 		}
 		billed = billed.Plus(s.written(response))
 		s.logger.Debug("wrote passages", "namespace", namespace, "rows", response.RowsUpserted)
 	}
 	return billed, nil
+}
+
+func (s *Store) writeBatch(
+	ctx context.Context, path, namespace string, batch []knowledge.Document, vectors [][]float32,
+) (writeResponse, error) {
+	rows := make([]upsertRow, 0, len(batch))
+	for i, document := range batch {
+		row := upsertRow{
+			ID:     document.ID,
+			Text:   document.Text,
+			Source: document.Source,
+		}
+		if len(vectors) > 0 {
+			row.Vector = vectors[i]
+		}
+		rows = append(rows, row)
+	}
+
+	body := writeRequest{
+		UpsertRows: rows,
+		Schema: &writeSchema{
+			Text:   attributeSchema{Type: "string", FullTextSearch: &passageSearch},
+			Source: attributeSchema{Type: "string"},
+		},
+	}
+	if len(vectors) > 0 {
+		body.DistanceMetric = cosineDistance
+	}
+	var response writeResponse
+	found, err := s.call(ctx, http.MethodPost, path, body, &response)
+	if err != nil {
+		return writeResponse{}, err
+	}
+	if !found {
+		return writeResponse{}, fmt.Errorf("turbopuffer: %s does not exist and was not created", namespace)
+	}
+	return response, nil
 }
 
 // Delete removes passages by id, and says what turbopuffer billed every request it took.
@@ -304,6 +751,7 @@ func (s *Store) Drop(ctx context.Context, namespace string) (knowledge.Dropped, 
 	if err != nil {
 		return knowledge.Dropped{}, stack.Wrap(err)
 	}
+	s.clearVectorless(namespace)
 	return knowledge.Dropped{Existed: found, Billed: knowledge.Billed{Requests: 1}}, nil
 }
 
@@ -463,8 +911,12 @@ func (s *Store) call(ctx context.Context, method, path string, body, into any) (
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		detail, _ := io.ReadAll(io.LimitReader(response.Body, errorBodyLimit))
-		return false, fmt.Errorf("turbopuffer: %s: %s: %s",
-			path, response.Status, strings.TrimSpace(string(detail)))
+		return false, &statusError{
+			path:       path,
+			statusCode: response.StatusCode,
+			status:     response.Status,
+			detail:     strings.TrimSpace(string(detail)),
+		}
 	}
 
 	if err := json.NewDecoder(response.Body).Decode(into); err != nil {
@@ -488,17 +940,37 @@ func attribute(row map[string]json.RawMessage, name string) string {
 	return strings.Trim(string(raw), `"`)
 }
 
-// score is the row's BM25 relevance, where turbopuffer reported one.
-func score(row map[string]json.RawMessage) float64 {
+// rowDistance reads the row's numeric $dist value (cosine distance for ANN, relevance for BM25).
+func rowDistance(row map[string]json.RawMessage) (float64, bool) {
 	raw, ok := row[distanceField]
 	if !ok {
-		return 0
+		return 0, false
 	}
-	var relevance float64
-	if err := json.Unmarshal(raw, &relevance); err != nil {
-		return 0
+	var dist *float64
+	if err := json.Unmarshal(raw, &dist); err != nil || dist == nil {
+		return 0, false
 	}
-	return relevance
+	return *dist, true
+}
+
+// score is the row's BM25 relevance, where turbopuffer reported one.
+func score(row map[string]json.RawMessage) float64 {
+	dist, _ := rowDistance(row)
+	return dist
+}
+
+// statusError is a non-2xx, non-404 response from turbopuffer, keeping its HTTP status
+// so callers can distinguish schema/vector rejections from transport failures without
+// matching error text.
+type statusError struct {
+	path       string
+	statusCode int
+	status     string
+	detail     string
+}
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("turbopuffer: %s: %s: %s", e.path, e.status, e.detail)
 }
 
 type queryRequest struct {
@@ -506,6 +978,11 @@ type queryRequest struct {
 	RankBy            []any    `json:"rank_by"`
 	Limit             int      `json:"limit"`
 	IncludeAttributes []string `json:"include_attributes"`
+}
+
+// multiQueryRequest runs several ranking queries against one consistent namespace snapshot.
+type multiQueryRequest struct {
+	Queries []queryRequest `json:"queries"`
 }
 
 // fetchRequest reads rows by id rather than ranking them against a question.
@@ -521,6 +998,15 @@ type queryResponse struct {
 	Billing queryBilling                 `json:"billing"`
 }
 
+type queryResult struct {
+	Rows []map[string]json.RawMessage `json:"rows"`
+}
+
+type multiQueryResponse struct {
+	Results []queryResult `json:"results"`
+	Billing queryBilling  `json:"billing"`
+}
+
 // queryBilling is what turbopuffer billed a query: the bytes it counts as searched, after
 // its 1.28 GB minimum and its discounts on large namespaces, and the bytes it returned.
 type queryBilling struct {
@@ -532,17 +1018,19 @@ type queryBilling struct {
 // removing. The fields are omitted when empty because a delete carries no schema, and a
 // schema declaring nothing is refused rather than ignored.
 type writeRequest struct {
-	UpsertRows []upsertRow  `json:"upsert_rows,omitempty"`
-	Deletes    []string     `json:"deletes,omitempty"`
-	Schema     *writeSchema `json:"schema,omitempty"`
+	UpsertRows     []upsertRow  `json:"upsert_rows,omitempty"`
+	Deletes        []string     `json:"deletes,omitempty"`
+	DistanceMetric string       `json:"distance_metric,omitempty"`
+	Schema         *writeSchema `json:"schema,omitempty"`
 }
 
-// upsertRow is one passage. There is no vector on it, which is what lets the namespace be
-// written without an embedding provider and read with BM25 alone.
+// upsertRow is one passage. Vector is omitted when no embedder is configured or when writing
+// to an existing vectorless namespace.
 type upsertRow struct {
-	ID     string `json:"id"`
-	Text   string `json:"text"`
-	Source string `json:"source"`
+	ID     string    `json:"id"`
+	Vector []float32 `json:"vector,omitempty"`
+	Text   string    `json:"text"`
+	Source string    `json:"source"`
 }
 
 // writeSchema is what a knowledge namespace holds: the passage, indexed for full-text

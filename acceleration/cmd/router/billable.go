@@ -32,7 +32,7 @@ func billableOf(settings config.Config, capabilities routing.Config, vendorConfi
 		Runtime:        true,
 	}
 	deployment.SMS = slices.Contains(deployment.PhoneVendors, channels.Vendor(channels.SMS))
-	if backends, err := knowledgeBackends(settings.Knowledge, 0, slog.New(slog.DiscardHandler)); err == nil {
+	if backends, err := knowledgeBackends(settings.Knowledge, 0, knowledgeHybrid{}, slog.New(slog.DiscardHandler)); err == nil {
 		deployment.Knowledge = backends[pricing.DefaultRegion].Provider()
 		deployment.KnowledgeRegions = slices.Sorted(maps.Keys(backends))
 	}

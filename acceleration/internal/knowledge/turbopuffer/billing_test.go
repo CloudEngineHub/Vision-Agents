@@ -94,6 +94,32 @@ func (s *BillingSuite) TestTheBillingObjectIsRead() {
 	s.Equal(knowledge.Billed{Requests: 1, BytesWritten: 26, CostNanos: 20_000}, deleted, "a delete is a write")
 }
 
+func (s *BillingSuite) TestHybridMultiQueryBillingIsRead() {
+	s.answers["POST /v2/namespaces/app-1__docs/query"] = "multi_query.json"
+	hybrid, err := New(Options{
+		APIKey:   "test-key",
+		BaseURL:  s.store.baseURL,
+		Cost:     listCost,
+		Embedder: fixedEmbedder([]float32{1, 0}),
+		Logger:   slog.New(slog.DiscardHandler),
+	})
+	s.Require().NoError(err)
+
+	found, err := hybrid.Search(s.ctx, knowledge.Query{Namespace: "app-1__docs", Text: "delivery refund"})
+	s.Require().NoError(err)
+
+	s.Require().Len(found.Documents, 2)
+	s.Equal("shipping.md#0", found.Documents[0].ID, "present in both ANN and BM25 legs so RRF ranks it first")
+	s.Equal("returns.md#0", found.Documents[1].ID)
+	s.Equal(knowledge.Billed{
+		Requests:      1,
+		BytesQueried:  1_280_000_000,
+		BytesReturned: 204,
+		Results:       2,
+		CostNanos:     1_290,
+	}, found.Billed)
+}
+
 func (s *BillingSuite) TestNamespacesAreListedPageByPage() {
 	s.answers["GET /v1/namespaces"] = "namespaces_1.json"
 	s.answers["GET /v1/namespaces?cursor=app-1__handbook"] = "namespaces_2.json"

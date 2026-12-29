@@ -56,6 +56,13 @@ type Document struct {
 	Score float64
 }
 
+// Embedder turns passages and questions into dense vectors so a knowledge store can rank
+// by meaning alongside full-text search. It returns one vector per input text in the same
+// order.
+type Embedder interface {
+	Embed(ctx context.Context, texts []string) ([][]float32, error)
+}
+
 // WriteBatch is the most passages, or ids to delete, one write request carries, so a large
 // body of documentation is several requests rather than one that is refused for its size.
 // Each request is billed on its own, so each is a row of its own.

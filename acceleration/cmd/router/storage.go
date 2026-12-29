@@ -54,7 +54,7 @@ func runUsageStorage(ctx context.Context, args []string, settings config.Config,
 	}
 	logger := slog.Default()
 
-	backends, err := knowledgeBackends(settings.Knowledge, storageReadTimeout, logger)
+	backends, err := knowledgeBackends(settings.Knowledge, storageReadTimeout, knowledgeHybrid{}, logger)
 	if err != nil {
 		return fmt.Errorf("usage storage: %w", err)
 	}
@@ -70,7 +70,7 @@ func runUsageStorage(ctx context.Context, args []string, settings config.Config,
 	}
 	defer stop()
 	base := metered.NewRegionalKnowledge(backends, recording, nil, pgStore.KnowledgeNamespaces)
-	closeAccounts, err := withCustomerAccounts(ctx, settings, pgStore, base, knowledgeAccounts(settings.Knowledge, storageReadTimeout, logger))
+	closeAccounts, err := withCustomerAccounts(ctx, settings, pgStore, base, knowledgeAccounts(settings.Knowledge, storageReadTimeout, knowledgeHybrid{}, logger))
 	if err != nil {
 		return fmt.Errorf("usage storage: %w", err)
 	}

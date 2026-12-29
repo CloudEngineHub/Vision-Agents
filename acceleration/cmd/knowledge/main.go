@@ -2,9 +2,9 @@
 // in.
 //
 // It is the writing half of internal/knowledge, which only ever reads: an agent searches a
-// namespace mid-sentence, and something has to have put the passages there. Nothing is
-// embedded, because nothing that reads them embeds either. The files are cut into passages,
-// indexed for full-text search, and found again by the words the caller happens to use.
+// namespace mid-sentence, and something has to have put the passages there. The files are
+// cut into passages and indexed for full-text search, and embedded with OpenAI when
+// OPENAI_API_KEY is set so lookups match by meaning as well as keywords.
 //
 // Usage:
 //
@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge/embed"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge/ingest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge/turbopuffer"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -102,7 +103,14 @@ func run(options options, paths []string, logger *slog.Logger) error {
 		return nil
 	}
 
-	base, err := turbopuffer.New(turbopuffer.Options{Timeout: writeTimeout, Logger: logger})
+	var embedder knowledge.Embedder
+	if built, err := embed.NewOpenAI(embed.OpenAIOptions{Timeout: writeTimeout}); err == nil {
+		embedder = built
+	} else if !errors.Is(err, embed.ErrNoAPIKey) {
+		return err
+	}
+
+	base, err := turbopuffer.New(turbopuffer.Options{Timeout: writeTimeout, Embedder: embedder, Logger: logger})
 	if err != nil {
 		return err
 	}

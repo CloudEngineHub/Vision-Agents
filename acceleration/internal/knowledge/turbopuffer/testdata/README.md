@@ -6,6 +6,8 @@ of each endpoint, and the values are made up to be easy to check.
 
 - `query.json`: `POST /v2/namespaces/:namespace/query` (docs/query), a BM25 search on a
   namespace under the 1.28 GB minimum, so `billable_logical_bytes_queried` is the minimum.
+- `multi_query.json`: `POST /v2/namespaces/:namespace/query` (docs/query), a hybrid
+  multi-query combining vector ANN and BM25 legs under the 1.28 GB minimum.
 - `upsert.json` and `delete.json`: `POST /v2/namespaces/:namespace` (docs/write), with
   `billable_logical_bytes_written` before the batch discount.
 - `namespaces_1.json` and `namespaces_2.json`: `GET /v1/namespaces` (docs/namespaces), two

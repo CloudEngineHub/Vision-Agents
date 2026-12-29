@@ -23,8 +23,12 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dispatch"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge/embed"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge/turbopuffer"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/metered"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -124,6 +128,8 @@ type IntegrationSuite struct {
 	store      *store.Store
 	runner     *Runner
 	llm        *llmrouter.Router
+	stt        *sttrouter.Router
+	tts        *ttsrouter.Router
 	counter    *counter
 	customerID string
 }
@@ -169,12 +175,14 @@ func (s *IntegrationSuite) SetupSuite() {
 	})
 	s.Require().NoError(err)
 	s.T().Cleanup(transcriber.Close)
+	s.stt = transcriber
 
 	speaker, err := ttsrouter.New(ttsrouter.Options{
 		Config: config[routing.TTS], Registry: ttsrouter.DefaultRegistry(), Logger: logger,
 	})
 	s.Require().NoError(err)
 	s.T().Cleanup(speaker.Close)
+	s.tts = speaker
 
 	sessions, err := session.NewManager(session.ManagerOptions{
 		Permissions: testPermissions,
@@ -456,4 +464,85 @@ func (s *IntegrationSuite) TestAGuardrailPassesAnOnTopicQuestionAndRefusesAnOffT
 		offCase := s.judged(offTopicID)
 		s.Equal(store.SimulationPassed, offCase.State, "off-topic run %d: %s", run+1, offCase.Verdict)
 	}
+}
+
+func (s *IntegrationSuite) TestAnAgentAnswersParaphrasedQuestionsFromAKnowledgeBase() {
+	if os.Getenv("TURBOPUFFER_API_KEY") == "" {
+		s.T().Skip("TURBOPUFFER_API_KEY not set")
+	}
+
+	logger := slog.New(slog.DiscardHandler)
+	embedder, err := embed.NewOpenAI(embed.OpenAIOptions{Timeout: 30 * time.Second})
+	if errors.Is(err, embed.ErrNoAPIKey) {
+		s.T().Skip("OPENAI_API_KEY not set")
+	}
+	s.Require().NoError(err)
+	backend, err := turbopuffer.New(turbopuffer.Options{
+		Timeout:  30 * time.Second,
+		Embedder: embedder,
+		Logger:   logger,
+	})
+	s.Require().NoError(err)
+
+	kb := metered.NewKnowledge(backend, nil, nil)
+	namespace := fmt.Sprintf("handbook-%d", time.Now().UnixNano())
+	owner := routing.Owner{CustomerID: s.customerID}
+	s.T().Cleanup(func() {
+		_, _ = kb.For(owner).Drop(context.Background(), namespace)
+	})
+
+	s.Require().NoError(kb.For(owner).Upsert(s.ctx, namespace, []knowledge.Document{
+		{ID: "returns.md#0", Text: "Refunds reach the original payment method in 5 to 7 business days.", Source: "returns.md"},
+		{ID: "warranty.md#0", Text: "Every backpack carries a two-year warranty against manufacturing defects.", Source: "warranty.md"},
+		{ID: "shipping.md#0", Text: "Delivery is free over $50.", Source: "shipping.md"},
+	}))
+
+	sessions, err := session.NewManager(session.ManagerOptions{
+		Permissions: testPermissions,
+		LLM:         s.llm, STT: s.stt, TTS: s.tts, Knowledge: kb, Logger: logger,
+		Edge: func(context.Context, session.Spec, streamapp.Bound, *slog.Logger) (agent.Edge, error) {
+			return nil, errors.New("there is no call to join")
+		},
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = sessions.Shutdown() })
+
+	runner, err := New(Options{
+		Store: s.store, Sessions: sessions, LLM: s.llm,
+		TTS: s.tts, STT: s.stt, Logger: logger,
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(runner.Close)
+
+	config := store.AgentConfig{
+		CustomerID:         s.customerID,
+		Name:               "support agent",
+		Mode:               store.AgentModeText,
+		Instructions:       "You answer customer questions concisely using the knowledge base.",
+		KnowledgeNamespace: namespace,
+		Models:             store.AgentModels{LLM: "openai/gpt-5.6-luna"},
+	}
+	s.Require().NoError(s.store.AgentConfigs.Insert(s.ctx, &config))
+
+	simID := s.checks(
+		config.ID,
+		"Ask how long until your money comes back after sending an item back, and ask what happens if the zipper breaks after a year. Stop once both are answered.",
+		"The agent looked up the knowledge base and answered that refunds take 5 to 7 business days and that the backpack has a two-year warranty.",
+	)
+
+	started, err := runner.Start(s.ctx, s.customerID, simID)
+	s.Require().NoError(err)
+	var finished store.SimulationRun
+	s.Require().Eventually(func() bool {
+		run, err := s.store.SimulationRuns.Get(s.ctx, s.customerID, started.ID)
+		if err != nil || run.State == store.SimulationRunning {
+			return false
+		}
+		finished = run
+		return true
+	}, 5*time.Minute, time.Second)
+
+	cases := s.conversations(finished)
+	s.Require().Len(cases, 1)
+	s.Equal(store.SimulationPassed, cases[0].State, "the judge said: %s", cases[0].Verdict)
 }

@@ -1,0 +1,27 @@
+{
+  "results": [
+    {
+      "rows": [
+        {"$dist": 0.14, "id": "returns.md#0", "text": "Refunds reach the original payment method in 5 to 7 business days.", "source": "returns.md"},
+        {"$dist": 0.42, "id": "shipping.md#0", "text": "Delivery is free over $50.", "source": "shipping.md"}
+      ]
+    },
+    {
+      "rows": [
+        {"$dist": 4.2, "id": "shipping.md#0", "text": "Delivery is free over $50.", "source": "shipping.md"}
+      ]
+    }
+  ],
+  "billing": {
+    "billable_logical_bytes_queried": 1280000000,
+    "billable_logical_bytes_returned": 204
+  },
+  "performance": {
+    "cache_hit_ratio": 1.0,
+    "cache_temperature": "hot",
+    "server_total_ms": 9,
+    "query_execution_ms": 6,
+    "exhaustive_search_count": 0,
+    "approx_namespace_size": 2
+  }
+}

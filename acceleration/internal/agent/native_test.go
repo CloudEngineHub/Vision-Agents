@@ -2481,3 +2481,263 @@ func (s *AgentSuite) TestAnInterruptedNativeReplyPartiallyHeardIsTruncatedInHist
 		s.NotContains(history[0].Content, "nine ten", "unheard tail must not stay in history")
 	})
 }
+
+// startNativeWithStubSTS wires an Agent to a real stsrouter.Session backed by a stubSTS so
+// tests can verify the exact heard_ms sent to model.Interrupt alongside Interrupted events.
+func (s *AgentSuite) startNativeWithStubSTS(edge Edge) (*Agent, *stubSTS, *collector) {
+	cfg, err := routing.DefaultConfig()
+	s.Require().NoError(err)
+	model := newStubSTS("")
+	registry := stsrouter.NewRegistry()
+	registry.Register("openai", func(routing.Spec) (sts.STS, error) { return model, nil })
+	router, err := stsrouter.New(stsrouter.Options{Config: cfg[routing.STS], Registry: registry})
+	s.Require().NoError(err)
+	s.T().Cleanup(router.Close)
+
+	a, err := New(Options{CustomerID: "acme", Edge: edge, STS: router, STSTarget: "openai/gpt-realtime-2"})
+	s.Require().NoError(err)
+	a.ctx, a.cancel = context.WithCancel(s.T().Context())
+	sess, err := router.Start(a.ctx, stsrouter.Request{CustomerID: "acme", Target: "openai/gpt-realtime-2"})
+	s.Require().NoError(err)
+	a.mu.Lock()
+	a.sts = sess
+	a.mu.Unlock()
+	events := collect(a)
+	return a, model, events
+}
+
+// A provider-side cut during a long chunk on a marked edge must report the heard part of that
+// chunk in Interrupted.HeardMs, matching what history keeps.
+func (s *AgentSuite) TestANativeReplyCutWhileItsChunkPlaysReportsWhatWasHeard() {
+	s.onFakeClock(func() {
+		played := &playingPlayout{loopbackEdge: newLoopbackEdge(), dropped: make(chan struct{})}
+		a, err := New(Options{CustomerID: "acme", Edge: played, STS: &stsrouter.Router{}, STSTarget: "openai/gpt-realtime-2"})
+		s.Require().NoError(err)
+		a.ctx, a.cancel = context.WithCancel(s.T().Context())
+		defer a.Close()
+		events := collect(a)
+		source, p := runNative(a)
+
+		said := "One two three four five six seven eight nine ten"
+		source <- sts.ResponseStarted{ResponseID: "r1", Generation: 1}
+		source <- sts.OutputTranscript{ResponseID: "r1", Mode: stt.ModeDelta, Text: said}
+		source <- replySilence(4 * time.Second)
+		synctest.Wait()
+		s.Require().Len(played.heard(), 1, "the chunk never reached the edge")
+		time.Sleep(300 * time.Millisecond)
+		source <- sts.ResponseComplete{ResponseID: "r1", Generation: 1, Interrupted: true, AudioDurationMs: 4000}
+		close(source)
+		p.running.Wait()
+		synctest.Wait()
+
+		cut, ok := firstOf[Interrupted](events.seen())
+		s.Require().True(ok, "no Interrupted event was emitted")
+		s.Equal("r1", cut.SynthesisID)
+		s.InDelta(300, cut.HeardMs, 1)
+		s.Equal(&MessageSpan{End: len(said)}, cut.Message)
+	})
+}
+
+// A caller cut during a long chunk on a gated marked edge (Stream speaker shape) must report the
+// heard part of that chunk both in Interrupted.HeardMs and in model.Interrupt(heardMs).
+func (s *AgentSuite) TestANativeReplyCutWhileItsGatedChunkPlaysReportsWhatWasHeardAndTruncatesModel() {
+	s.onFakeClock(func() {
+		played := &playingPlayout{loopbackEdge: newLoopbackEdge(), dropped: make(chan struct{})}
+		a, model, events := s.startNativeWithStubSTS(gatedPlayingPlayout{played})
+		defer a.Close()
+		source, p := runNative(a)
+
+		said := "One two three four five six seven eight nine ten"
+		source <- sts.ResponseStarted{ResponseID: "r1", Generation: 1}
+		source <- sts.OutputTranscript{ResponseID: "r1", Mode: stt.ModeDelta, Text: said}
+		source <- replySilence(4 * time.Second)
+		synctest.Wait()
+		s.Require().Len(played.heard(), 1, "the chunk never reached the edge")
+		time.Sleep(300 * time.Millisecond)
+		a.Interrupt()
+		source <- sts.ResponseComplete{ResponseID: "r1", Generation: 1, Interrupted: true, AudioDurationMs: 4000}
+		close(source)
+		p.running.Wait()
+		synctest.Wait()
+
+		cut, ok := firstOf[Interrupted](events.seen())
+		s.Require().True(ok, "no Interrupted event was emitted")
+		s.Equal("r1", cut.SynthesisID)
+		s.InDelta(300, cut.HeardMs, 1)
+		s.Equal(&MessageSpan{End: len(said)}, cut.Message)
+		s.Equal([]int{300}, model.interruptedMs())
+		s.Equal([]llm.Message{{Role: llm.Assistant, Content: "One"}}, a.History())
+	})
+}
+
+// On an edge without playout marks whose publish holds a 4 s chunk until DropSpeech, cutting
+// 300 ms in must report ~300 ms in Interrupted.HeardMs, send 300 ms to model.Interrupt, keep
+// history aligned, and not announce Speaking after the cut.
+func (s *AgentSuite) TestANativeReplyCutWhileItsUnmarkedChunkPlaysReportsWhatWasHeardAndTruncatesModel() {
+	s.onFakeClock(func() {
+		edge := &heldPlayback{loopbackEdge: newLoopbackEdge(), released: make(chan struct{})}
+		a, model, events := s.startNativeWithStubSTS(edge)
+		defer a.Close()
+		source, p := runNative(a)
+
+		said := "One two three four five six seven eight nine ten"
+		source <- sts.ResponseStarted{ResponseID: "r1", Generation: 1}
+		source <- sts.OutputTranscript{ResponseID: "r1", Mode: stt.ModeDelta, Text: said}
+		source <- replySilence(4 * time.Second)
+		synctest.Wait()
+		s.Require().Len(edge.heard(), 1, "the chunk never reached the edge")
+		time.Sleep(300 * time.Millisecond)
+		a.Interrupt()
+		source <- sts.ResponseComplete{ResponseID: "r1", Generation: 1, Interrupted: true, AudioDurationMs: 4000}
+		close(source)
+		p.running.Wait()
+		synctest.Wait()
+
+		cut, ok := firstOf[Interrupted](events.seen())
+		s.Require().True(ok, "no Interrupted event was emitted")
+		s.Equal("r1", cut.SynthesisID)
+		s.InDelta(300, cut.HeardMs, 1)
+		s.Equal(&MessageSpan{End: len(said)}, cut.Message)
+		s.Equal([]int{300}, model.interruptedMs())
+		s.Equal([]llm.Message{{Role: llm.Assistant, Content: "One"}}, a.History())
+		s.Zero(countOf[Speaking](events.seen()))
+	})
+}
+
+// On a marked edge whose track has not pulled any frame yet, a cut 300 ms into the publish must
+// still report 0 ms heard and send 0 to model.Interrupt, never falling back to queuing time.
+func (s *AgentSuite) TestANativeReplyCutBeforeAMarkedEdgePlaysItsChunkReportsNothingHeard() {
+	s.onFakeClock(func() {
+		edge := &cuttingMarkedEdge{unmarkedPlayout: &unmarkedPlayout{loopbackEdge: newLoopbackEdge()}}
+		a, model, events := s.startNativeWithStubSTS(edge)
+		defer a.Close()
+		a.replyStarted(sts.ResponseStarted{ResponseID: "r1", Generation: 1})
+		a.saidNative(sts.OutputTranscript{ResponseID: "r1", Mode: stt.ModeDelta, Text: shortReply})
+
+		edge.cutIn = func() {
+			time.Sleep(300 * time.Millisecond)
+			a.Interrupt()
+		}
+		a.replyAudio(replySilence(4 * time.Second))
+		a.replyComplete(sts.ResponseComplete{ResponseID: "r1", Generation: 1, Interrupted: true, AudioDurationMs: 4000})
+		synctest.Wait()
+
+		cut, ok := firstOf[Interrupted](events.seen())
+		s.Require().True(ok)
+		s.Empty(cut.SynthesisID)
+		s.Zero(cut.HeardMs)
+		s.Equal([]int{0}, model.interruptedMs())
+		s.Empty(a.History())
+	})
+}
+
+// After a 400 ms chunk and a 3 s silence gap, cutting 1 s into a 9.6 s second chunk while its
+// publish waits must report 1400 ms heard in Interrupted.HeardMs and model.Interrupt.
+func (s *AgentSuite) TestANativeReplyCutWhileASecondLongChunkPlaysAfterAGapReportsTotalHeard() {
+	s.onFakeClock(func() {
+		edge := &heldPlayback{loopbackEdge: newLoopbackEdge(), released: make(chan struct{})}
+		a, model, events := s.startNativeWithStubSTS(edge)
+		defer a.Close()
+		source, p := runNative(a)
+
+		said := "One two three four five six seven eight nine ten"
+		source <- sts.ResponseStarted{ResponseID: "r1", Generation: 1}
+		source <- sts.OutputTranscript{ResponseID: "r1", Mode: stt.ModeDelta, Text: said}
+		// Let the first 400 ms chunk complete immediately by releasing once, then hold the second.
+		close(edge.released)
+		source <- replySilence(400 * time.Millisecond)
+		synctest.Wait()
+		a.mu.Lock()
+		firstPublished := a.heard["r1"] != nil && a.heard["r1"].publishedUs.Load() > 0
+		a.mu.Unlock()
+		s.Require().True(firstPublished, "first chunk was never published")
+		edge.released = make(chan struct{})
+		edge.once = sync.Once{}
+
+		time.Sleep(3 * time.Second)
+		source <- replySilence(9600 * time.Millisecond)
+		synctest.Wait()
+		s.Require().Len(edge.heard(), 2, "second chunk never reached the edge")
+		time.Sleep(time.Second)
+		a.Interrupt()
+		source <- sts.ResponseComplete{ResponseID: "r1", Generation: 1, Interrupted: true, AudioDurationMs: 10000}
+		close(source)
+		p.running.Wait()
+		synctest.Wait()
+
+		cut, ok := firstOf[Interrupted](events.seen())
+		s.Require().True(ok)
+		s.Equal("r1", cut.SynthesisID)
+		s.InDelta(1400, cut.HeardMs, 1)
+		s.Equal([]int{1400}, model.interruptedMs())
+	})
+}
+
+// A late chunk that a gated edge drops after a cut during its wait before the gate must not
+// inflate Interrupted.HeardMs beyond the earlier chunk that actually played.
+func (s *AgentSuite) TestANativeChunkDroppedByGateAfterCutDoesNotInflateInterruptedHeardMs() {
+	s.onFakeClock(func() {
+		edge := &skippingPlayout{loopbackEdge: newLoopbackEdge()}
+		a, model, events := s.startNativeWithStubSTS(edge)
+		defer a.Close()
+		said := "One two three four five six seven eight nine ten eleven twelve"
+		a.replyStarted(sts.ResponseStarted{ResponseID: "r1", Generation: 1})
+		a.saidNative(sts.OutputTranscript{ResponseID: "r1", Mode: stt.ModeDelta, Text: said})
+		a.replyAudio(replySilence(time.Second))
+		time.Sleep(3 * time.Second)
+
+		edge.cutIn = func() {
+			time.Sleep(500 * time.Millisecond)
+			a.Interrupt()
+		}
+		publishTheLateChunkAndCut(a)
+		synctest.Wait()
+
+		cut, ok := firstOf[Interrupted](events.seen())
+		s.Require().True(ok)
+		s.Equal("r1", cut.SynthesisID)
+		s.InDelta(1000, cut.HeardMs, 1)
+		s.Equal([]int{1000}, model.interruptedMs())
+		s.Equal([]llm.Message{{Role: llm.Assistant, Content: thirdOfTheLateReply}}, a.History())
+	})
+}
+
+// A native reply soft-paused 300 ms into a 4 s chunk and cut 500 ms later must exclude the
+// muted pause consistently across Interrupted.HeardMs, model.Interrupt, and history truncation.
+func (s *AgentSuite) TestANativeReplyPausedThenCutDuringLongChunkKeepsHeardMsModelAndHistoryAligned() {
+	s.onFakeClock(func() {
+		edge := &heldPlayback{loopbackEdge: newLoopbackEdge(), released: make(chan struct{})}
+		a, model, events := s.startNativeWithStubSTS(edge)
+		defer a.Close()
+		source, p := runNative(a)
+
+		words := make([]string, 40)
+		for i := range words {
+			words[i] = "w" + strconv.Itoa(10+i)
+		}
+		said := strings.Join(words, " ")
+		source <- sts.ResponseStarted{ResponseID: "r1", Generation: 1}
+		source <- sts.OutputTranscript{ResponseID: "r1", Mode: stt.ModeDelta, Text: said}
+		source <- replySilence(4 * time.Second)
+		synctest.Wait()
+		s.Require().Len(edge.heard(), 1, "the chunk never reached the edge")
+
+		time.Sleep(300 * time.Millisecond)
+		a.mu.Lock()
+		a.startPlayoutPauseLocked("r1", time.Now())
+		a.mu.Unlock()
+		time.Sleep(500 * time.Millisecond)
+		a.Interrupt()
+		source <- sts.ResponseComplete{ResponseID: "r1", Generation: 1, Interrupted: true, AudioDurationMs: 4000}
+		close(source)
+		p.running.Wait()
+		synctest.Wait()
+
+		cut, ok := firstOf[Interrupted](events.seen())
+		s.Require().True(ok, "no Interrupted event was emitted")
+		s.Equal("r1", cut.SynthesisID)
+		s.InDelta(300, cut.HeardMs, 1)
+		s.Equal([]int{300}, model.interruptedMs())
+		s.Equal([]llm.Message{{Role: llm.Assistant, Content: strings.Join(words[:3], " ")}}, a.History())
+	})
+}

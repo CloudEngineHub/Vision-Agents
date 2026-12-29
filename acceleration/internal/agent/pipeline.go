@@ -619,6 +619,9 @@ func (a *Agent) stopPipeline(keepHarness bool) []error {
 		a.harness, a.harnessDrained = nil, nil
 	}
 	a.llm, a.tts, a.sts, a.replies, a.pipe = nil, nil, nil, nil, nil
+	// Clear cascade voiced state so a later swap to native does not mistake a finished cascade
+	// turn for active audio and suppress late cut drops.
+	a.voiced, a.voicedAt, a.voicedPausedAt = "", time.Time{}, 0
 	a.mu.Unlock()
 	if p != nil {
 		p.running.Wait()

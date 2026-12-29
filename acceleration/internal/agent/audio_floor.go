@@ -636,6 +636,15 @@ func (p pauseAsker) Overheard(participant stt.Participant, ruled audiofloor.Rule
 func (p pauseAsker) PausePlayout(participant string)  { p.a.pausePlayout(participant) }
 func (p pauseAsker) ResumePlayout(participant string) { p.a.resumePlayoutFor(participant) }
 
+// pauseState is an immutable snapshot of playout soft-pause accounting published under
+// Agent.mu so lock-free readers on the edge publish path can capture cumulative muted time
+// without acquiring Agent.mu.
+type pauseState struct {
+	total  time.Duration
+	paused bool
+	from   time.Time
+}
+
 // maxPlayoutPause bounds how long playout can stay muted waiting on a floor check.
 const maxPlayoutPause = 800 * time.Millisecond
 
@@ -678,9 +687,7 @@ func (a *Agent) pausePlayout(participant string) {
 		playout.ResumeSpeech()
 		return
 	}
-	a.playoutPaused = true
-	a.playoutPausedTurn = turnID
-	a.playoutPausedFrom = now
+	a.startPlayoutPauseLocked(turnID, now)
 	if participant != "" {
 		if a.playoutHolds == nil {
 			a.playoutHolds = map[string]struct{}{}
@@ -751,6 +758,13 @@ func (a *Agent) resumePlayoutAt(participant string, force bool, pausedAt time.Ti
 	}
 }
 
+func (a *Agent) startPlayoutPauseLocked(turnID string, now time.Time) {
+	a.playoutPaused = true
+	a.playoutPausedTurn = turnID
+	a.playoutPausedFrom = now
+	a.syncPauseSnapshotLocked()
+}
+
 func (a *Agent) clearPlayoutPauseLocked(now time.Time) (paused bool, pausedFrom time.Time) {
 	if a.playoutPauseTimer != nil {
 		timer := a.playoutPauseTimer
@@ -769,7 +783,31 @@ func (a *Agent) clearPlayoutPauseLocked(now time.Time) (paused bool, pausedFrom 
 	}
 	a.playoutPaused = false
 	a.playoutPausedFrom = time.Time{}
+	a.syncPauseSnapshotLocked()
 	return paused, pausedFrom
+}
+
+func (a *Agent) syncPauseSnapshotLocked() {
+	a.pauseSnapshot.Store(&pauseState{
+		total:  a.pausedTotal,
+		paused: a.playoutPaused,
+		from:   a.playoutPausedFrom,
+	})
+}
+
+func (a *Agent) pausedTotalSnapshotAt(now time.Time) time.Duration {
+	if a == nil {
+		return 0
+	}
+	state := a.pauseSnapshot.Load()
+	if state == nil {
+		return 0
+	}
+	paused := state.total
+	if state.paused && !state.from.IsZero() && now.After(state.from) {
+		paused += now.Sub(state.from)
+	}
+	return paused
 }
 
 func (a *Agent) pausedTotalAtLocked(now time.Time) time.Duration {

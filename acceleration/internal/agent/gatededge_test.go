@@ -233,3 +233,101 @@ func (s *GatedEdgeSuite) TestACutWhileAShortFirstChunkPlaysOnTheAudioSocketKeeps
 		require.Equal(t, []llm.Message{{Role: llm.Assistant, Content: strings.Join(fortyWords()[:20], " ")}}, a.History())
 	})
 }
+
+func waitForInterrupted(t *testing.T, events <-chan agent.Event) agent.Interrupted {
+	t.Helper()
+	for event := range events {
+		if cut, ok := event.(agent.Interrupted); ok {
+			return cut
+		}
+	}
+	t.Fatal("events closed before Interrupted arrived")
+	return agent.Interrupted{}
+}
+
+// On the real audio socket, cutting 300 ms into a 4 s native chunk whose publish is still
+// waiting must report ~300 ms in Interrupted.HeardMs and keep history aligned.
+func (s *GatedEdgeSuite) TestANativeReplyCutDuringALongChunkOnTheAudioSocketReportsWhatWasHeard() {
+	synctest.Test(s.T(), func(t *testing.T) {
+		edge, setCutIn := newGatedSocket(t)
+		a := agent.StartNativeReply(t, edge, strings.Join(fortyWords(), " "))
+		defer a.Close()
+		events := a.Events()
+		setCutIn(func() {
+			go func() {
+				time.Sleep(300 * time.Millisecond)
+				a.Interrupt()
+			}()
+		})
+		agent.PublishReplyAudio(a, 4*time.Second)
+		agent.SettleCutReply(a, 4000)
+
+		cut := waitForInterrupted(t, events)
+		require.Equal(t, "r1", cut.SynthesisID)
+		require.InDelta(t, 300, cut.HeardMs, 1)
+		require.Equal(t, []llm.Message{{Role: llm.Assistant, Content: strings.Join(fortyWords()[:3], " ")}}, a.History())
+	})
+}
+
+// On the real audio socket, cutting 300 ms into a 4 s cascade chunk whose publish is still
+// waiting in consumeTTS must report ~300 ms in Interrupted.HeardMs.
+func (s *GatedEdgeSuite) TestACascadeReplyCutDuringALongChunkOnTheAudioSocketReportsWhatWasHeard() {
+	synctest.Test(s.T(), func(t *testing.T) {
+		edge, setCutIn := newGatedSocket(t)
+		h := agent.StartCascadeReply(t, edge, "Welcome to the clinic today.")
+		events := h.Agent.Events()
+		setCutIn(func() {
+			go func() {
+				time.Sleep(300 * time.Millisecond)
+				h.Agent.Interrupt()
+			}()
+		})
+		h.SendChunk(4 * time.Second)
+
+		cut := waitForInterrupted(t, events)
+		require.Equal(t, h.TurnID, cut.SynthesisID)
+		require.InDelta(t, 300, cut.HeardMs, 1)
+	})
+}
+
+// On the real audio socket (no playout marks), a 4 s first cascade chunk returns after ~3.6 s
+// of playout; cutting right after must report the ~3.6 s that already played, not 0 ms.
+func (s *GatedEdgeSuite) TestACascadeFirstChunkCutRightAfterPublishOnTheAudioSocketReportsWhatPlayed() {
+	synctest.Test(s.T(), func(t *testing.T) {
+		edge, _ := newGatedSocket(t)
+		h := agent.StartCascadeReply(t, edge, "Welcome to the clinic today.")
+		events := h.Agent.Events()
+		h.SendChunk(4 * time.Second)
+		for event := range events {
+			if _, ok := event.(agent.Speaking); ok {
+				break
+			}
+		}
+		h.Agent.Interrupt()
+
+		cut := waitForInterrupted(t, events)
+		require.Equal(t, h.TurnID, cut.SynthesisID)
+		require.InDelta(t, 3600, cut.HeardMs, 40)
+	})
+}
+
+// On the real loopback edge (no playout marks), a 4 s first cascade chunk returns after ~3.6 s
+// of playout; cutting right after must report the ~3.6 s that already played, not 0 ms.
+func (s *GatedEdgeSuite) TestACascadeFirstChunkCutRightAfterPublishOnTheLoopbackReportsWhatPlayed() {
+	synctest.Test(s.T(), func(t *testing.T) {
+		edge := loopback.New(loopback.Options{PlayoutAhead: shortFirstChunk})
+		h := agent.StartCascadeReply(t, edge, "Welcome to the clinic today.")
+		events := h.Agent.Events()
+		h.SendChunk(4 * time.Second)
+		for event := range events {
+			if _, ok := event.(agent.Speaking); ok {
+				break
+			}
+		}
+		h.Agent.Interrupt()
+
+		cut := waitForInterrupted(t, events)
+		require.Equal(t, h.TurnID, cut.SynthesisID)
+		require.InDelta(t, 3600, cut.HeardMs, 40)
+	})
+}

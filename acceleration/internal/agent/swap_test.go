@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"testing/synctest"
 	"time"
@@ -28,9 +29,10 @@ type stubSTS struct {
 	emitter      *sts.Emitter
 	instructions string
 
-	mu     sync.Mutex
-	heard  int
-	closed bool
+	mu          sync.Mutex
+	heard       int
+	closed      bool
+	interrupted []int
 }
 
 func newStubSTS(instructions string) *stubSTS {
@@ -52,8 +54,19 @@ func (s *stubSTS) SetInstructions(string) error           { return nil }
 func (s *stubSTS) SetTools([]llm.Tool) error              { return nil }
 func (s *stubSTS) Answer(string, string, error) error     { return nil }
 func (s *stubSTS) Prompt(string) error                    { return nil }
-func (s *stubSTS) Interrupt(int) error                    { return nil }
-func (s *stubSTS) Events() <-chan sts.Event               { return s.emitter.Events() }
+func (s *stubSTS) Interrupt(heardMs int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.interrupted = append(s.interrupted, heardMs)
+	return nil
+}
+
+func (s *stubSTS) interruptedMs() []int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.interrupted)
+}
+func (s *stubSTS) Events() <-chan sts.Event { return s.emitter.Events() }
 
 func (s *stubSTS) Close() error {
 	s.mu.Lock()

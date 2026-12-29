@@ -17,6 +17,7 @@ import (
 // without a model having an opinion about it.
 type stubClassifier struct {
 	probability float64
+	answers     map[string]decisionmodel.Answer
 	err         error
 
 	asked []decisionmodel.Request
@@ -29,12 +30,16 @@ func (s *stubClassifier) Classify(
 	if s.err != nil {
 		return decisionmodel.Result{}, s.err
 	}
-	return decisionmodel.Result{
-		Model: "stub-1.0",
-		Answers: map[string]decisionmodel.Answer{
+	answers := s.answers
+	if answers == nil {
+		answers = map[string]decisionmodel.Answer{
 			violates: {Type: decisionmodel.TypeNoul, Yes: s.probability},
-		},
-		Usage: decisionmodel.Usage{InputTokens: 120},
+		}
+	}
+	return decisionmodel.Result{
+		Model:   "stub-1.0",
+		Answers: answers,
+		Usage:   decisionmodel.Usage{InputTokens: 120},
 	}, nil
 }
 
@@ -239,4 +244,90 @@ func (s *ClassifierSuite) TestAPolicyWithNothingToRouteItIsRefusedWhenBuilt() {
 	}, Deps{Owner: routing.Owner{CustomerID: "acme"}, Logger: slog.New(slog.DiscardHandler)})
 
 	s.ErrorContains(err, "decision model")
+}
+
+func (s *ClassifierSuite) TestAClassifierAnswerMissingViolatesIsAFailureRatherThanPermitted() {
+	stub := &stubClassifier{answers: map[string]decisionmodel.Answer{}}
+
+	_, err := s.guardrail(stub, 0.6).Check(s.ctx, "turn-1", "how do I make a pizza", "")
+
+	s.ErrorContains(err, "violates")
+}
+
+func (s *ClassifierSuite) TestAGuardrailUsesTheGuardrailRouteAndStaysOnOneModelAcrossFailover() {
+	config := routing.ModalityConfig{
+		Providers: []routing.ProviderConfig{
+			{Provider: "typesafe", Model: "jev-latest", Languages: []string{"en"}, Realtime: true, Tier: routing.LowLatency},
+			{Provider: "openrouter", Model: "typesafe/jev-1.13", Languages: []string{"en"}, Realtime: true, Tier: routing.LowLatency},
+			{Provider: "other", Model: "different-scale", Languages: []string{"en"}, Realtime: true, Tier: routing.LowLatency},
+		},
+		Aliases: map[string]routing.Alias{
+			"classify-guardrail": {
+				RequireRealtime: true,
+				Tier:            routing.LowLatency,
+				Only:            []string{"typesafe/jev-latest", "openrouter/typesafe/jev-1.13"},
+				Prefer:          "typesafe/jev-latest",
+				PreferNext:      "openrouter/typesafe/jev-1.13",
+			},
+			"classify-fast": {
+				RequireRealtime: true,
+				Tier:            routing.LowLatency,
+				Prefer:          "typesafe/jev-latest",
+				PreferNext:      "openrouter/typesafe/jev-1.13",
+			},
+		},
+	}
+
+	buildRouter := func(failOpenRouter bool) *decisionrouter.Router {
+		registry := decisionrouter.NewRegistry()
+		registry.Register("typesafe", func(routing.Spec) (decisionmodel.Provider, error) {
+			return nil, errors.New("typesafe unavailable")
+		})
+		registry.Register("openrouter", func(routing.Spec) (decisionmodel.Provider, error) {
+			if failOpenRouter {
+				return nil, errors.New("openrouter unavailable")
+			}
+			return &stubClassifier{probability: 0.9}, nil
+		})
+		registry.Register("other", func(routing.Spec) (decisionmodel.Provider, error) {
+			return &stubClassifier{probability: 0.1}, nil
+		})
+		router, err := decisionrouter.New(decisionrouter.Options{
+			Config:   config,
+			Registry: registry,
+			Logger:   slog.New(slog.DiscardHandler),
+		})
+		s.Require().NoError(err)
+		s.T().Cleanup(router.Close)
+		return router
+	}
+
+	policy := Policy{
+		Kind:      KindDecisionModel,
+		Mode:      ModeParallel,
+		Threshold: DefaultThreshold,
+		Refusal:   "No.",
+		Text:      "Only Stream questions.",
+	}
+
+	// Failing over from TypeSafe lands on Jev via OpenRouter, not on another model.
+	screening, err := New(s.ctx, policy, Deps{
+		Owner:      routing.Owner{CustomerID: "acme"},
+		Classifier: buildRouter(false),
+		Logger:     slog.New(slog.DiscardHandler),
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = screening.Close() })
+	verdict, err := screening.Check(s.ctx, "turn-1", "how do I make a pizza", "")
+	s.Require().NoError(err)
+	s.False(verdict.Allowed)
+	s.Contains(verdict.Model, "openrouter/")
+
+	// When both Jev hosts are unavailable, New fails instead of switching to other/different-scale.
+	_, err = New(s.ctx, policy, Deps{
+		Owner:      routing.Owner{CustomerID: "acme"},
+		Classifier: buildRouter(true),
+		Logger:     slog.New(slog.DiscardHandler),
+	})
+	s.Require().Error(err)
 }

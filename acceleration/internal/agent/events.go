@@ -291,6 +291,21 @@ type Blocked struct {
 
 func (Blocked) isAgentEvent() {}
 
+// GuardrailFailed means a guardrail check could not produce a verdict, so the turn was
+// answered without screening.
+//
+// It is reported beside the ordinary turn events so a developer reading the agent log can
+// tell an unchecked turn apart from one the policy permitted.
+type GuardrailFailed struct {
+	TurnID    string
+	Kind      string
+	Mode      string
+	LatencyMs float64
+	TimedOut  bool
+}
+
+func (GuardrailFailed) isAgentEvent() {}
+
 // Speaking means an utterance of the agent's started being heard: the call's track took
 // its first audible frame or, from an edge that cannot say, publishing its first chunk
 // returned. It comes before the utterance's Spoke, and is sent for one the caller then

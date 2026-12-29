@@ -21,3 +21,13 @@ func TestAGuardrailsRefusalOfATypedTurnGoesToTheConversation(t *testing.T) {
 	require.False(t, s.typedEvent(agent.Responding{TurnID: "turn-spoken", Prompt: "what is the weather"}))
 	require.False(t, s.typedEvent(agent.Blocked{TurnID: "turn-spoken", Kind: "decision_model"}))
 }
+
+func TestTurnIDOfGuardrailFailed(t *testing.T) {
+	s := &Session{}
+	s.typeInto("Remind them to stretch")
+
+	require.Equal(t, "turn-typed", turnIDOf(agent.GuardrailFailed{TurnID: "turn-typed", Kind: "decision_model"}))
+	require.True(t, s.typedEvent(agent.Responding{TurnID: "turn-typed", Prompt: "Remind them to stretch"}))
+	require.True(t, s.typedEvent(agent.GuardrailFailed{TurnID: "turn-typed", Kind: "decision_model"}))
+	require.False(t, s.typedEvent(agent.GuardrailFailed{TurnID: "turn-spoken", Kind: "decision_model"}))
+}

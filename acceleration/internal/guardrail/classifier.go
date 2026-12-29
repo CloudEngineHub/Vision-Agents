@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"math"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionmodel"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionrouter"
@@ -14,6 +16,10 @@ import (
 
 // violates is the id the one question is asked under.
 const violates = "violates"
+
+// defaultClassifierTarget is the shortcut a guardrail routes to when the policy names none,
+// so failover stays on the model thresholds were tuned against rather than switching models.
+const defaultClassifierTarget = "classify-guardrail"
 
 // DefaultQuestion is what a decision model is asked about a turn when the policy's
 // question key does not say. It names the three things the check sends as state. Only
@@ -42,13 +48,18 @@ func newClassifier(ctx context.Context, policy Policy, deps Deps) (Guardrail, er
 			"guardrail: this deployment routes no decision model, so it cannot judge a turn against a policy"))
 	}
 
+	target := policy.Target
+	if target == "" && deps.Classifier.Config().CheckTarget(defaultClassifierTarget) == nil {
+		target = defaultClassifierTarget
+	}
+
 	session, err := deps.Classifier.Start(routing.WithAttribution(ctx, deps.Owner.Attribution), decisionrouter.Request{
 		CustomerID: deps.Owner.CustomerID,
 		AgentID:    deps.Owner.AgentID,
 		CallID:     deps.Owner.CallID,
 		Region:     deps.Owner.Region,
 		Tags:       deps.Owner.Tags,
-		Target:     policy.Target,
+		Target:     target,
 	})
 	if err != nil {
 		return nil, err
@@ -77,10 +88,15 @@ func (c *classifier) Check(ctx context.Context, turnID, text, conversation strin
 		return Verdict{}, err
 	}
 
+	answer, ok := answered.Answers[violates]
+	if !ok || math.IsNaN(answer.Yes) || math.IsInf(answer.Yes, 0) || answer.Yes < 0 || answer.Yes > 1 {
+		return Verdict{}, fmt.Errorf("guardrail: the classifier did not answer %q with a valid probability", violates)
+	}
+
 	// The version that answered where the vendor names it: a threshold is tuned against
 	// a version, and the session's model may be an alias that moves.
 	model := c.session.Provider() + "/" + cmp.Or(answered.Model, c.session.Model())
-	probability := answered.Answers[violates].Yes
+	probability := answer.Yes
 	if probability < c.policy.Threshold {
 		return Verdict{Allowed: true, Probability: probability, Model: model}, nil
 	}

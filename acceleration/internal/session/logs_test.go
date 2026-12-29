@@ -317,3 +317,39 @@ func (s *SessionSuite) TestARuntimeErrorRowForARefusalAboutMoneyNamesItsCode() {
 	row := <-queue
 	s.Equal("insufficient_credits", row.Details["error_message"])
 }
+
+func (s *SessionSuite) TestAFailedGuardrailCheckWarnsTheDeveloperInTheAgentLog() {
+	sess, queue := s.logged()
+
+	sess.logOnly.Publish(agent.GuardrailFailed{
+		TurnID: "turn-1", Kind: "decision_model", Mode: "parallel", LatencyMs: 412.5, TimedOut: false,
+	})
+
+	row := <-queue
+	s.Equal("guardrail_failed", row.EventType)
+	s.Equal("warn", row.Severity)
+	s.Equal("system", row.Source)
+	s.Equal("Guardrail check failed; the turn was answered without screening", row.Message)
+	s.Equal("turn-1", row.Details["turn_id"])
+	s.Equal("decision_model", row.Details["kind"])
+	s.Equal("parallel", row.Details["mode"])
+	s.Equal(412.5, row.Details["latency_ms"])
+	s.Equal(false, row.Details["timed_out"])
+}
+
+func (s *SessionSuite) TestATimedOutGuardrailCheckSaysItTimedOutInTheAgentLog() {
+	sess, queue := s.logged()
+
+	sess.logOnly.Publish(agent.GuardrailFailed{
+		TurnID: "turn-2", Kind: "llm", Mode: "blocking", LatencyMs: 2001, TimedOut: true,
+	})
+
+	row := <-queue
+	s.Equal("guardrail_failed", row.EventType)
+	s.Equal("warn", row.Severity)
+	s.Equal("system", row.Source)
+	s.Equal("Guardrail check timed out; the turn was answered without screening", row.Message)
+	s.Equal(true, row.Details["timed_out"])
+	s.Equal("llm", row.Details["kind"])
+	s.Equal("blocking", row.Details["mode"])
+}

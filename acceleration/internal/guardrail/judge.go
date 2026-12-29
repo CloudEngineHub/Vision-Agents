@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
+	"math"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
@@ -43,10 +43,11 @@ type judge struct {
 	logger  *slog.Logger
 }
 
-// judgeVerdict is the JSON the model is asked for.
+// judgeVerdict is the JSON the model is asked for. Violates is a pointer so a reply that
+// leaves it out is refused as not a verdict rather than read as zero.
 type judgeVerdict struct {
-	Violates float64 `json:"violates"`
-	Reason   string  `json:"reason"`
+	Violates *float64 `json:"violates"`
+	Reason   string   `json:"reason"`
 }
 
 // newJudge opens the session the checks will run on, for the same reason the classifier
@@ -94,11 +95,15 @@ func (j *judge) Check(ctx context.Context, turnID, text, conversation string) (V
 	}
 	asked += "\n\nREQUEST:\n" + text
 
+	// Greedy decoding keeps the same request against the same policy getting the same
+	// ruling across runs instead of sampling different scores.
+	temperature := 0.0
 	stream, err := j.session.Create(ctx, llm.ResponseParams{
 		ID:              "guardrail-" + turnID,
 		Instructions:    judgeInstructions,
 		Input:           []llm.Message{{Role: llm.User, Content: asked}},
 		MaxOutputTokens: judgeTokens + llm.ThinkingRoom,
+		Temperature:     &temperature,
 		Text:            llm.TextParams{Format: llm.FormatJSONObject},
 	})
 	if err != nil {
@@ -110,27 +115,33 @@ func (j *judge) Check(ctx context.Context, turnID, text, conversation string) (V
 	}
 
 	var decided judgeVerdict
-	if err := json.Unmarshal([]byte(strings.TrimSpace(response.OutputText)), &decided); err != nil {
+	if err := json.Unmarshal([]byte(llm.Unfence(response.OutputText)), &decided); err != nil {
 		// A judge whose answer will not parse has not judged anything. Reporting that is
 		// the only honest option: reading an unparseable reply as either verdict invents
 		// a decision nobody made.
 		return Verdict{}, fmt.Errorf("guardrail: the judge answered %q, which is not a verdict: %w",
 			response.OutputText, err)
 	}
+	if decided.Violates == nil || math.IsNaN(*decided.Violates) || math.IsInf(*decided.Violates, 0) ||
+		*decided.Violates < 0 || *decided.Violates > 1 {
+		return Verdict{}, fmt.Errorf("guardrail: the judge answered %q, which is not a verdict",
+			response.OutputText)
+	}
 
+	probability := *decided.Violates
 	model := response.Provider + "/" + response.Model
-	if decided.Violates < j.policy.Threshold {
-		return Verdict{Allowed: true, Probability: decided.Violates, Model: model}, nil
+	if probability < j.policy.Threshold {
+		return Verdict{Allowed: true, Probability: probability, Model: model}, nil
 	}
 
 	if j.logger.Enabled(ctx, slog.LevelDebug) {
 		j.logger.Debug("a turn was refused by the policy",
-			"turn", turnID, "probability", decided.Violates, "threshold", j.policy.Threshold,
+			"turn", turnID, "probability", probability, "threshold", j.policy.Threshold,
 			"reason", decided.Reason)
 	}
 	reason := decided.Reason
 	if reason == "" {
 		reason = "the judge reads this as outside what the policy permits"
 	}
-	return Verdict{Reason: reason, Probability: decided.Violates, Model: model}, nil
+	return Verdict{Reason: reason, Probability: probability, Model: model}, nil
 }

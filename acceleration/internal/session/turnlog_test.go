@@ -224,6 +224,20 @@ func (s *TurnLogSuite) TestAGuardrailRefusalSaysWhy() {
 	s.Equal("completed", line["outcome"], "a refused turn still answered, with the policy's words")
 }
 
+func (s *TurnLogSuite) TestAFailedGuardrailCheckIsFlaggedOnTheTurnLog() {
+	log := s.log()
+	s.observe(log,
+		asking("turn-1", "How do I make a pizza?"),
+		agent.GuardrailFailed{TurnID: "turn-1", Kind: "decision_model", Mode: "parallel", LatencyMs: 2001, TimedOut: true},
+		agent.Responded{TurnID: "turn-1", Text: "First you make the dough."},
+	)
+	log.close()
+
+	line := s.only()
+	s.Equal(true, line["guardrail_failed"])
+	s.Equal("completed", line["outcome"])
+}
+
 func (s *TurnLogSuite) TestAnInterruptedTurnAndOneStillOpenAtTheEnd() {
 	log := s.log()
 	s.observe(log,

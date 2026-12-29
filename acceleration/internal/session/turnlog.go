@@ -102,9 +102,9 @@ type turnLog struct {
 
 // turnUsage is what the model calls made for a turn added up to.
 type turnUsage struct {
-	calls, errors                                       int
-	inputTokens, cachedTokens, cacheWriteTokens         int64
-	outputTokens, reasoningTokens, costMicros           int64
+	calls, errors                               int
+	inputTokens, cachedTokens, cacheWriteTokens int64
+	outputTokens, reasoningTokens, costMicros   int64
 	// provider and model are the last reply's, which is what answered.
 	provider, model string
 	errorCode       string
@@ -170,6 +170,7 @@ type loggedTurn struct {
 	blocked          bool
 	blockReason      string
 	blockProbability float64
+	guardrailFailed  bool
 
 	outcome, failure string
 	finished         bool
@@ -214,6 +215,10 @@ func (l *turnLog) observe(event Event) {
 			turn.blocked = true
 			turn.blockReason = typed.Reason
 			turn.blockProbability = typed.Probability
+		})
+	case agent.GuardrailFailed:
+		l.update(typed.TurnID, func(turn *loggedTurn) {
+			turn.guardrailFailed = true
 		})
 	case agent.Responded:
 		l.update(typed.TurnID, func(turn *loggedTurn) {
@@ -440,6 +445,7 @@ type TurnRecord struct {
 	Blocked          bool
 	BlockReason      string
 	BlockProbability float64
+	GuardrailFailed  bool
 
 	Prompt string
 	// PromptChars overrides the rune count of Prompt when > 0, for multi-message inputs where
@@ -539,6 +545,7 @@ func TurnAttrs(record TurnRecord) []any {
 	if record.Blocked && record.BlockProbability > 0 {
 		attrs = append(attrs, slog.Float64("block_probability", record.BlockProbability))
 	}
+	flag("guardrail_failed", record.GuardrailFailed)
 
 	promptChars := record.PromptChars
 	if promptChars == 0 {
@@ -616,6 +623,7 @@ func (l *turnLog) attrsLocked(turn *loggedTurn) []any {
 		Blocked:          turn.blocked,
 		BlockReason:      turn.blockReason,
 		BlockProbability: turn.blockProbability,
+		GuardrailFailed:  turn.guardrailFailed,
 		Prompt:           turn.prompt,
 		Reply:            turn.reply,
 		Incognito:        scope.incognito,

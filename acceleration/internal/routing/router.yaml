@@ -5709,14 +5709,25 @@ decision_model:
       multilingual: true
       tier: high-quality
 
-    # The shorthand a guardrail gets when nobody said which model should judge. A
-    # judgement on the live path is wanted quickly above all else, and every threshold in
-    # use was tuned against Jev, so Jev goes first for as long as it is up; the rest of
-    # the fast tier catches it being down.
+    # The shorthand a guardrail gets when nobody said which model should judge. Every
+    # threshold in use was tuned against Jev, so failover stays on Jev across its two hosts
+    # rather than switching to another model whose probabilities sit on a different scale.
+    classify-guardrail:
+      require_realtime: true
+      tier: low-latency
+      only:
+        - typesafe/jev-latest
+        - openrouter/typesafe/jev-1.13
+      prefer: typesafe/jev-latest
+      prefer_next: openrouter/typesafe/jev-1.13
+
+    # The fast tier for classification, preferring Jev across both of its hosts before
+    # falling back to the rest of the low-latency tier.
     classify-fast:
       require_realtime: true
       tier: low-latency
       prefer: typesafe/jev-latest
+      prefer_next: openrouter/typesafe/jev-1.13
 
 # Pictures drawn from a prompt, returned as bytes rather than links and kept by nobody.
 # Every model here is off the live path: a picture takes seconds, not a turn.

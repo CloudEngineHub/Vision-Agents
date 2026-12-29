@@ -2096,6 +2096,8 @@ func turnIDOf(event Event) string {
 		return typed.TurnID
 	case agent.Blocked:
 		return typed.TurnID
+	case agent.GuardrailFailed:
+		return typed.TurnID
 	case agent.Speaking:
 		return typed.TurnID
 	case agent.Spoke:

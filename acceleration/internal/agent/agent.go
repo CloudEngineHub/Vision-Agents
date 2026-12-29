@@ -4030,6 +4030,13 @@ func (a *Agent) screening(ctx context.Context, turnID, text string, history []ll
 			// mute on every turn. Making it fail closed instead is this branch.
 			a.logger.Error("the guardrail could not screen a turn, so it was answered",
 				"turn", turnID, "error", err)
+			a.emitter.Send(GuardrailFailed{
+				TurnID:    turnID,
+				Kind:      string(policy.Kind),
+				Mode:      string(policy.Mode),
+				LatencyMs: latencyMs,
+				TimedOut:  errors.Is(err, context.DeadlineExceeded),
+			})
 			decided = guardrail.Verdict{Allowed: true}
 		}
 		started.decided <- checked{verdict: decided, check: check}

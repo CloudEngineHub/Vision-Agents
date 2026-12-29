@@ -170,6 +170,22 @@ func (p logPublisher) Publish(event Event) {
 		row.Details["turn_id"] = e.TurnID
 		row.Details["probability"] = e.Probability
 		row.Details["held_ms"] = e.HeldMs
+	case agent.GuardrailFailed:
+		// A failed check lets the turn through, so logging it at warn surfaces an
+		// unchecked turn to a developer filtering for warnings.
+		row.EventType = "guardrail_failed"
+		row.Severity = "warn"
+		row.Source = "system"
+		if e.TimedOut {
+			row.Message = "Guardrail check timed out; the turn was answered without screening"
+		} else {
+			row.Message = "Guardrail check failed; the turn was answered without screening"
+		}
+		row.Details["turn_id"] = e.TurnID
+		row.Details["kind"] = e.Kind
+		row.Details["mode"] = e.Mode
+		row.Details["latency_ms"] = e.LatencyMs
+		row.Details["timed_out"] = e.TimedOut
 	case agent.ToolStarted:
 		row.EventType = "tool_started"
 		row.Source = "tool"

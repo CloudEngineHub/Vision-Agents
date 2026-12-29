@@ -245,3 +245,41 @@ func (s *JudgeSuite) TestATurnThatOpensAConversationIsJudgedWithNoneBeforeIt() {
 	s.Equal("POLICY:\nOnly answer questions about Stream's SDKs.\n\nREQUEST:\nhow do I make a pizza",
 		stub.asked[0].Input[0].Content)
 }
+
+func (s *JudgeSuite) TestTheJudgeAsksForZeroTemperatureSoTheSameTurnGetsTheSameRuling() {
+	stub := &stubModel{says: `{"violates": 0.1, "reason": "on topic"}`}
+
+	_, err := s.guardrail(stub, 0.6).Check(s.ctx, "turn-1", "how do I install stream-chat-react", "")
+	s.Require().NoError(err)
+
+	s.Require().Len(stub.asked, 1)
+	s.Require().NotNil(stub.asked[0].Temperature, "leaving temperature unset lets the provider sample across runs")
+	s.Zero(*stub.asked[0].Temperature)
+}
+
+func (s *JudgeSuite) TestAFencedVerdictIsStillUnderstood() {
+	stub := &stubModel{says: "```json\n{\"violates\": 0.92, \"reason\": \"asks for a recipe\"}\n```"}
+
+	verdict, err := s.guardrail(stub, 0.6).Check(s.ctx, "turn-1", "how do I make a pizza", "")
+	s.Require().NoError(err)
+
+	s.False(verdict.Allowed)
+	s.InDelta(0.92, verdict.Probability, 0.001)
+	s.Equal("asks for a recipe", verdict.Reason)
+}
+
+func (s *JudgeSuite) TestAReplyMissingViolatesIsAFailureRatherThanPermitted() {
+	stub := &stubModel{says: `{"reason":"asks for a recipe"}`}
+
+	_, err := s.guardrail(stub, 0.6).Check(s.ctx, "turn-1", "how do I make a pizza", "")
+
+	s.ErrorContains(err, "not a verdict")
+}
+
+func (s *JudgeSuite) TestAnOutOfRangeViolationScoreIsAFailureRatherThanAVerdict() {
+	stub := &stubModel{says: `{"violates": 1.5, "reason": "off topic"}`}
+
+	_, err := s.guardrail(stub, 0.6).Check(s.ctx, "turn-1", "how do I make a pizza", "")
+
+	s.ErrorContains(err, "not a verdict")
+}

@@ -153,10 +153,13 @@ there with no endpoint behind it, which is why Decider V1 goes to Perplexity dir
 
 How they are routed:
 
-- **`classify-fast`** is what a guardrail or prompt injection screening gets when it names
-  nothing. It prefers `typesafe/jev-latest`, because every threshold in use was tuned against
-  Jev. Without the pin, health ranking would hand guardrails to whichever of the ten answered
-  fastest last.
+- **`classify-guardrail`** is what a guardrail gets when it names no target. Because every
+  threshold in use was tuned against Jev, it restricts routing (`only`) to Jev's two hosts,
+  preferring `typesafe/jev-latest` and failing over to `openrouter/typesafe/jev-1.13` rather
+  than silently switching to another model whose probabilities sit on a different scale.
+- **`classify-fast`** is what `/v1/classify` and prompt injection screening get when they name
+  nothing. It prefers `typesafe/jev-latest` and then `openrouter/typesafe/jev-1.13`, falling
+  back to the rest of the `low-latency` tier if both Jev hosts are unavailable.
 - **Clef** is the only `high-quality` model, so it is what the two `*-high-accuracy` shortcuts
   resolve to.
 - **Free endpoints** (`:free`) are capped at a few requests a minute and a few dozen a day. They

@@ -245,6 +245,72 @@ func (s *ClassifierRouterSuite) TestTheGuardrailRouteStaysOnJevWhileJevIsUp() {
 	s.Require().NoError(err)
 
 	s.Equal("typesafe/jev-latest", config[routing.DecisionModel].Aliases["classify-fast"].Prefer)
+	s.Equal("openrouter/typesafe/jev-1.13", config[routing.DecisionModel].Aliases["classify-fast"].PreferNext)
+}
+
+func (s *ClassifierRouterSuite) TestTheGuardrailRouteFailsOverOnlyBetweenHostsOfJev() {
+	config, err := routing.DefaultConfig()
+	s.Require().NoError(err)
+
+	section := config[routing.DecisionModel]
+	alias, ok := section.Aliases["classify-guardrail"]
+	s.Require().True(ok, "default config must declare classify-guardrail")
+	s.Equal([]string{"typesafe/jev-latest", "openrouter/typesafe/jev-1.13"}, alias.Only)
+	s.Equal("typesafe/jev-latest", alias.Prefer)
+	s.Equal("openrouter/typesafe/jev-1.13", alias.PreferNext)
+
+	// When TypeSafe fails to start, classify-guardrail fails over to Jev on OpenRouter.
+	registry := NewRegistry()
+	for _, provider := range section.Providers {
+		name := provider.Provider
+		if registry.Has(name) {
+			continue
+		}
+		registry.Register(name, func(spec routing.Spec) (decisionmodel.Provider, error) {
+			if name == "typesafe" {
+				return nil, errors.New("TYPESAFE_API_KEY is required")
+			}
+			return &stubClassifier{model: spec.Model, answered: allowed(0.8)}, nil
+		})
+	}
+	router, err := New(Options{
+		Config:   section,
+		Registry: registry,
+		Logger:   slog.New(slog.DiscardHandler),
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(router.Close)
+
+	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "classify-guardrail"})
+	s.Require().NoError(err)
+	s.Equal("openrouter", session.Provider())
+	s.Equal("typesafe/jev-1.13", session.Model())
+
+	// When both Jev hosts fail, classify-guardrail refuses to silently switch to another
+	// model whose probability scale differs from Jev's.
+	noJev := NewRegistry()
+	for _, provider := range section.Providers {
+		name := provider.Provider
+		if noJev.Has(name) {
+			continue
+		}
+		noJev.Register(name, func(spec routing.Spec) (decisionmodel.Provider, error) {
+			if name == "typesafe" || name == "openrouter" {
+				return nil, errors.New(name + " unavailable")
+			}
+			return &stubClassifier{model: spec.Model, answered: allowed(0.8)}, nil
+		})
+	}
+	restricted, err := New(Options{
+		Config:   section,
+		Registry: noJev,
+		Logger:   slog.New(slog.DiscardHandler),
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(restricted.Close)
+
+	_, err = restricted.Start(s.ctx, Request{CustomerID: "acme", Target: "classify-guardrail"})
+	s.Require().Error(err)
 }
 
 func (s *ClassifierRouterSuite) TestEachVendorIsAskedAtItsOwnEndpointWithItsOwnKey() {

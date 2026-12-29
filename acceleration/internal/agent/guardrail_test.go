@@ -667,3 +667,81 @@ func (s *AgentSuite) TestAWebhookCheckHasNoProbabilityOrThreshold() {
 	s.Nil(turn.Guardrail.Probability)
 	s.Nil(turn.Guardrail.Threshold)
 }
+
+func (s *AgentSuite) TestAFailedCheckEmitsGuardrailFailed() {
+	s.screens(guardrail.ModeParallel, "pizza")
+	s.guards.err = errors.New("rate limited")
+	s.joinText()
+
+	s.Require().NoError(s.agent.SimpleResponse(s.ctx, "how do I make a pizza"))
+	s.eventually(func() bool {
+		return countOf[GuardrailFailed](s.reported()) == 1 && countOf[Responded](s.reported()) == 1
+	}, "the failed check was never reported")
+
+	failed, ok := firstOf[GuardrailFailed](s.reported())
+	s.Require().True(ok)
+	responded, _ := firstOf[Responded](s.reported())
+	s.Equal(responded.TurnID, failed.TurnID)
+	s.Equal(string(guardrail.KindDecisionModel), failed.Kind)
+	s.Equal(string(guardrail.ModeParallel), failed.Mode)
+	s.False(failed.TimedOut)
+	s.GreaterOrEqual(failed.LatencyMs, 0.0)
+}
+
+func (s *AgentSuite) TestATimedOutCheckEmitsGuardrailFailedAsTimedOut() {
+	s.screens(guardrail.ModeBlocking, "pizza")
+	s.guards.err = context.DeadlineExceeded
+	s.joinText()
+
+	s.Require().NoError(s.agent.SimpleResponse(s.ctx, "how do I make a pizza"))
+	s.eventually(func() bool {
+		return countOf[GuardrailFailed](s.reported()) == 1 && countOf[Responded](s.reported()) == 1
+	}, "the timed out check was never reported")
+
+	failed, ok := firstOf[GuardrailFailed](s.reported())
+	s.Require().True(ok)
+	s.Equal(string(guardrail.ModeBlocking), failed.Mode)
+	s.True(failed.TimedOut)
+}
+
+func (s *AgentSuite) TestAFailedCheckOnAWrittenAsideEmitsGuardrailFailed() {
+	s.screens(guardrail.ModeParallel, "pizza")
+	s.guards.err = context.DeadlineExceeded
+	s.joinText()
+	s.model.reply = []string{"First you make the dough."}
+
+	answer, err := s.agent.Ask(s.ctx, "how do I make a pizza")
+	s.Require().NoError(err)
+	s.Equal("First you make the dough.", answer)
+	s.eventually(func() bool { return countOf[GuardrailFailed](s.reported()) == 1 },
+		"the failed check on the aside was never reported")
+
+	failed, ok := firstOf[GuardrailFailed](s.reported())
+	s.Require().True(ok)
+	s.True(failed.TimedOut)
+	s.Equal(string(guardrail.KindDecisionModel), failed.Kind)
+}
+
+func (s *AgentSuite) TestACancelledTurnDoesNotEmitGuardrailFailed() {
+	// A turn abandoned while the check is in flight cancels its context. That is a
+	// cancellation rather than a guardrail failure, so no GuardrailFailed event is emitted.
+	release := make(chan struct{})
+	s.screens(guardrail.ModeParallel, "pizza")
+	s.guards.held = release
+	s.joinText()
+
+	turnCtx, cancel := context.WithCancel(s.ctx)
+	started := s.agent.screening(turnCtx, "turn-cancelled", "how do I make a pizza", nil)
+	s.Require().NotNil(started)
+
+	s.eventually(func() bool { return len(s.guards.screened()) == 1 }, "the check never started")
+	cancel()
+
+	decided, _ := started.wait()
+	s.True(decided.verdict.Allowed)
+	s.Nil(decided.check)
+
+	s.Require().NoError(s.agent.Close())
+	<-s.events.done
+	s.Zero(countOf[GuardrailFailed](s.reported()))
+}

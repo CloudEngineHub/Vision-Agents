@@ -459,19 +459,95 @@ func (s *CatalogueSuite) TestAVoiceNotShapedLikeAnElevenLabsIdIsNotLookedUpOrLef
 	s.Equal(0, finder.lookups, "a name or another vendor's id is no ElevenLabs voice")
 }
 
-func (s *CatalogueSuite) TestAVoiceTheLookingProviderHasLeavesEveryoneIn() {
-	s.library()
-	cartesia, _ := s.otherVendors()
+func (s *CatalogueSuite) TestAVoiceTheLookingProviderHasLeavesOutTheOtherProviders() {
+	finder := s.library()
+	cartesia, inworld := s.otherVendors()
 
-	s.Empty(s.catalogue.Unvouched(s.ctx, sarah.ID, []string{"cartesia", "elevenlabs", "fish"}))
-	s.Equal(0, cartesia.asked, "nobody else is listed when nobody refused")
+	s.Equal([]string{"cartesia", "inworld", "fish"},
+		s.catalogue.Unvouched(s.ctx, sarah.ID, []string{"cartesia", "elevenlabs", "inworld", "fish"}))
+	s.Equal(0, cartesia.asked+inworld.asked, "other vendors are not listed once ElevenLabs confirmed the voice is its own")
+
+	// A voice outside the listing that Exists confirms is ElevenLabs's own behaves the same way.
+	const legacyID = "21m00Tcm4TlvDq8ikWAM"
+	finder.exists[legacyID] = true
+	s.Equal([]string{"cartesia", "inworld", "fish"},
+		s.catalogue.Unvouched(s.ctx, legacyID, []string{"cartesia", "elevenlabs", "inworld", "fish"}))
+	s.Equal(1, finder.lookups)
+	s.Equal(0, cartesia.asked+inworld.asked)
+
+	// Cached in found: a repeat handover (or even a later vendor lookup outage) needs no lookup.
+	finder.err = errors.New("gateway")
+	s.Equal([]string{"cartesia", "inworld", "fish"},
+		s.catalogue.Unvouched(s.ctx, legacyID, []string{"cartesia", "elevenlabs", "inworld", "fish"}))
+	s.Equal(1, finder.lookups)
+}
+
+func (s *CatalogueSuite) TestAVoiceFoundEarlierStillLeavesOutOtherProvidersWhenRefreshFails() {
+	finder := s.library()
+	s.otherVendors()
+	const legacyID = "21m00Tcm4TlvDq8ikWAM"
+	finder.exists[legacyID] = true
+
+	s.Equal([]string{"cartesia", "inworld"},
+		s.catalogue.Unvouched(s.ctx, legacyID, []string{"elevenlabs", "cartesia", "inworld"}))
+
+	s.clock = s.clock.Add(libraryTTL + time.Minute)
+	finder.err = errors.New("gateway")
+	s.Equal([]string{"cartesia", "inworld"},
+		s.catalogue.Unvouched(s.ctx, legacyID, []string{"elevenlabs", "cartesia", "inworld"}),
+		"a refresh outage does not hand a previously confirmed ElevenLabs voice to another vendor")
+	// While unfound is remembered, stale found still holds without another lookup.
+	s.Equal([]string{"cartesia", "inworld"},
+		s.catalogue.Unvouched(s.ctx, legacyID, []string{"elevenlabs", "cartesia", "inworld"}))
+	s.Equal(2, finder.lookups)
+}
+
+func (s *CatalogueSuite) TestAVoiceDeletedAfterBeingFoundIsNoLongerTreatedAsOwned() {
+	finder := s.library()
+	s.otherVendors()
+	const voiceID = unknownID
+	finder.exists[voiceID] = true
+
+	s.Equal([]string{"cartesia", "inworld"},
+		s.catalogue.Unvouched(s.ctx, voiceID, []string{"elevenlabs", "cartesia", "inworld"}))
+
+	s.clock = s.clock.Add(libraryTTL + time.Minute)
+	delete(finder.exists, voiceID)
+	// ElevenLabs now refuses it; Inworld lists unknownID, so Inworld is vouched for again.
+	s.Equal([]string{"cartesia"},
+		s.catalogue.Unvouched(s.ctx, voiceID, []string{"elevenlabs", "cartesia", "inworld"}))
+	s.Require().Error(s.catalogue.Check(s.ctx, "elevenlabs", voiceID))
+
+	// After the refusal expires, a lookup outage must not resurrect the deleted voice as owned.
+	s.clock = s.clock.Add(rememberFor + time.Second)
+	finder.err = errors.New("gateway")
+	s.Empty(s.catalogue.Unvouched(s.ctx, voiceID, []string{"elevenlabs", "cartesia", "inworld"}))
+}
+
+func (s *CatalogueSuite) TestAVoiceAddedAfterRefusalIsRememberedAsFound() {
+	finder := s.library()
+	s.otherVendors()
+	const voiceID = "21m00Tcm4TlvDq8ikWAM"
+
+	s.Require().Error(s.catalogue.Check(s.ctx, "elevenlabs", voiceID))
+
+	s.clock = s.clock.Add(rememberFor + time.Second)
+	finder.exists[voiceID] = true
+	s.Equal([]string{"cartesia", "inworld"},
+		s.catalogue.Unvouched(s.ctx, voiceID, []string{"elevenlabs", "cartesia", "inworld"}))
+	s.NoError(s.catalogue.Check(s.ctx, "elevenlabs", voiceID))
+	s.Equal(2, finder.lookups)
 }
 
 func (s *CatalogueSuite) TestALookupThatFailsLeavesEveryoneIn() {
-	s.library().err = errors.New("gateway")
+	finder := s.library()
+	finder.err = errors.New("gateway")
 	s.otherVendors()
 
 	s.Empty(s.catalogue.Unvouched(s.ctx, unknownID, []string{"cartesia", "elevenlabs", "fish"}))
+	// Inside rememberFor, a voice never seen as found still leaves everyone in without a second lookup.
+	s.Empty(s.catalogue.Unvouched(s.ctx, unknownID, []string{"cartesia", "elevenlabs", "fish"}))
+	s.Equal(1, finder.lookups)
 }
 
 func (s *CatalogueSuite) TestWithoutAProviderThatLooksVoicesUpNobodyIsAskedOrLeftOut() {

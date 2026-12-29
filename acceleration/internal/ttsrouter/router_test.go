@@ -366,9 +366,10 @@ func (s *TTSRouterSuite) TestAPriorityListIsTriedInTheOrderItWasWritten() {
 		"a caller who wrote an order wants the second name only once the first is down")
 }
 
-// sarahOnly is an ElevenLabs library that lists Sarah and has no other voice, and counts
-// the lookups it was asked for. With err set, a lookup fails rather than answering.
+// sarahOnly is an ElevenLabs library that lists Sarah and any extra voices in exists, and
+// counts the lookups it was asked for. With err set, a lookup fails rather than answering.
 type sarahOnly struct {
+	exists  map[string]bool
 	lookups *int
 	err     error
 }
@@ -381,11 +382,11 @@ func (sarahOnly) Preview(context.Context, string) (voices.Speech, error) {
 	return voices.Speech{}, nil
 }
 
-func (l sarahOnly) Exists(context.Context, string) (bool, error) {
+func (l sarahOnly) Exists(_ context.Context, id string) (bool, error) {
 	if l.lookups != nil {
 		*l.lookups++
 	}
-	return false, l.err
+	return l.exists[id], l.err
 }
 
 // Shaped is ElevenLabs' own rule.
@@ -537,6 +538,93 @@ func (s *TTSRouterSuite) TestAShortcutSpeaksAVoiceElevenLabsHasOnElevenLabs() {
 	s.T().Cleanup(func() { _ = session.Close() })
 
 	s.Equal("elevenlabs/eleven_v4", session.Provider()+"/"+session.Model())
+}
+
+func (s *TTSRouterSuite) TestVoiceLossHandoverWithAnElevenLabsVoiceNeverSendsItToAnotherVendor() {
+	const sharedVoice = "cVOjvbxC2c4mOyGcx3AH"
+	for _, tc := range []struct {
+		name   string
+		voice  string
+		failed []string
+		want   string
+	}{
+		{
+			name:   "listed voice hands over to another elevenlabs model, not inworld",
+			voice:  "EXAVITQu4vr4xnSDxMaL",
+			failed: []string{"elevenlabs/eleven_v4"},
+			want:   "elevenlabs/eleven_v4_turbo",
+		},
+		{
+			name:   "voice library id hands over to another elevenlabs model, not inworld",
+			voice:  sharedVoice,
+			failed: []string{"elevenlabs/eleven_v4"},
+			want:   "elevenlabs/eleven_v4_turbo",
+		},
+		{
+			name:   "all elevenlabs models failed still reopens elevenlabs rather than inworld",
+			voice:  sharedVoice,
+			failed: []string{"elevenlabs/eleven_v4", "elevenlabs/eleven_v4_turbo"},
+			want:   "elevenlabs/eleven_v4",
+		},
+	} {
+		s.Run(tc.name, func() {
+			var built []routing.Spec
+			router := s.newStubbedRouterResolving(&built,
+				vendorVoices(sarahOnly{exists: map[string]bool{sharedVoice: true}}, stockVoices[0], stockVoices[1]))
+
+			session, err := router.Start(s.ctx, Request{
+				CustomerID: "acme",
+				Target:     "tts-quality",
+				Voice:      tc.voice,
+				Failed:     tc.failed,
+			})
+			s.Require().NoError(err)
+			s.T().Cleanup(func() { _ = session.Close() })
+
+			s.Equal(tc.want, session.Provider()+"/"+session.Model())
+			s.Require().Len(built, 1)
+			s.Equal(tc.voice, built[0].Voice)
+		})
+	}
+}
+
+func (s *TTSRouterSuite) TestAFastShortcutWithAnElevenLabsVoiceSkipsOtherVendors() {
+	var built []routing.Spec
+	router := s.newStubbedRouterResolving(&built, vendorVoices(sarahOnly{}, stockVoices[0], stockVoices[1]))
+
+	session, err := router.Start(s.ctx, Request{
+		CustomerID: "acme",
+		Target:     "tts-fast",
+		Voice:      "EXAVITQu4vr4xnSDxMaL",
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = session.Close() })
+
+	s.Equal("elevenlabs", session.Provider())
+	s.Require().Len(built, 1)
+	s.Equal("EXAVITQu4vr4xnSDxMaL", built[0].Voice)
+}
+
+func (s *TTSRouterSuite) TestVoiceLossHandoverStillUsesAnotherVendorThatSetItsOwnOverwriteVoice() {
+	var built []routing.Spec
+	router := s.newStubbedRouterResolving(&built, vendorVoices(sarahOnly{}, stockVoices[0], stockVoices[1]))
+
+	session, err := router.Start(s.ctx, Request{
+		CustomerID: "acme",
+		Target:     "tts-quality",
+		Voice:      "EXAVITQu4vr4xnSDxMaL",
+		Failed:     []string{"elevenlabs/eleven_v4"},
+		Options: options.TTS{
+			Overwrites: map[string]json.RawMessage{"inworld": json.RawMessage(`{"voice_id":"Ashley"}`)},
+		},
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = session.Close() })
+
+	s.Equal("inworld", session.Provider())
+	s.Require().Len(built, 1)
+	s.Equal("EXAVITQu4vr4xnSDxMaL", built[0].Voice)
+	s.JSONEq(`{"voice_id":"Ashley"}`, string(built[0].TTS.Overwrites["inworld"]))
 }
 
 func (s *TTSRouterSuite) TestAVoiceNoCandidateCanLookUpGoesWhereItAlwaysWent() {

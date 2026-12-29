@@ -231,6 +231,19 @@ func (c *Catalogue) Preview(ctx context.Context, provider, id string) (Speech, e
 	return lister.Preview(ctx, id)
 }
 
+// voiceVerdict is what a Finder answered about whether it holds a voice id.
+type voiceVerdict uint8
+
+const (
+	// voiceUnknown means the provider does not look voices up, the id is not shaped like its
+	// ids, or the lookup could not be completed.
+	voiceUnknown voiceVerdict = iota
+	// voiceFound means the provider confirmed it holds the voice (in its listing or Exists).
+	voiceFound
+	// voiceMissing means the provider confirmed it has no such voice.
+	voiceMissing
+)
+
 // Check refuses a voice its provider says it does not have, naming the closest voice in
 // that provider's library so the caller can see what they meant.
 //
@@ -239,14 +252,22 @@ func (c *Catalogue) Preview(ctx context.Context, provider, id string) (Speech, e
 // always went, because refusing a voice that may exist is worse than the first line
 // failing. A provider with no library, or one that cannot look a voice up, is not checked.
 func (c *Catalogue) Check(ctx context.Context, provider, id string) error {
+	_, err := c.vet(ctx, provider, id)
+	return err
+}
+
+func (c *Catalogue) vet(ctx context.Context, provider, id string) (voiceVerdict, error) {
 	key := provider + "/" + id
 	c.mu.Lock()
 	lister, ok := c.listers[provider]
 	found, seen := c.found[key]
 	c.mu.Unlock()
 	finder, finds := lister.(Finder)
-	if !ok || !finds || (seen && c.now().Sub(found) < libraryTTL) {
-		return nil
+	if !ok || !finds {
+		return voiceUnknown, nil
+	}
+	if seen && c.now().Sub(found) < libraryTTL {
+		return voiceFound, nil
 	}
 
 	ctx, cancel := context.WithTimeoutCause(ctx, c.lookup, errLookupTimeout)
@@ -254,7 +275,7 @@ func (c *Catalogue) Check(ctx context.Context, provider, id string) error {
 	// An unreadable listing only costs the suggestion: the lookup still answers.
 	library, _ := c.listOne(ctx, provider, lister)
 	if slices.ContainsFunc(library, func(voice Library) bool { return voice.ID == id }) {
-		return nil
+		return voiceFound, nil
 	}
 
 	c.mu.Lock()
@@ -262,17 +283,20 @@ func (c *Catalogue) Check(ctx context.Context, provider, id string) error {
 	failure, failed := c.unfound[provider]
 	c.mu.Unlock()
 	if refused && c.now().Sub(refusal.at) < rememberFor {
-		return refusal.err
+		return voiceMissing, refusal.err
 	}
 	if failed && c.now().Sub(failure.at) < rememberFor {
-		return nil
+		if seen {
+			return voiceFound, nil
+		}
+		return voiceUnknown, nil
 	}
 
 	exists, err := finder.Exists(ctx, id)
 	if err != nil {
 		if errors.Is(err, errNotAVoiceID) || callerGaveUp(ctx) {
 			// The caller gave up (canceled, or its own deadline passed); the vendor did not fail.
-			return nil
+			return voiceUnknown, nil
 		}
 		// The voice goes through unchecked, and nothing else shows that the check is off.
 		c.logger.Warn("could not look a voice up at its provider, letting it through",
@@ -280,13 +304,17 @@ func (c *Catalogue) Check(ctx context.Context, provider, id string) error {
 		c.mu.Lock()
 		c.unfound[provider] = missed{err: err, at: c.now()}
 		c.mu.Unlock()
-		return nil
+		if seen {
+			return voiceFound, nil
+		}
+		return voiceUnknown, nil
 	}
 	if exists {
 		c.mu.Lock()
 		c.found[key] = c.now()
+		delete(c.missing, key)
 		c.mu.Unlock()
-		return nil
+		return voiceFound, nil
 	}
 
 	message := fmt.Errorf("the provider %q has no voice with ID %q", provider, quote.Value(id))
@@ -299,23 +327,49 @@ func (c *Catalogue) Check(ctx context.Context, provider, id string) error {
 	}
 	refusal = missed{err: stack.Wrap(message), at: c.now()}
 	c.mu.Lock()
+	delete(c.found, key)
 	c.missing[key] = refusal
 	c.mu.Unlock()
-	return refusal.err
+	return voiceMissing, refusal.err
 }
 
-// Unvouched names, out of providers, the ones a voice may not be handed: once a provider
-// that looks voices up says it has no such voice, every other one whose own listing does
-// not hold that id. Only a voice shaped like that provider's ids is looked up here (vets),
-// so a name or another vendor's id costs no lookup. A listed name does not vouch, since
-// Cartesia's and Inworld's voices are spoken by id. A provider that looks voices up is
-// never named, since Check refuses the voice there itself, naming the closest. When none
-// refuses, because none looks the voice up or the lookup failed, nobody is named and the
-// voice goes where it always went.
+// Unvouched names, out of providers, the ones a voice may not be handed.
+//
+// Only a voice shaped like a Finder's ids is looked up here (vets), so a name or another
+// vendor's id costs no lookup. Once a Finder confirms it holds the voice, every other
+// provider is unvouched: a voice id belonging to that vendor must not be handed to another
+// vendor on failover or voice-loss handover. Once a Finder says it has no such voice (and
+// none holds it), every non-Finder whose own listing does not hold that id is unvouched; a
+// listed name does not vouch, since Cartesia's and Inworld's voices are spoken by id, and
+// the refusing Finder stays in so Check refuses the voice there itself, naming the closest.
+// When no Finder answers — because none looks the voice up or the lookup failed — nobody is
+// named and the voice goes where it always went.
 func (c *Catalogue) Unvouched(ctx context.Context, voice string, providers []string) []string {
-	if !slices.ContainsFunc(providers, func(provider string) bool {
-		return c.vets(provider, voice) && c.Check(ctx, provider, voice) != nil
-	}) {
+	var (
+		owners  []string
+		refused bool
+	)
+	for _, provider := range providers {
+		if !c.vets(provider, voice) {
+			continue
+		}
+		switch verdict, _ := c.vet(ctx, provider, voice); verdict {
+		case voiceFound:
+			owners = append(owners, provider)
+		case voiceMissing:
+			refused = true
+		}
+	}
+	if len(owners) > 0 {
+		var unvouched []string
+		for _, provider := range providers {
+			if !slices.Contains(owners, provider) {
+				unvouched = append(unvouched, provider)
+			}
+		}
+		return unvouched
+	}
+	if !refused {
 		return nil
 	}
 	var unvouched []string

@@ -90,9 +90,10 @@ type VoiceResolver interface {
 
 // VoiceVetter is a VoiceResolver asked once per request, before any candidate is tried,
 // which providers may not be handed the voice as asked. A provider that cannot look a voice
-// up takes any id and fails on the first line spoken, so once one that can says the voice
-// does not exist, the others may take it only if their own library vouches for it. Asking
-// before the first candidate is what keeps the answer the same in whatever order health
+// up takes any id and fails on the first line spoken, so once one that can confirms the
+// voice is its own, every other provider is left out, and once one says the voice does not
+// exist, the others may take it only if their own library vouches for it. Asking before the
+// first candidate is what keeps the answer the same in whatever order health or Failed
 // ranked them. A provider it names is left out; a provider it never names refuses the voice
 // itself, in ResolveVoice.
 type VoiceVetter interface {

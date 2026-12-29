@@ -773,7 +773,7 @@ func (s *WhatsAppChannelSuite) TestAPhotoAloneStreamChatWillNotStoreIsNotWritten
 	s.Contains(s.logged.String(), `level=WARN msg="an inbound message that is only files none of which could be stored is not written or answered" connector=whatsapp`)
 }
 
-// An attempt whose write Stream Chat already holds (alreadyWritten) hands the model the photo
+// An attempt whose write Stream Chat already holds (conversation.AlreadyWritten) hands the model the photo
 // this attempt uploaded: the refusal carries no message, and the rebuilt one never has Meta's
 // URLs, which only the token reads.
 func (s *WhatsAppChannelSuite) TestAPhotoStreamChatAlreadyHoldsReachesTheModelFromItsUpload() {

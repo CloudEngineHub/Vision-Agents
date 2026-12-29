@@ -7,11 +7,11 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
-	"strings"
 	"time"
 
 	getstream "github.com/GetStream/getstream-go/v5"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/eventforward"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -300,11 +300,11 @@ func (b *Bridge) writeQueued(ctx context.Context, message store.ChannelInbound) 
 	// Stream Chat refusing the write as already done answers no message, so writeInto
 	// rebuilds it.
 	written, err := b.writeInto(ctx, target, thread, inbound, id, uploaded)
-	if err != nil && !alreadyWritten(err) {
+	if err != nil && !conversation.AlreadyWritten(err) {
 		return err
 	}
 	log.Info("an inbound message is written into its thread channel", "message", id)
-	if err := b.cards.Write(ctx, opened); err != nil && !alreadyWritten(err) {
+	if err := b.cards.Write(ctx, opened); err != nil && !conversation.AlreadyWritten(err) {
 		log.Error("could not write the episode card of a thread", "error", err)
 	}
 	if b.answer == nil {
@@ -358,7 +358,7 @@ func (b *Bridge) forwardUnanswered(message store.ChannelInbound) func(context.Co
 
 // inboundMessageID is the Stream message id of a queued message: the thread channel's id and
 // the provider's id for the message, so the provider's id is one message in its thread and a
-// second write of it is refused (alreadyWritten). Stream Chat keeps a message id unique in the
+// second write of it is refused (conversation.AlreadyWritten). Stream Chat keeps a message id unique in the
 // whole app, so the thread channel is part of it. A provider id longer than maxMessageID
 // leaves room for, or with a character Stream Chat was not tried with, is its SHA-256 in hex
 // after «=», which no readable id holds: «thread-<uuid>=<64 hex>» is 108 characters.
@@ -377,15 +377,4 @@ func refusedForGood(err error) bool {
 	var refused *getstream.StreamError
 	return errors.As(err, &refused) && refused.StatusCode >= http.StatusBadRequest &&
 		refused.StatusCode < http.StatusInternalServerError && refused.StatusCode != http.StatusTooManyRequests
-}
-
-// alreadyWritten is whether Stream Chat refused a message because it already holds one with its
-// id: a write repeated after an attempt whose answer was lost. Stream Chat answers it with HTTP
-// 400, code 4 and «a message with ID <id> already exists» (a second SendMessage with the same id
-// on the staging app, 2026-10-27 23:49 UTC). Code 4 alone is any input Stream refuses, so the
-// text decides.
-func alreadyWritten(err error) bool {
-	var refused *getstream.StreamError
-	return errors.As(err, &refused) && refused.StatusCode == http.StatusBadRequest && refused.Code == 4 &&
-		strings.Contains(refused.Message, "a message with ID ") && strings.Contains(refused.Message, " already exists")
 }

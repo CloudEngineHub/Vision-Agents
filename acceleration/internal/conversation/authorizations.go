@@ -165,7 +165,11 @@ func (c *Conversation) MarkTemplateUnconfirmed(reply TemplateReply) error {
 	}
 	c.save()
 	c.mu.Unlock()
-	if !c.flush() {
+	stored := c.flush()
+	c.mu.Lock()
+	stored = stored && !c.lost[reply.message]
+	c.mu.Unlock()
+	if !stored {
 		c.MarkTemplateNotSent(reply)
 		return stack.Wrap(errors.New("conversation: Stream did not save the mark, so the template was not sent"))
 	}

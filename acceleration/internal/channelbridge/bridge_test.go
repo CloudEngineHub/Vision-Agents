@@ -333,8 +333,8 @@ func (s *BridgeSuite) TestADuplicateMessageIDIsAlreadyWritten() {
 	duplicate := &getstream.StreamError{StatusCode: http.StatusBadRequest, Code: 4,
 		Message: `SendMessage failed with error: "a message with ID thread-1-m already exists"`}
 
-	s.True(alreadyWritten(duplicate))
-	s.True(alreadyWritten(stack.Wrap(fmt.Errorf("omnichannel: write the card: %w", duplicate))))
+	s.True(conversation.AlreadyWritten(duplicate))
+	s.True(conversation.AlreadyWritten(stack.Wrap(fmt.Errorf("omnichannel: write the card: %w", duplicate))))
 }
 
 // Every other refusal, and the same words in an error Stream Chat did not send, is a failure.
@@ -348,7 +348,7 @@ func (s *BridgeSuite) TestAnyOtherRefusalIsNotAlreadyWritten() {
 		"no message id":    &getstream.StreamError{StatusCode: http.StatusBadRequest, Code: 4, Message: "a message with ID m"},
 		"not from Stream":  errors.New("a message with ID m already exists"),
 	} {
-		s.False(alreadyWritten(err), name)
+		s.False(conversation.AlreadyWritten(err), name)
 	}
 }
 

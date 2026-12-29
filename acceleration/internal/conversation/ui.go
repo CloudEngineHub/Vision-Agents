@@ -192,8 +192,8 @@ func FitVoiceUI(set map[string]any, own ...string) []string {
 // fitUI leaves a reply's UI out of what a write sets when it would take the message's custom
 // data over maxMessageCustom, measured as Stream receives it: as JSON, escaping included, beside
 // everything else the write sets but own, the message's own fields. Stream refuses such a write,
-// and a refused write stays at the front of the queue, holding back every write after it, so a
-// UI too large to carry leaves the reply its words. It reports whether it left the UI out.
+// and a write refused for good is given up (refusedForGood), so a UI too large to carry leaves the
+// reply its words. It reports whether it left the UI out.
 func fitUI(set map[string]any, own ...string) bool {
 	if _, ok := set["ai_ui"]; !ok {
 		return false

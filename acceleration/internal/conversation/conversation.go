@@ -248,6 +248,63 @@ func ValidAuthor(id string) bool { return validAuthorID.MatchString(id) }
 // maxCommandText is the most text one command carries, in bytes.
 const maxCommandText = 1024 * 1024
 
+const (
+	// maxMessageText is the most text Stream stores in a message of an agent channel, in
+	// characters. It answers a longer one with success and does not store it.
+	maxMessageText = 50000
+	// maxMessageWrite is the most a write's text and what is set beside it may take, as JSON.
+	// Stream refuses a request over 100 KB, and the rest is left for the request's other fields.
+	maxMessageWrite = 96 << 10
+	// shortText is a text of so few bytes that it fits beside anything a write sets: a byte takes at
+	// most six in JSON, and what is beside it takes less than 64 KB (maxMessageCustom and
+	// maxAttachmentBytes).
+	shortText = (maxMessageWrite - 64<<10) / 6
+	// textTrimmed ends a text cut to fit (fitText).
+	textTrimmed = "\n\n[message trimmed]"
+)
+
+// fitText is text cut to what Stream takes in one message with beside, the rest of what the write
+// sets, measured as Stream receives it: as JSON, escaping included. Every live update of a reply
+// calls it, so it reads the text once and marshals none of it.
+func fitText(text string, beside any) string {
+	if len(text) <= shortText {
+		return text
+	}
+	encoded, _ := json.Marshal(beside)
+	room := maxMessageWrite - len(encoded) - len(`""`)
+	// The mark's two line breaks take two bytes each.
+	cutRoom, cutRunes := room-len(textTrimmed)-2, maxMessageText-utf8.RuneCountInString(textTrimmed)
+	cut, size, runes := 0, 0, 0
+	for at := 0; at < len(text); {
+		r, width := utf8.DecodeRuneInString(text[at:])
+		size += jsonSize(r)
+		runes++
+		at += width
+		if size > room || runes > maxMessageText {
+			return text[:cut] + textTrimmed
+		}
+		if size <= cutRoom && runes <= cutRunes {
+			cut = at
+		}
+	}
+	return text
+}
+
+// jsonSize is how many bytes json.Marshal writes for r. It writes a byte that is not UTF-8 as
+// utf8.RuneError.
+func jsonSize(r rune) int {
+	switch r {
+	case '"', '\\', '\b', '\f', '\n', '\r', '\t':
+		return 2
+	case '<', '>', '&', '\u2028', '\u2029':
+		return 6
+	}
+	if r < ' ' {
+		return 6
+	}
+	return utf8.RuneLen(r)
+}
+
 var errInvalidCommand = invalid(errors.New("request_id must have 1 to 128 characters of A-Z, a-z, 0-9, _ and -, and the text must be 1 MiB or smaller"))
 
 var validCommandID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
@@ -344,8 +401,10 @@ type Conversation struct {
 	stopping bool
 	turns    map[string]string
 	created  map[string]bool
-	emit     func(Updated)
-	dirty    bool
+	// lost are the messages whose latest stored write Stream refused for good (refusedForGood).
+	lost  map[string]bool
+	emit  func(Updated)
+	dirty bool
 	// tools describes the caller's tools for this session: which a person's device runs,
 	// and which ask a person first.
 	tools map[string]ToolDisplay
@@ -773,7 +832,7 @@ func (s *Service) opens(key known) func() {
 	}
 }
 func (s *Service) make(ctx context.Context, d ledger) *Conversation {
-	c := &Conversation{ctx: context.WithoutCancel(ctx), service: s, data: d, turns: map[string]string{}, created: map[string]bool{}, hidden: map[string]bool{}, stopped: make(chan struct{}), done: make(chan struct{})}
+	c := &Conversation{ctx: context.WithoutCancel(ctx), service: s, data: d, turns: map[string]string{}, created: map[string]bool{}, lost: map[string]bool{}, hidden: map[string]bool{}, stopped: make(chan struct{}), done: make(chan struct{})}
 	s.all[known{d.Customer, d.CID}] = c
 	go c.run()
 	return c
@@ -2580,8 +2639,7 @@ func (c *Conversation) enqueue(m Message, create bool) {
 	m.Files = append([]sandbox.Attachment{}, m.Files...)
 	m.UI = maps.Clone(m.UI)
 	m.ConnectorAuthorizations = append([]ConnectorAuthorization{}, m.ConnectorAuthorizations...)
-	// A write of a message a branch switch hid would be refused by Chat, and hold every write
-	// after it.
+	// A write of a message a branch switch hid would be refused by Chat.
 	if c.hidden[m.ID] {
 		return
 	}
@@ -2648,7 +2706,14 @@ func (c *Conversation) sendWith(ctx context.Context, client *getstream.Stream, o
 		return err
 	}
 	runtime := runtimeOf(wire)
-	fields := map[string]any{"text": text, "generating": m.FinishedAt == nil, "support_message": metadata, "support_runtime": runtime}
+	// fit is the text cut to what Stream takes beside what else the write sets. The answer's start
+	// moves with the cut, since a message whose answer starts past its text is not read back.
+	fit := func(beside ...any) string {
+		kept := fitText(text, beside)
+		runtime.AnswerStart = min(runtime.AnswerStart, utf8.RuneCountInString(kept))
+		return kept
+	}
+	fields := map[string]any{"generating": m.FinishedAt == nil, "support_message": metadata, "support_runtime": runtime}
 	SetSource(fields, SourceAgent)
 	if ui != nil {
 		fields["ai_ui"] = ui
@@ -2702,9 +2767,12 @@ func (c *Conversation) sendWith(ctx context.Context, client *getstream.Stream, o
 			custom["ai_generated"] = true
 		}
 		fitUI(custom)
+		files := chatFileAttachments(m.Files, m.Role == "user")
+		text = fit(custom, files)
+		custom["support_runtime"] = runtime
 		channelType, id := channelOf(c.data.CID)
 		_, err := client.Chat().SendMessage(ctx, channelType, id, &getstream.SendMessageRequest{Message: getstream.MessageRequest{
-			ID: &m.ID, UserID: &user, Text: &text, Custom: custom, Attachments: chatFileAttachments(m.Files, m.Role == "user"),
+			ID: &m.ID, UserID: &user, Text: &text, Custom: custom, Attachments: files,
 		}, SkipEnrichUrl: skipEnrich})
 		if err != nil && ctx.Err() == nil {
 			existing, readErr := client.Chat().GetMessage(ctx, m.ID, &getstream.GetMessageRequest{})
@@ -2714,17 +2782,25 @@ func (c *Conversation) sendWith(ctx context.Context, client *getstream.Stream, o
 					return nil
 				}
 			}
+			// Whether the message Stream holds is this one is not known until it is read, so the
+			// read's failure decides whether the write is tried again.
+			if readErr != nil && AlreadyWritten(err) {
+				return stack.Wrap(readErr)
+			}
 		}
 		return err
 	}
+	if ephemeral && op.reasoning != nil {
+		fields["reasoning"] = op.reasoning
+	}
+	unset := uiUnset(fields)
+	fields["text"] = fit(fields)
+	fields["support_runtime"] = runtime
 	if ephemeral {
-		if op.reasoning != nil {
-			fields["reasoning"] = op.reasoning
-		}
-		_, err := client.Chat().EphemeralMessageUpdate(ctx, m.ID, &getstream.EphemeralMessageUpdateRequest{UserID: &user, Set: fields, Unset: uiUnset(fields), SkipEnrichUrl: skipEnrich})
+		_, err := client.Chat().EphemeralMessageUpdate(ctx, m.ID, &getstream.EphemeralMessageUpdateRequest{UserID: &user, Set: fields, Unset: unset, SkipEnrichUrl: skipEnrich})
 		return err
 	}
-	_, err = client.Chat().UpdateMessagePartial(ctx, m.ID, &getstream.UpdateMessagePartialRequest{UserID: &user, Set: fields, Unset: uiUnset(fields), SkipEnrichUrl: skipEnrich})
+	_, err = client.Chat().UpdateMessagePartial(ctx, m.ID, &getstream.UpdateMessagePartialRequest{UserID: &user, Set: fields, Unset: unset, SkipEnrichUrl: skipEnrich})
 	return err
 }
 
@@ -2781,8 +2857,43 @@ func (c *Conversation) dropLocked(ids map[string]bool) {
 	c.data.Pending = slices.DeleteFunc(c.data.Pending, func(op operation) bool { return ids[op.Message.ID] })
 }
 
+// Stream Chat's error codes for an app, or its Chat product, that is suspended. It answers them with
+// a 403.
+const (
+	chatAppSuspended     = 99
+	chatProductSuspended = 107
+)
+
+// refusedForGood is whether Stream refused a write for what the write is, so the same write is
+// refused every time: a 4xx, such as one too large, by a banned author or about a message Stream
+// does not have. A refused credential (401), a suspended app, a timeout (408) and a rate limit (429)
+// refuse any write and can pass, so the write is tried again.
+func refusedForGood(err error) bool {
+	refused, ok := errors.AsType[*getstream.StreamError](err)
+	if !ok || refused.StatusCode < http.StatusBadRequest || refused.StatusCode >= http.StatusInternalServerError {
+		return false
+	}
+	switch refused.StatusCode {
+	case http.StatusUnauthorized, http.StatusRequestTimeout, http.StatusTooManyRequests:
+		return false
+	}
+	return refused.Code != chatAppSuspended && refused.Code != chatProductSuspended
+}
+
+// AlreadyWritten is whether Stream Chat refused a message because it already holds one with its
+// id: a write repeated after an attempt whose answer was lost. Stream Chat answers it with HTTP
+// 400, code 4 and «a message with ID <id> already exists» (a second SendMessage with the same id
+// on the staging app, 2026-10-27 23:49 UTC). Code 4 alone is any input Stream refuses, so the
+// text decides.
+func AlreadyWritten(err error) bool {
+	refused, ok := errors.AsType[*getstream.StreamError](err)
+	return ok && refused.StatusCode == http.StatusBadRequest && refused.Code == 4 &&
+		strings.Contains(refused.Message, "a message with ID ") && strings.Contains(refused.Message, " already exists")
+}
+
 // flushOne writes the head of Pending to Stream and takes it off, and says whether there was
-// one, and the finished reply it stored, if it did (OnFinishedReply). Call it with sendMu held.
+// one, and the finished reply it stored, if it did (OnFinishedReply). A write Stream refuses for
+// good is taken off too. Call it with sendMu held.
 func (c *Conversation) flushOne() (bool, *FinishedReply, error) {
 	c.mu.Lock()
 	if len(c.data.Pending) == 0 {
@@ -2811,6 +2922,23 @@ func (c *Conversation) flushOne() (bool, *FinishedReply, error) {
 			"app_id", c.data.Customer, "cid", c.data.CID, "stream_app", c.data.StreamApp)
 		c.parkedUntil = time.Time{}
 	}
+	if refusedForGood(err) {
+		// The write is given up, since sent again it is refused again and holds back every write
+		// after it.
+		c.service.logger.Warn("gave up a write Stream Chat refused for good; the conversation is missing it",
+			"app_id", c.data.Customer, "cid", c.data.CID, "message", op.Message.ID, "error", err)
+		c.data.Pending = c.data.Pending[1:]
+		c.lost[op.Message.ID] = true
+		if c.data.Current != nil && c.data.Current.ID == op.Message.ID {
+			c.data.Current.Error = fmt.Sprintf("the message with ID %q is not saved", op.Message.ID)
+			if c.created[op.Message.ID] {
+				c.data.Current.Error = fmt.Sprintf("the message with ID %q is saved without its latest changes", op.Message.ID)
+			}
+			c.publish(*c.data.Current)
+		}
+		c.mu.Unlock()
+		return true, nil, nil
+	}
 	if err != nil {
 		// An app out of reach keeps every write held and waits, rather than having
 		// them delivered anywhere else.
@@ -2825,6 +2953,7 @@ func (c *Conversation) flushOne() (bool, *FinishedReply, error) {
 		return true, nil, err
 	}
 	c.data.Pending = c.data.Pending[1:]
+	delete(c.lost, op.Message.ID)
 	if op.Create {
 		c.created[op.Message.ID] = true
 	}

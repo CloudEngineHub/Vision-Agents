@@ -1128,7 +1128,7 @@ func uploads(media []core.Media) []getstream.Attachment {
 
 // writeInto writes message into its thread channel as its author under the Stream message id
 // id, with its photos at a URL and uploaded, the attachments upload stored. When Stream Chat
-// refuses the write as already done (alreadyWritten), that refusal carries no message, so the
+// refuses the write as already done (conversation.AlreadyWritten), that refusal carries no message, so the
 // message is rebuilt as written and returned with the error: with the row's uploads,
 // never a provider's URL that needs the connection's credential.
 func (b *Bridge) writeInto(ctx context.Context, target streamThread, thread store.ChannelThread, message core.InboundMessage, id string, uploaded []getstream.Attachment) (Written, error) {
@@ -1138,7 +1138,7 @@ func (b *Bridge) writeInto(ctx context.Context, target streamThread, thread stor
 	request := getstream.MessageRequest{ID: &id, Text: &message.Text, UserID: &target.author, Attachments: attachments,
 		Custom: map[string]any{BridgedField: true}}
 	sent, err := target.client.Chat().SendMessage(ctx, chatlog.ChannelType, thread.ChannelID, &getstream.SendMessageRequest{Message: request})
-	if alreadyWritten(err) {
+	if conversation.AlreadyWritten(err) {
 		return Written{ID: id, Text: message.Text, Author: target.author, Attachments: attachments}, err
 	}
 	if err != nil {

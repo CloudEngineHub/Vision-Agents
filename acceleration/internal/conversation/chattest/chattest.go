@@ -83,8 +83,23 @@ type store struct {
 	uploads []Upload
 	// events are the events sent to each channel, by channel id, in the order they came.
 	events map[string][]map[string]any
+	// retentionRules holds inactive-channels-by-type rules per api key and channel type.
+	retentionRules map[string]map[string]int
+	// retentionReqs records every retention policy request served.
+	retentionReqs []RetentionRequest
 	// rewind is what the channel rewind endpoint holds and is steered by; see rewind.go.
 	rewind rewindState
+}
+
+// RetentionRequest is one call to Stream Chat's retention_policy endpoints.
+type RetentionRequest struct {
+	Method           string
+	Path             string
+	APIKey           string
+	Policy           string
+	ChannelType      string
+	MaxAgeHours      int
+	SkipNotification bool
 }
 
 // Upload is one file stored on a channel: the channel's type and id, which endpoint took it
@@ -160,7 +175,8 @@ func NewServer(t *testing.T) *Server {
 		channels: map[string]map[string]any{}, messages: map[string]map[string]any{},
 		users: map[string]map[string]any{}, trunks: map[string]map[string]any{},
 		rules: map[string]map[string]any{}, calls: map[string][]Participant{}, callMembers: map[string][]string{}, made: map[string]map[string]any{}, hooks: map[string][]json.RawMessage{},
-		updates: map[string][]json.RawMessage{}, events: map[string][]map[string]any{}, now: time.Now,
+		updates: map[string][]json.RawMessage{}, events: map[string][]map[string]any{},
+		retentionRules: map[string]map[string]int{}, now: time.Now,
 		app: App{ID: 1, ChannelTypes: map[string]map[string][]string{"agent": safeGrants}, CallTypes: []string{"agent"}},
 	}
 	server := httptest.NewServer(http.HandlerFunc(db.serve))
@@ -224,6 +240,25 @@ func (s *Server) SetApp(app App) {
 	s.db.mu.Lock()
 	defer s.db.mu.Unlock()
 	s.db.app = app
+}
+
+// AgentRetentionRule returns the stored inactive-channels-by-type max_age_hours for channel
+// type "agent" on the app identified by apiKey (or the server's default key when apiKey is empty).
+func (s *Server) AgentRetentionRule(apiKey string) (int, bool) {
+	s.db.mu.Lock()
+	defer s.db.mu.Unlock()
+	if apiKey == "" {
+		apiKey = s.Key
+	}
+	hours, ok := s.db.retentionRules[apiKey]["agent"]
+	return hours, ok
+}
+
+// RetentionRequests returns every retention policy request served so far, in order.
+func (s *Server) RetentionRequests() []RetentionRequest {
+	s.db.mu.Lock()
+	defer s.db.mu.Unlock()
+	return slices.Clone(s.db.retentionReqs)
 }
 
 // SetAppFor says what the app is when asked with one api key, so one server can stand in
@@ -943,6 +978,55 @@ func (db *store) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			db.hooks[r.URL.Query().Get("api_key")] = hooks
+		}
+	case strings.HasSuffix(r.URL.Path, "/retention_policy") && r.Method == http.MethodGet:
+		apiKey := r.URL.Query().Get("api_key")
+		db.retentionReqs = append(db.retentionReqs, RetentionRequest{
+			Method: r.Method, Path: r.URL.Path, APIKey: apiKey,
+		})
+		rules := []map[string]any{}
+		for _, chType := range slices.Sorted(maps.Keys(db.retentionRules[apiKey])) {
+			rules = append(rules, map[string]any{
+				"channel_type":  chType,
+				"max_age_hours": db.retentionRules[apiKey][chType],
+			})
+		}
+		result["channel_type_rules"] = rules
+	case strings.HasSuffix(r.URL.Path, "/retention_policy") && r.Method == http.MethodPost:
+		apiKey := r.URL.Query().Get("api_key")
+		policyName, _ := body["policy"].(string)
+		channelType, _ := body["channel_type"].(string)
+		maxAgeHoursFloat, _ := body["max_age_hours"].(float64)
+		maxAgeHours := int(maxAgeHoursFloat)
+		skipNotification, _ := body["skip_notification"].(bool)
+		db.retentionReqs = append(db.retentionReqs, RetentionRequest{
+			Method:           r.Method,
+			Path:             r.URL.Path,
+			APIKey:           apiKey,
+			Policy:           policyName,
+			ChannelType:      channelType,
+			MaxAgeHours:      maxAgeHours,
+			SkipNotification: skipNotification,
+		})
+		if policyName == "inactive-channels-by-type" && channelType != "" {
+			if db.retentionRules[apiKey] == nil {
+				db.retentionRules[apiKey] = map[string]int{}
+			}
+			db.retentionRules[apiKey][channelType] = maxAgeHours
+		}
+	case strings.HasSuffix(r.URL.Path, "/retention_policy/delete") && r.Method == http.MethodPost:
+		apiKey := r.URL.Query().Get("api_key")
+		policyName, _ := body["policy"].(string)
+		channelType, _ := body["channel_type"].(string)
+		db.retentionReqs = append(db.retentionReqs, RetentionRequest{
+			Method:      r.Method,
+			Path:        r.URL.Path,
+			APIKey:      apiKey,
+			Policy:      policyName,
+			ChannelType: channelType,
+		})
+		if policyName == "inactive-channels-by-type" && channelType != "" {
+			delete(db.retentionRules[apiKey], channelType)
 		}
 	case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/channeltypes/"):
 		name := parts[len(parts)-1]

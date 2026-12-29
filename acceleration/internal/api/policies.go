@@ -348,6 +348,14 @@ func (s *Server) savePolicy(ctx context.Context, scope store.PolicyScope, id str
 		ResourceType: store.AuditPolicy, ResourceID: id, ResourceName: string(scope),
 		Action: store.AuditUpdated, Changes: auditDiff(before, document),
 	})
+	if before.ConversationRetention != document.ConversationRetention {
+		switch scope {
+		case store.ScopeApp:
+			s.syncChatRetentionForApp(ctx, id)
+		case store.ScopeOrganization:
+			s.syncChatRetentionForOrg(ctx, id, auditedAs)
+		}
+	}
 	return s.loadPolicy(ctx, scope, id)
 }
 

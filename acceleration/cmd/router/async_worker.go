@@ -246,6 +246,9 @@ func registerAsyncTasks(reg *tasks.Registry, deps asyncTaskDeps) {
 		}
 		if deps.server != nil {
 			srv := deps.server
+			maint.SyncChatRetention = func(ctx context.Context) error {
+				return srv.SyncAllChatRetention(ctx)
+			}
 			maint.DrainLegacyChatInbound = func(ctx context.Context) error {
 				return srv.DrainLegacyChatInbound(ctx)
 			}

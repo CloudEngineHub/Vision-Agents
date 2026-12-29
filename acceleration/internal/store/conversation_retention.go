@@ -1079,3 +1079,34 @@ func (s *Store) pruneChannelTurns(ctx context.Context, cutoff time.Time, batchSi
 	}
 	return total, nil
 }
+
+// EffectiveConversationRetention returns customerID's effective conversation_retention window
+// and whether retention pruning is enabled, combining its organization and app policies (with
+// the 90-day default when neither sets a value).
+func (s *Store) EffectiveConversationRetention(ctx context.Context, customerID string) (time.Duration, bool, error) {
+	policies, err := s.Policies.OfApp(ctx, customerID)
+	if err != nil {
+		return 0, false, err
+	}
+	window, enabled := ResolveConversationRetention(policies.Organization.ConversationRetention, policies.App.ConversationRetention)
+	return window, enabled, nil
+}
+
+// ListAppIDs returns up to limit app IDs strictly greater than after, ordered by ID ascending.
+func (s *Store) ListAppIDs(ctx context.Context, after string, limit int) ([]string, error) {
+	if limit <= 0 {
+		limit = 500
+	}
+	var ids []string
+	q := s.global.NewSelect().Model((*App)(nil)).
+		Column("id").
+		Order("id ASC").
+		Limit(limit)
+	if after != "" {
+		q = q.Where("id > ?", after)
+	}
+	if err := q.Scan(ctx, &ids); err != nil {
+		return nil, stack.Wrap(fmt.Errorf("store: list app ids: %w", err))
+	}
+	return ids, nil
+}

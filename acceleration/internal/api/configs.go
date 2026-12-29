@@ -279,6 +279,7 @@ func (s *Server) createAgentConfig(ctx context.Context, request *createAgentConf
 		ResourceType: store.AuditAgentConfig, ResourceID: config.ID, ResourceName: config.Name,
 		Action: store.AuditCreated, Changes: auditDiff(nil, stored),
 	})
+	s.syncChatRetentionForApp(ctx, customerID)
 	return &createAgentConfigResponse{Body: stored}, nil
 }
 

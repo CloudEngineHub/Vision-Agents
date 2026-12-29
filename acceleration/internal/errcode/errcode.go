@@ -73,6 +73,7 @@ const (
 	BranchUnavailable        = "branch_unavailable"
 	BranchTooLong            = "branch_too_long"
 	SwitchUnfinished         = "switch_unfinished"
+	ConversationExpired      = "conversation_expired"
 	CallUnanswered           = "call_unanswered"
 	MissingCustomer          = "missing_customer"
 	ToolNotConfigured        = "tool_not_configured"

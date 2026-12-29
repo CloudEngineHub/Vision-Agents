@@ -163,6 +163,12 @@ func (s *Server) forkSession(ctx context.Context, request *forkSessionRequest) (
 	case err != nil:
 		return nil, err
 	}
+	// A parent whose Stream Chat transcript channel was deleted by retention cannot be forked,
+	// so verify the channel is still there after request validation and before creating a fork
+	// channel.
+	if err := s.requireParentChannel(ctx, customerID, parent); err != nil {
+		return nil, err
+	}
 	if recalled != nil {
 		spec.Recall = &session.Recall{Messages: recalled}
 	}
@@ -190,6 +196,9 @@ func (s *Server) forkSession(ctx context.Context, request *forkSessionRequest) (
 	}
 	if errors.Is(err, streamapp.ErrDeploymentAppUnknown) {
 		return nil, err
+	}
+	if errors.Is(err, conversation.ErrChannelGone) {
+		return nil, conversationExpired(request.Id)
 	}
 	if err != nil {
 		s.logNotConfigured(ctx, customerID, err)
@@ -777,11 +786,49 @@ func (s *Server) carryOn(ctx context.Context, id string, refuse func(error) erro
 	if errors.Is(err, streamapp.ErrDeploymentAppUnknown) {
 		return nil, nil, err
 	}
+	if errors.Is(err, conversation.ErrChannelGone) {
+		return nil, nil, conversationExpired(id)
+	}
 	if err != nil {
 		return nil, nil, refuse(refusalFor(ctx, err))
 	}
 	events, detach := reopened.Watch()
 	return reopened, func() { goroutine.Go(ctx, func() { holdUntilAnswered(reopened, events, detach) }) }, nil
+}
+
+// conversationExpired refuses resuming or forking a stored session whose Stream Chat transcript
+// channel was deleted by retention.
+func conversationExpired(id string) APIError {
+	return APIError{
+		Type:    ErrorTypeGone,
+		Code:    codeConversationExpired,
+		Message: fmt.Sprintf("the conversation of session %q has expired: start a new session", quote.Value(id)),
+	}
+}
+
+// requireParentChannel checks that a forked parent's persisted Stream Chat transcript channel
+// still exists, so expired conversations answer 410 conversation_expired instead of resurrecting
+// turns from Postgres agent_responses or leaving an empty fork channel behind.
+func (s *Server) requireParentChannel(ctx context.Context, customerID string, parent session.Found) error {
+	var cid, agentID string
+	switch {
+	case parent.Live != nil:
+		cid, agentID = parent.Live.Spec().ConversationID, parent.Live.Spec().AgentID
+	case parent.Stored != nil:
+		cid, agentID = parent.Stored.ConversationID, parent.Stored.AgentID
+	}
+	if cid == "" {
+		return nil
+	}
+	service, err := s.sessions.Conversations()
+	if err != nil {
+		return nil
+	}
+	_, err = service.HistoryForCaller(ctx, customerID, agentID, cid, "", CallerFrom(ctx).UserID)
+	if errors.Is(err, conversation.ErrChannelGone) {
+		return conversationExpired(parent.ID())
+	}
+	return nil
 }
 
 // errSessionElsewhere is a session carried on outside the shard it lives in, which has its
@@ -1492,7 +1539,7 @@ func (s *Server) registerSessions(route *apirouting.Router) {
 			"201": {Description: "The new session"},
 			"403": errorResponse("A client device set `model_overwrites`, or the caller cannot use the agent config"),
 		},
-		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
+		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusGone},
 	}, s.forkSession))
 	route.Post("/agents/sessions/{id}/resume", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "resumeSession",
@@ -1503,7 +1550,7 @@ func (s *Server) registerSessions(route *apirouting.Router) {
 			"tool_timeout_ms for the next tool calls. A running session ignores tools. To change its tools, " +
 			"resume it again after it ends. A client device can call it.",
 		Extensions: map[string]any{clientAccessibleExtension: true},
-		Errors:     []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
+		Errors:     []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusGone},
 	}, s.resumeSession))
 	route.Post("/agents/sessions/{id}/rewind", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "rewindSession",
@@ -1525,7 +1572,7 @@ func (s *Server) registerSessions(route *apirouting.Router) {
 		Responses: map[string]*huma.Response{
 			"204": {Description: "The conversation continues from the end of the response"},
 		},
-		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
+		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusGone},
 	}, s.rewindSession))
 	route.Post("/agents/sessions/{id}/say", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "saySession",
@@ -1555,7 +1602,7 @@ func (s *Server) registerSessions(route *apirouting.Router) {
 			"409": errorResponse("The request_id is already in use with different content"),
 			"204": {Description: "The model started to answer"},
 		},
-		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
+		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusGone},
 	}, s.respondSession))
 	route.Post("/agents/sessions/{id}/interrupt", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "interruptSession",

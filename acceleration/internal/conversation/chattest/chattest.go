@@ -40,10 +40,11 @@ type store struct {
 	callMembers map[string][]string
 	// made are the bodies calls were created with, by "<type>:<id>", with the custom an
 	// update merged in.
-	made     map[string]map[string]any
-	rules    map[string]map[string]any
-	order    []string
-	now      func() time.Time
+	made      map[string]map[string]any
+	rules     map[string]map[string]any
+	order     []string
+	nextMsgID int
+	now       func() time.Time
 	app      App
 	appReads int
 	// knownAuthors refuses a message update by a user the server does not hold; see
@@ -538,6 +539,22 @@ func (s *Server) FailNextRuleDelete() {
 	s.db.mu.Lock()
 	defer s.db.mu.Unlock()
 	s.db.failRuleDelete = true
+}
+
+// DeleteChannel removes a channel and all of its stored messages, as Stream Chat retention does
+// when an inactive channel expires.
+func (s *Server) DeleteChannel(cid string) {
+	s.db.mu.Lock()
+	defer s.db.mu.Unlock()
+	delete(s.db.channels, cid)
+	s.db.order = slices.DeleteFunc(s.db.order, func(id string) bool {
+		msg := s.db.messages[id]
+		if msg != nil && msg["cid"] == cid {
+			delete(s.db.messages, id)
+			return true
+		}
+		return false
+	})
 }
 
 // KnownAuthors refuses a partial update of a message by a user the server does not hold, as
@@ -1206,7 +1223,8 @@ func (db *store) serve(w http.ResponseWriter, r *http.Request) {
 		message := body["message"].(map[string]any)
 		id, _ := message["id"].(string)
 		if id == "" {
-			id = fmt.Sprintf("msg-%d", len(db.order)+1)
+			db.nextMsgID++
+			id = fmt.Sprintf("msg-%d", db.nextMsgID)
 			message["id"] = id
 		}
 		if _, exists := db.messages[id]; exists {
@@ -1254,8 +1272,8 @@ func (db *store) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		db.messages[id] = message
 		result["message"] = db.messages[id]
-	case strings.Contains(r.URL.Path, "/messages/") && r.Method == http.MethodGet && db.hidden(db.messages[parts[len(parts)-1]]):
-		// Chat answers a read by id of a rewound message as one of a message it does not have.
+	case strings.Contains(r.URL.Path, "/messages/") && r.Method == http.MethodGet && (db.messages[parts[len(parts)-1]] == nil || db.hidden(db.messages[parts[len(parts)-1]])):
+		// Chat answers a read by id of a missing or rewound message with 404.
 		w.WriteHeader(http.StatusNotFound)
 		_ = json.NewEncoder(w).Encode(map[string]any{"code": 16, "message": "message " + parts[len(parts)-1] + " does not exist", "StatusCode": http.StatusNotFound})
 		return

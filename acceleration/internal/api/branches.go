@@ -342,7 +342,7 @@ func (s *Server) registerBranches(route *apirouting.Router) {
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The branch is the conversation"},
 			"409": errorResponse("The conversation changed, the branch is too long, or the conversation has the maximum number of branches"),
-			"410": errorResponse("The messages of the branch were deleted"),
+			"410": errorResponse("The conversation expired or the messages of the branch were deleted"),
 			"503": errorResponse("The router cannot write the queued messages of the conversation to Stream Chat now"),
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},

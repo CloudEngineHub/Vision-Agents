@@ -204,6 +204,18 @@ var ErrAlreadyOpen = errors.New("the conversation is already open in a different
 // a conversation that is open would tell a stranger it is there.
 var ErrNotYours = errors.New("conversation is not the caller's")
 
+// ErrChannelGone is a conversation whose Stream Chat channel does not exist. It is wrapped
+// alongside ErrNotYours or RefusedRead so unknown-conversation callers keep the same refusal,
+// while resume and fork of a caller's own stored session can distinguish an expired channel.
+var ErrChannelGone = errors.New("conversation channel does not exist")
+
+// isMissingChannel reports whether err is Stream Chat answering 400 or 404 for a channel read
+// without Data, which happens when retention deleted the channel.
+func isMissingChannel(err error) bool {
+	refused, ok := errors.AsType[*getstream.StreamError](err)
+	return ok && (refused.StatusCode == http.StatusBadRequest || refused.StatusCode == http.StatusNotFound)
+}
+
 var ErrCommandConflict = errors.New("command ID was already used with different content")
 
 // ErrResponseRunning is a follow-up refused because a reply is still being written.
@@ -952,6 +964,9 @@ func (s *Service) open(ctx context.Context, app int64, customer, agentID, cid st
 		// written while Stream answers.
 		unwritten, hidden := s.unwritten(customer, cid)
 		page, err := s.historyIn(ctx, client, customer, agentID, cid, "", caller, unwritten, hidden, voiceAgent)
+		if isMissingChannel(err) {
+			return nil, nil, false, stack.Wrap(marked{marked{RefusedRead(invalidChannel), ErrNotYours}, ErrChannelGone})
+		}
 		if err != nil {
 			return nil, nil, false, stack.Wrap(err)
 		}
@@ -969,6 +984,9 @@ func (s *Service) open(ctx context.Context, app int64, customer, agentID, cid st
 			c.hide(switched)
 			unwritten, hidden = s.unwritten(customer, cid)
 			if page, err = s.historyIn(ctx, client, customer, agentID, cid, "", caller, unwritten, hidden, voiceAgent); err != nil {
+				if isMissingChannel(err) {
+					return nil, nil, false, stack.Wrap(marked{marked{RefusedRead(invalidChannel), ErrNotYours}, ErrChannelGone})
+				}
 				return nil, nil, false, stack.Wrap(err)
 			}
 		}
@@ -1025,9 +1043,10 @@ func (s *Service) open(ctx context.Context, app int64, customer, agentID, cid st
 	}
 	page, err := s.readPage(ctx, client, customer, agentID, cid, "", caller, nil, nil, data, voiceAgent)
 	// Chat answers 400 or 404 for a channel it does not have, as in history. That caller gets
-	// the same refusal as one who names somebody else's conversation, so the two look alike.
-	if refused, ok := errors.AsType[*getstream.StreamError](err); ok && !fresh && (refused.StatusCode == http.StatusBadRequest || refused.StatusCode == http.StatusNotFound) {
-		return nil, nil, false, stack.Wrap(marked{RefusedRead(invalidChannel), ErrNotYours})
+	// the same refusal as one who names somebody else's conversation, so the two look alike,
+	// while ErrChannelGone lets resume and fork distinguish an expired transcript channel.
+	if !fresh && isMissingChannel(err) {
+		return nil, nil, false, stack.Wrap(marked{marked{RefusedRead(invalidChannel), ErrNotYours}, ErrChannelGone})
 	}
 	if err != nil {
 		return nil, nil, false, stack.Wrap(err)
@@ -1041,6 +1060,9 @@ func (s *Service) open(ctx context.Context, app int64, customer, agentID, cid st
 	}
 	if len(hidden) > 0 {
 		if page, err = s.readPage(ctx, client, customer, agentID, cid, "", caller, nil, hidden, nil, voiceAgent); err != nil {
+			if !fresh && isMissingChannel(err) {
+				return nil, nil, false, stack.Wrap(marked{marked{RefusedRead(invalidChannel), ErrNotYours}, ErrChannelGone})
+			}
 			return nil, nil, false, stack.Wrap(err)
 		}
 	}
@@ -1464,8 +1486,8 @@ func (s *Service) history(ctx context.Context, customer, agentID, cid, before, c
 	page, err := s.historyIn(ctx, client, customer, agentID, cid, before, caller, pending, hidden, voiceAgent...)
 	// Read without Data, a channel Chat does not have is refused as input (400: server-side
 	// auth must name a creator) or not found, and is refused as one the caller may not read.
-	if refused, ok := errors.AsType[*getstream.StreamError](err); ok && (refused.StatusCode == http.StatusBadRequest || refused.StatusCode == http.StatusNotFound) {
-		return Page{}, stack.Wrap(RefusedRead(invalidChannel))
+	if isMissingChannel(err) {
+		return Page{}, stack.Wrap(marked{RefusedRead(invalidChannel), ErrChannelGone})
 	}
 	return page, err
 }

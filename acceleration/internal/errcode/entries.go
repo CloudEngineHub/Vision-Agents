@@ -124,6 +124,7 @@ var Entries = []Entry{
 	{BranchTooLong, 409, "The branch has more than 100 messages to send again. Start a new chat to continue the conversation."},
 	{SwitchUnfinished, 409, "A regenerate operation, an edit or a branch switch of the conversation did not complete. " +
 		"Send the request again."},
+	{ConversationExpired, 410, "The conversation expired and its transcript was deleted. Start a new session."},
 	{CallUnanswered, 409, "Nobody answered the call of the phone session."},
 	{MissingCustomer, 401, "The credentials are missing or not correct, so the router cannot identify the app."},
 	{ToolNotConfigured, 400, "The request calls a function that is not in a tool group of the agent config. " +

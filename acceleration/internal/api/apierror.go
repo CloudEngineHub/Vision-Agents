@@ -90,6 +90,7 @@ const (
 	codeBranchUnavailable        = errcode.BranchUnavailable
 	codeBranchTooLong            = errcode.BranchTooLong
 	codeSwitchUnfinished         = errcode.SwitchUnfinished
+	codeConversationExpired      = errcode.ConversationExpired
 	// The price list's management operations (price_lists.go).
 	codeInvalidPrice         = errcode.InvalidPrice
 	codePriceMetersMismatch  = errcode.PriceMetersMismatch

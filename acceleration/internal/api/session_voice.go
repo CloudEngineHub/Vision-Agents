@@ -61,7 +61,7 @@ func (s *Server) registerSessionVoice(route *apirouting.Router) {
 			"200": {Description: "The agent is on the call"},
 			"409": errorResponse("Voice is on another call"),
 		},
-		Errors:     []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
+		Errors:     []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusGone},
 		Extensions: map[string]any{clientAccessibleExtension: true},
 	}, s.startSessionVoice))
 	route.Delete("/agents/sessions/{id}/voice", apirouting.LegacyHumaController(huma.Operation{

@@ -497,7 +497,7 @@ func (s *Server) registerResponses(route *apirouting.Router) {
 			"409": errorResponse("The request_id is already in use, or the conversation cannot have a regenerate or an edit now"),
 			"503": errorResponse("The router cannot write the queued messages of the conversation to Stream Chat now"),
 		},
-		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
+		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusGone},
 	}, s.createResponse))
 	route.Get("/agents/sessions/{id}/responses/items", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listResponseItems",

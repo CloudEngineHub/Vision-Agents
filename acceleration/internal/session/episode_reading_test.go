@@ -1110,3 +1110,78 @@ func (s *EpisodeReadingSuite) TestACallMovedOffASpeechToSpeechModelKeepsTheFlowC
 	s.False(created.Spec().Native())
 	s.Equal("llm-flow", created.Spec().ControllerTarget)
 }
+
+// A thread channel deleted by Chat retention is skipped without failing or logging card-read
+// errors, while surviving cards for the same person are still handed to the model.
+func (s *EpisodeReadingSuite) TestAnExpiredThreadChannelIsSkippedWithoutError() {
+	s.at(-200)
+	expiredThread, _ := s.smsThread("+15550100181", "sms-author", "old expired question")
+	s.at(-100)
+	liveThread, _ := s.smsThread("+15550100181", "sms-author", "recent live question")
+	s.chat.DeleteChannel(expiredThread)
+
+	s.at(0)
+	current, _ := s.smsThread("+15550100181", "sms-author", "hello again")
+
+	cards, err := s.cards.Context(s.ctx, omnichannel.Reading{
+		CustomerID: s.customerID, AgentConfigID: s.configID, Thread: current,
+	})
+	s.Require().NoError(err, "an expired thread channel must not surface as a card read error")
+	s.Require().Len(cards, 2)
+	s.Contains(cards[1].Content, "recent live question")
+	s.NotContains(cards[1].Content, "old expired question")
+
+	handed := s.handed(s.textSession(current, true, "hello again"))
+	s.Require().Len(handed, 1)
+	lines, _ := handed[0]["lines"].([]any)
+	s.Require().Len(lines, 1)
+	s.Equal("recent live question", lines[0].(map[string]any)["text"])
+	_ = liveThread
+}
+
+// When Chat retention deletes both the contact's omni-channel and its thread channel, reading
+// cards returns empty without error and opening a new episode cleanly recreates the omni-channel.
+func (s *EpisodeReadingSuite) TestAnExpiredOmniChannelIsSkippedAndRecreatedOnNextEpisode() {
+	s.at(-200)
+	oldThread, old := s.smsThread("+15550100182", "sms-author", "first conversation")
+	s.summarize(old, "Booked appointment for Friday.")
+	omniCID := old.Contact.ConversationID
+
+	s.chat.DeleteChannel(omniCID)
+	s.chat.DeleteChannel(oldThread)
+
+	s.at(0)
+	nextThread, reopened := s.smsThread("+15550100182", "sms-author", "returning after expiry")
+	s.Equal(omniCID, reopened.Contact.ConversationID, "the contact keeps its omni-channel cid")
+
+	// The recreated omni-channel holds the new episode's card message.
+	stored := s.chat.Stored(strings.TrimPrefix(omniCID, "agent:"))
+	s.Require().Len(stored, 1, "Cards.Write must recreate the deleted omni-channel and write the new card")
+	s.Equal(reopened.Episode.CardMessageID, stored[0]["id"])
+
+	cards, err := s.cards.Context(s.ctx, omnichannel.Reading{
+		CustomerID: s.customerID, AgentConfigID: s.configID, Thread: nextThread,
+	})
+	s.Require().NoError(err, "an expired omni-channel card and thread must skip cleanly with no error")
+	s.Nil(cards, "only the expired episode existed, so no card is handed to the model")
+}
+
+// If a contact's omni-channel expires while a summarized episode's thread channel is still
+// present, reading the card falls back to the thread channel's lines without error.
+func (s *EpisodeReadingSuite) TestAnExpiredOmniChannelFallsBackToSurvivingThreadChannel() {
+	s.at(-200)
+	oldThread, old := s.smsThread("+15550100183", "sms-author", "still in the thread channel")
+	s.summarize(old, "Summary stored in omni-channel.")
+	s.chat.DeleteChannel(old.Contact.ConversationID)
+
+	s.at(0)
+	current, _ := s.smsThread("+15550100183", "sms-author", "follow-up")
+
+	cards, err := s.cards.Context(s.ctx, omnichannel.Reading{
+		CustomerID: s.customerID, AgentConfigID: s.configID, Thread: current,
+	})
+	s.Require().NoError(err)
+	s.Require().Len(cards, 2)
+	s.Contains(cards[1].Content, "still in the thread channel")
+	_ = oldThread
+}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"sort"
 	"strings"
@@ -372,10 +373,13 @@ func (c *Cards) tell(ctx context.Context, card store.EpisodeCard) (told, error) 
 }
 
 // summaryOf is the summary T55 writes into a card's text, read from the card itself. A message
-// that is not a card as Write writes it, or a card that still holds the text it was written
-// with, has none.
+// that is not a card as Write writes it, a card whose omni-channel expired, or a card that still
+// holds the text it was written with, has none.
 func summaryOf(ctx context.Context, bound streamapp.Bound, card store.EpisodeCard) (string, error) {
 	r, err := bound.Client.Chat().GetMessage(ctx, card.CardMessageID, &getstream.GetMessageRequest{})
+	if isMessageAbsent(err) {
+		return "", nil
+	}
 	if err != nil {
 		return "", stack.Wrap(err)
 	}
@@ -385,6 +389,21 @@ func summaryOf(ctx context.Context, bound streamapp.Bound, card store.EpisodeCar
 	}
 	// A card written before summaries were redacted may still hold a card number.
 	return memory.Redact(strings.TrimSpace(message.Text)), nil
+}
+
+// isMessageAbsent reports whether err is Stream Chat saying a card message no longer exists,
+// which happens once retention deletes the contact's omni-channel.
+func isMessageAbsent(err error) bool {
+	refused, ok := errors.AsType[*getstream.StreamError](err)
+	return ok && refused.StatusCode == http.StatusNotFound
+}
+
+// isChannelAbsent reports whether err is Stream Chat saying a thread channel read without Data
+// does not exist: Chat answers 400 (server-side auth must name a creator) or 404 once retention
+// deletes the channel.
+func isChannelAbsent(err error) bool {
+	refused, ok := errors.AsType[*getstream.StreamError](err)
+	return ok && (refused.StatusCode == http.StatusNotFound || refused.StatusCode == http.StatusBadRequest)
 }
 
 // writtenAsCard reports whether a message is in an omni-channel, by the channel's own agent
@@ -431,10 +450,14 @@ func linesOf(ctx context.Context, bound streamapp.Bound, card store.EpisodeCard,
 	if card.Until != nil {
 		params.CreatedAtBeforeOrEqual = &getstream.Timestamp{Time: card.Until}
 	}
-	// Without Data: reading a card never makes or changes a channel.
+	// Without Data: reading a card never makes or changes a channel. A channel deleted by
+	// retention answers 400 or 404 and leaves no lines rather than failing card reads.
 	r, err := bound.Client.Chat().GetOrCreateChannel(ctx, channelType, channelID, &getstream.GetOrCreateChannelRequest{
 		State: &state, Messages: params,
 	})
+	if isChannelAbsent(err) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, stack.Wrap(err)
 	}

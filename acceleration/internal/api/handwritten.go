@@ -301,6 +301,7 @@ func documentHandWritten(api huma.API) {
 			"401": {Ref: "#/components/responses/Unauthorized"},
 			"403": {Ref: "#/components/responses/Forbidden"},
 			"404": {Ref: "#/components/responses/NotFound"},
+			"410": errorResponse("The conversation expired and its transcript is no longer available"),
 		},
 	})
 	document.AddOperation(&huma.Operation{

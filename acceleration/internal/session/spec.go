@@ -297,10 +297,19 @@ type Spec struct {
 	// Navigating tells an agent that placed this call how to get past whatever answers.
 	Navigating bool
 
+	// HIPAA keeps the session with vendors under a business associate agreement, from the
+	// config's hipaa. Attributed carries it onto every request the session makes, and Create
+	// refuses the features no such vendor provides (uncovered).
+	HIPAA bool
+
 	LLMTarget string
 	// LLMFallbacks are tried in order when LLMTarget fails a turn, from the config's
 	// llm_fallbacks.
 	LLMFallbacks []string
+	// LLMDataPolicy is what every language model that works for the session has to do with what
+	// it is sent, from the config's llm_data_policy: the conversation's model, its fallbacks, the
+	// subagent, and the ones that title, review and control it.
+	LLMDataPolicy options.DataPolicy
 	// Agents are the app's other text agents a text session may hand work to as tools,
 	// from the config's agents.
 	Agents []store.ChildAgent
@@ -520,6 +529,37 @@ type PhoneSpec struct {
 	To string
 }
 
+// Attributed is the session's attribution as every request made for it carries it. Work done for a
+// session that Create has not opened yet, such as hearing a voice note, takes it from here too.
+func (s Spec) Attributed() routing.Attribution {
+	attribution := s.Attribution
+	attribution.HIPAA = attribution.HIPAA || s.HIPAA
+	return attribution
+}
+
+// uncovered refuses a session held to vendors under a business associate agreement that asks for a
+// feature whose one vendor has signed none. The models are left to routing, which picks a vendor
+// that has.
+func (s Spec) uncovered() error {
+	if !s.HIPAA {
+		return nil
+	}
+	for _, used := range []struct {
+		feature string
+		on      bool
+	}{
+		{"memory", s.Memory.UserID != ""},
+		{"a knowledge base", s.KnowledgeNamespace != ""},
+		{"a sandbox", s.Sandbox != ""},
+	} {
+		if used.on {
+			return stack.Wrap(invalid(fmt.Errorf("the agent has hipaa, so its sessions cannot use %s: "+
+				"the provider of this feature has no signed BAA", used.feature)))
+		}
+	}
+	return nil
+}
+
 // FromConfig is what a stored agent config means as a spec: everything a caller would
 // otherwise have had to spell out. What is left empty is what a config does not decide,
 // starting with which call to join.
@@ -531,6 +571,7 @@ func FromConfig(config store.AgentConfig) Spec {
 		AgentName:  config.Name,
 		// Never empty, so the session's knowledge is never reached in another region than its own.
 		Region: cmp.Or(config.Region, pricing.DefaultRegion),
+		HIPAA:  config.HIPAA,
 		// A text agent holds its conversation in writing, so a session created from one
 		// joins no call unless the request asks for a voice session explicitly.
 		Text:           config.Mode == store.AgentModeText,
@@ -540,6 +581,7 @@ func FromConfig(config store.AgentConfig) Spec {
 		Voice:          config.Models.Voice,
 		LLMTarget:      config.Models.LLM,
 		LLMFallbacks:   config.Models.LLMFallbacks,
+		LLMDataPolicy:  config.LanguagePolicy(),
 		Agents:         config.Agents,
 		SubagentTarget: config.Models.Subagent,
 		VideoSource:    config.Video.Source, VideoMaxFrames: config.Video.MaxFrames, configVideo: config.Video.Source,

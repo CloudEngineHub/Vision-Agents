@@ -101,6 +101,22 @@ func (s *OptionsSuite) TestAPolicyCannotRequireWhatItCannotMeasure() {
 	s.True(DataPolicy{}.Valid())
 }
 
+func (s *OptionsSuite) TestABAAIsRequiredWhenEitherPolicyRequiresOne() {
+	s.True(DataPolicy{HIPAA: yes()}.Asks())
+	s.False(DataPolicy{HIPAA: no()}.Asks())
+	s.True(DataPolicy{HIPAA: no()}.Stricter(DataPolicy{HIPAA: yes()}).NeedsBAA())
+	s.True(DataPolicy{HIPAA: yes()}.Stricter(DataPolicy{HIPAA: no()}).NeedsBAA())
+	s.False(DataPolicy{}.Stricter(DataPolicy{HIPAA: no()}).NeedsBAA())
+}
+
+func (s *OptionsSuite) TestAHandlingOnACustomersKeyHasItsOwnRetention() {
+	granted := DataHandling{TrainsOnData: ClaimNo, Retention: RetentionNone, OwnKeyRetention: "30d"}
+
+	s.Equal(Retention("30d"), granted.OnOwnKey().Retention)
+	s.Equal(RetentionNone, DataHandling{Retention: RetentionNone}.OnOwnKey().Retention)
+	s.False(DataHandling{TrainsOnData: ClaimNo, Retention: RetentionNone, OwnKeyRetention: "soon"}.Valid())
+}
+
 func (s *OptionsSuite) TestAHandlingIsOnlyDeclaredWhenBothHalvesAre() {
 	s.True(DataHandling{TrainsOnData: ClaimNo, Retention: RetentionNone}.Declared())
 	s.False(DataHandling{TrainsOnData: ClaimNo}.Declared())

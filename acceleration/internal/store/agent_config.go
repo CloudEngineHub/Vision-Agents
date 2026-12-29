@@ -16,6 +16,7 @@ import (
 	"github.com/redis/rueidis/rueidisaside"
 	"github.com/uptrace/bun"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
@@ -49,6 +50,10 @@ type AgentConfig struct {
 	// RoutingPolicy is which shards the agent's work may be placed in, a shardmap.Policy. Empty
 	// follows the app's (AppSettings.RoutingPolicy).
 	RoutingPolicy string `bun:"routing_policy,notnull"`
+	// HIPAA keeps everything the agent is told with vendors the deployment has a business
+	// associate agreement with: every model of every modality its sessions run. What only a
+	// vendor without one can do, the agent does not do.
+	HIPAA bool `bun:"hipaa,notnull"`
 	// Models are what the agent's sessions run on, one column each.
 	Models AgentModels `bun:"embed:"`
 	// Video is what the agent sees, in the video_ columns.
@@ -153,6 +158,20 @@ type AgentModels struct {
 	// LLMFallbacks are the targets a turn falls back to, in order, when LLM fails it. LLM
 	// is still the first choice; nil falls back only among LLM's own candidates.
 	LLMFallbacks []string `bun:"llm_fallbacks,type:jsonb"`
+	// LLMDataPolicy is what every language model that works for the agent has to do with what
+	// it is sent, whichever setting names it. The zero value, NULL, asks nothing. It has no
+	// region, since the agent's own is where its work is done.
+	LLMDataPolicy PolicyDataPolicy `bun:"llm_data_policy,type:jsonb,nullzero"`
+}
+
+// LanguagePolicy is what a language model that works for the agent has to do with what it is sent:
+// its models' data policy, from a vendor under a business associate agreement with HIPAA.
+func (c AgentConfig) LanguagePolicy() options.DataPolicy {
+	policy := c.Models.LLMDataPolicy.Floor()
+	if c.HIPAA {
+		policy.HIPAA = &c.HIPAA
+	}
+	return policy
 }
 
 // AgentVideo is what an agent sees.
@@ -338,7 +357,7 @@ type AgentConfigs struct {
 // A field added to AgentConfig and forgotten here is stored on create and silently
 // dropped on every update after, which reads as a setting that will not save.
 var configColumns = []string{
-	"name", "role", "mode", "region", "routing_policy", "stt", "tts", "sts", "voice", "llm", "llm_fallbacks", "agents", "subagent",
+	"name", "role", "mode", "region", "routing_policy", "hipaa", "stt", "tts", "sts", "voice", "llm", "llm_fallbacks", "llm_data_policy", "agents", "subagent",
 	"video_source", "video_max_frames", "search", "image", "instructions", "greeting", "greeting_mode", "guardrail", "review_instructions", "ui_instructions",
 	"skills", "connectors", "left_out_connectors", "channels_lines", "channels_chat", "scheduling", "calls", "keyterms", "visible_tools", "knowledge_namespace", "prompt_cache_ttl", "sandbox_provider", "sandbox_options", "harness", "tags",
 	"dispatch_incoming_call", "dispatch_text", "identity_agent_id", "identity_user_id", "identity_user_name", "episode_cards_on", "episode_cards_record", "tool_groups", "resume_history", "floor_control", "limits", "sync_hash", "updated_at",

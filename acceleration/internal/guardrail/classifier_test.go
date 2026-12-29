@@ -125,6 +125,18 @@ func (s *ClassifierSuite) askingFor(t *testing.T, stub *stubClassifier, threshol
 	return screening
 }
 
+// A session under a BAA may not be screened by a model whose vendor has signed none.
+func (s *ClassifierSuite) TestASessionUnderABAAIsNotScreenedByAVendorWithoutOne() {
+	_, err := New(s.ctx, Policy{Kind: KindDecisionModel, Mode: ModeParallel, Threshold: 0.6, Text: "Only answer questions about Stream."},
+		Deps{
+			Owner:      routing.Owner{CustomerID: "acme", Attribution: routing.Attribution{HIPAA: true}},
+			Classifier: s.routerFor(s.T(), &stubClassifier{}),
+			Logger:     slog.New(slog.DiscardHandler),
+		})
+
+	s.ErrorContains(err, "hipaa true")
+}
+
 func (s *ClassifierSuite) TestTheThresholdIsWhatDecides() {
 	// The same answer either side of the same threshold, because the number in the file is
 	// the whole of the policy's strictness and nothing else should be deciding.

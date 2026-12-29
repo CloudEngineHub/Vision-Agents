@@ -266,6 +266,11 @@ func (s *Server) createAgentConfig(ctx context.Context, request *createAgentConf
 	} else if !ok {
 		return nil, refusal
 	}
+	if failure, refused, err := s.dataRulesRefusal(ctx, config, nil); err != nil {
+		return nil, err
+	} else if refused {
+		return nil, failure
+	}
 	if err := s.store.AgentConfigs.Insert(ctx, &config); err != nil {
 		return nil, storeFailure(err, errAgentNameTaken)
 	}
@@ -367,6 +372,14 @@ func (s *Server) tryUpdateAgentConfig(ctx context.Context, request *updateAgentC
 	// model a custom one falls back to by saving.
 	if request.Body.LlmFallbacks == nil {
 		config.Models.LLMFallbacks = existing.Models.LLMFallbacks
+	}
+	// Kept for the same reason: a client that does not know the data policy must not let the
+	// agent's conversations reach a model it rules out by saving.
+	if request.Body.LlmDataPolicy == nil {
+		config.Models.LLMDataPolicy = existing.Models.LLMDataPolicy
+	}
+	if request.Body.Hipaa == nil {
+		config.HIPAA = existing.HIPAA
 	}
 	// Kept for the same reason: a client that does not know the list must not take away the
 	// agents this one hands work to by saving.
@@ -482,6 +495,11 @@ func (s *Server) tryUpdateAgentConfig(ctx context.Context, request *updateAgentC
 		return nil, err
 	} else if !ok {
 		return nil, refusal
+	}
+	if failure, refused, err := s.dataRulesRefusal(ctx, config, &existing); err != nil {
+		return nil, err
+	} else if refused {
+		return nil, failure
 	}
 	// Only over existing, which may have come from the cache: the fields kept from it above are
 	// what another save since then wrote.
@@ -1885,7 +1903,7 @@ func (s *Server) defaultVoiceSTS(ctx context.Context, config *store.AgentConfig,
 		return
 	}
 	if config.Models.STT != "" || config.Models.TTS != "" || config.Models.LLM != "" ||
-		len(config.Models.LLMFallbacks) > 0 || len(config.Keyterms) > 0 ||
+		len(config.Models.LLMFallbacks) > 0 || config.Models.LLMDataPolicy.Floor().Asks() || len(config.Keyterms) > 0 ||
 		!config.FloorControl.IsZero() || guardrail.Screens(config.Guardrail) {
 		return
 	}
@@ -1916,16 +1934,18 @@ func storedConfig(request AgentConfigRequest, customerID string) store.AgentConf
 		Mode:          mode,
 		Region:        value(request.Region),
 		RoutingPolicy: string(value(request.RoutingPolicy)),
+		HIPAA:         value(request.Hipaa),
 		Models: store.AgentModels{
-			STT:          value(request.Stt),
-			TTS:          value(request.Tts),
-			STS:          value(request.Sts),
-			Voice:        value(request.Voice),
-			LLM:          value(request.Llm),
-			LLMFallbacks: derefFallbacks(request.LlmFallbacks),
-			Subagent:     value(request.Subagent),
-			Search:       value(request.Search),
-			Image:        value(request.Image),
+			STT:           value(request.Stt),
+			TTS:           value(request.Tts),
+			STS:           value(request.Sts),
+			Voice:         value(request.Voice),
+			LLM:           value(request.Llm),
+			LLMFallbacks:  derefFallbacks(request.LlmFallbacks),
+			LLMDataPolicy: toStoreLlmDataPolicy(request.LlmDataPolicy),
+			Subagent:      value(request.Subagent),
+			Search:        value(request.Search),
+			Image:         value(request.Image),
 		},
 		Agents:             toStoreChildAgents(request.Agents),
 		Instructions:       value(request.Instructions),
@@ -2028,6 +2048,8 @@ func toAgentConfig(config store.AgentConfig) AgentConfig {
 	if len(config.Models.LLMFallbacks) > 0 {
 		rendered.LlmFallbacks = &config.Models.LLMFallbacks
 	}
+	rendered.LlmDataPolicy = llmDataPolicyFor(config.Models.LLMDataPolicy)
+	rendered.Hipaa = config.HIPAA
 	rendered.Agents = renderedChildAgents(config.Agents)
 	rendered.Subagent = optional(config.Models.Subagent)
 	frames := config.Video.MaxFrames
@@ -2313,11 +2335,13 @@ type AgentConfigRequest struct {
 	Guardrail          *string                  `json:"guardrail,omitempty" doc:"A guardrail.md file: frontmatter with the screening method (decision_model, webhook or llm), then the policy as text. A decision_model guardrail can set question to replace the default question to the decision model. By default, or with an empty string, the agent answers every turn."`
 	Harness            *Harness                 `json:"harness,omitempty"`
 	Identity           *AgentIdentity           `json:"identity,omitempty" doc:"The Stream Chat identity of the agent. A session uses each field that it does not set itself: agent_id, user_id and user_name. If you do not set it in an update, the stored identity does not change. With an empty object, the router removes it."`
+	Hipaa              *bool                    `json:"hipaa,omitempty" doc:"If true, the router sends the data of the agent only to providers that have a signed business associate agreement (BAA) with this deployment. For health data that HIPAA protects, set it to true. It applies to each model of the agent and of its subagents: llm, subagent, stt, tts, sts, search, image and the guardrail. The router refuses the agent if one of them has no model of such a provider. With hipaa, the agent cannot use a knowledge base, a sandbox or memory, because their providers have no BAA. It does not apply to connectors, webhooks and your own tools. If you do not set it in an update, the stored value does not change. Defaults to false."`
 	Instructions       *string                  `json:"instructions,omitempty"`
 	Keyterms           *[]string                `json:"keyterms,omitempty" doc:"Words that the transcriber can get wrong, for example product or company names. The list must have 100 items or fewer. Providers that cannot use a vocabulary ignore them."`
 	KnowledgeNamespace *string                  `json:"knowledge_namespace,omitempty" doc:"The knowledge base that the agent can search. The agent has no knowledge base by default."`
 	Llm                *string                  `json:"llm,omitempty" doc:"The model that answers in the conversation, as a provider/model or a shortcut."`
 	LlmFallbacks       *[]string                `json:"llm_fallbacks,omitempty" maxItems:"5" doc:"Fallback models, tried in order if the llm model fails. Each model is a provider/model, a shortcut or one of your custom/ models. If you do not set it in an update, the stored list does not change."`
+	LlmDataPolicy      *LlmDataPolicy           `json:"llm_data_policy,omitempty" doc:"The data rules for each language model that works for the agent. The router refuses a model that does not meet them. If you do not set it in an update, the stored rules do not change. With an empty object, the router removes them."`
 	Mode               *AgentMode               `json:"mode,omitempty"`
 	Name               string                   `json:"name" doc:"The name of the agent config. It must be unique among your agent configs."`
 	PromptCacheTtl     *PromptCacheTtl          `json:"prompt_cache_ttl,omitempty" doc:"How long the provider stores the prompt in its cache. The provider sets the time by default. If you do not set it in an update, the stored value does not change."`
@@ -2388,6 +2412,7 @@ type AgentConfig struct {
 	Greeting           *Greeting                `json:"greeting,omitempty"`
 	Guardrail          *string                  `json:"guardrail,omitempty"`
 	Harness            *Harness                 `json:"harness,omitempty"`
+	Hipaa              bool                     `json:"hipaa" doc:"Whether the router sends the data of the agent only to providers that have a signed business associate agreement (BAA) with this deployment."`
 	Id                 string                   `json:"id"`
 	Identity           *AgentIdentity           `json:"identity,omitempty" doc:"The Stream Chat identity of the agent in a session that does not set one."`
 	Instructions       *string                  `json:"instructions,omitempty"`
@@ -2395,6 +2420,7 @@ type AgentConfig struct {
 	KnowledgeNamespace *string                  `json:"knowledge_namespace,omitempty"`
 	Llm                *string                  `json:"llm,omitempty"`
 	LlmFallbacks       *[]string                `json:"llm_fallbacks,omitempty" doc:"Fallback models, tried in order if the llm model fails."`
+	LlmDataPolicy      *LlmDataPolicy           `json:"llm_data_policy,omitempty" doc:"The data rules for each language model that works for the agent. It is absent if the agent has none."`
 	Mode               AgentMode                `json:"mode"`
 	Name               string                   `json:"name"`
 	PromptCacheTtl     *PromptCacheTtl          `json:"prompt_cache_ttl,omitempty" doc:"How long the provider stores the prompt in its cache. It is absent if the agent uses the default of the provider."`

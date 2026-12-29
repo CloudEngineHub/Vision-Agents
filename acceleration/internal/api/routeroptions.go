@@ -150,6 +150,7 @@ func toLLMOptions(sent *LlmOptions) options.LLM {
 		Store:           sent.Store,
 		PromptCacheKey:  value(sent.PromptCacheKey),
 		Metadata:        value(sent.Metadata),
+		DataPolicy:      toDataPolicy(sent.DataPolicy),
 	}
 }
 
@@ -162,6 +163,7 @@ func llmOptionsFor(held options.LLM) *LlmOptions {
 		ToolChoice:      optional(held.ToolChoice),
 		Store:           held.Store,
 		PromptCacheKey:  optional(held.PromptCacheKey),
+		DataPolicy:      dataPolicyFor(held.DataPolicy),
 	}
 	if held.ReasoningEffort != "" {
 		effort := LlmOptionsReasoningEffort(held.ReasoningEffort)
@@ -308,6 +310,7 @@ func toDataPolicy(sent *DataPolicy) options.DataPolicy {
 	return options.DataPolicy{
 		AllowTraining: sent.AllowTraining,
 		Retention:     options.Retention(value(sent.Retention)),
+		HIPAA:         sent.Hipaa,
 		Region:        value(sent.Region),
 	}
 }
@@ -319,6 +322,7 @@ func dataPolicyFor(held options.DataPolicy) *DataPolicy {
 	return &DataPolicy{
 		AllowTraining: held.AllowTraining,
 		Retention:     optional(string(held.Retention)),
+		Hipaa:         held.HIPAA,
 		Region:        optional(held.Region),
 	}
 }

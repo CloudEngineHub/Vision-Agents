@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -38,12 +39,14 @@ type SyncAgentRequest struct {
 	Role              *AgentRole                 `json:"role,omitempty"`
 	Mode              *AgentMode                 `json:"mode,omitempty"`
 	RoutingPolicy     *RoutingPolicy             `json:"routing_policy,omitempty" doc:"The regions where the router can place the work of the agent. If the routing_policy of the app is us_only, eu_only or canada_only, this value must be empty or the same. The router refuses canada_only. With us_only or eu_only, a region of the router in that geography must serve the app. The region of the agent must be in that geography too: eu_only needs region eu. A sync that changes nothing does not check these rules. With an empty value, the router uses the policy of the app."`
+	Hipaa             *bool                      `json:"hipaa,omitempty" doc:"If true, the router sends the data of the agent only to providers that have a signed business associate agreement (BAA) with this deployment. For health data that HIPAA protects, set it to true. It applies to each model of the agent and of its subagents: llm, subagent, stt, tts, sts, search, image and the guardrail. The sync fails if one of them has no model of such a provider. With hipaa, the agent cannot use a knowledge base, a sandbox or memory, because their providers have no BAA. It does not apply to connectors, webhooks and your own tools. If you do not set it, the stored value does not change. Defaults to false."`
 	Region            *string                    `json:"region,omitempty" pattern:"^[a-z][a-z0-9-]{0,31}$" patternDescription:"a letter and up to 31 of a-z, 0-9 and hyphens, such as us or eu" example:"eu" doc:"The region where the router runs the agent. Available regions: \"us\", \"eu\". The models, the knowledge base and the sandbox of the agent must be available in this region. Defaults to us."`
 	Stt               *string                    `json:"stt,omitempty" doc:"The speech-to-text model, as a provider/model or a shortcut. A text agent does not use it. The router selects the model by default."`
 	Tts               *string                    `json:"tts,omitempty"`
 	Sts               *string                    `json:"sts,omitempty" doc:"The speech-to-speech model that hears the caller and speaks the answer, in place of stt, tts and llm. By default, the router uses sts-fast, where it is available, for a new voice config with no stt, tts, llm, keyterms, floor_control or guardrail. With an empty string, the router selects stt, tts and llm."`
 	Voice             *string                    `json:"voice,omitempty" doc:"The voice of the agent: the voice ID of a provider, or the ID or name of one of your own voices. Add the prefix custom: to use only your own voices. A speech-to-speech agent uses the voice name of the vendor, for example marin at OpenAI."`
-	Llm               *string                    `json:"llm,omitempty" doc:"The model that answers in the conversation, as a provider/model or a shortcut."`
+	Llm               *string                    `json:"llm,omitempty" doc:"The model that answers in the conversation, as a provider/model or a shortcut. It must exist in this deployment."`
+	LlmDataPolicy     *LlmDataPolicy             `json:"llm_data_policy,omitempty" doc:"The data rules for each language model that works for the agent. The sync fails if llm, or another model of the agent, does not meet them. For a shortcut such as llm-fast, one of its models must meet them. If you do not set it, the stored rules do not change. With an empty object, the router removes them."`
 	Video             *SessionVideo              `json:"video,omitempty"`
 	Subagent          *string                    `json:"subagent,omitempty" doc:"The slower model that runs the skills of a voice agent while the voice model speaks. A text agent must not have a subagent. The router selects the subagent by default."`
 	Search            *string                    `json:"search,omitempty" doc:"The model that the agent uses to search the web, as a provider/model or a shortcut such as search-fast. Set it to none to give the agent no search tool. Defaults to search-fast."`
@@ -351,11 +354,13 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 	if err != nil && !errors.Is(err, store.ErrNoAgentConfig) {
 		return nil, err
 	}
-	// A router older than ui_instructions or routing_policy kept a sync's hash and dropped them, so
-	// the same sync sent again with a UI or a policy the config lacks is written rather than found
-	// unchanged.
+	// A router older than ui_instructions, routing_policy or the data rules kept a sync's hash and
+	// dropped them, so the same sync sent again with a UI or a policy the config lacks is written
+	// rather than found unchanged.
 	missingUI := value(body.UiInstructions) != "" && existing.UIInstructions == ""
-	policyDiffers := body.RoutingPolicy != nil && string(*body.RoutingPolicy) != existing.RoutingPolicy
+	policyDiffers := body.RoutingPolicy != nil && string(*body.RoutingPolicy) != existing.RoutingPolicy ||
+		body.LlmDataPolicy != nil && !reflect.DeepEqual(toStoreLlmDataPolicy(body.LlmDataPolicy), existing.Models.LLMDataPolicy) ||
+		body.Hipaa != nil && *body.Hipaa != existing.HIPAA
 	// The same holds for the definitions of a tool group and limits.
 	missingDefinitions := missesDefinitions(body.Tools, existing.ToolGroups)
 	limitsDiffers := body.Limits != nil && !toStoreLimits(body.Limits).Equal(existing.Limits)
@@ -560,6 +565,26 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 		return nil, err
 	} else if !ok {
 		return nil, refusal
+	}
+	// A sync that names an llm that does not exist is refused even when the config already held
+	// it, since every session of the agent would fail on it. One that names no llm keeps the
+	// stored one, as it keeps every other setting it does not send.
+	if body.Llm != nil {
+		named := modelTargets(config, existing)[0]
+		if problem, err := s.unknownTarget(ctx, customerID, named); err != nil {
+			return nil, err
+		} else if problem != "" {
+			return nil, modelRefusal(named, problem)
+		}
+	}
+	// The guardrail this sync writes, which config is given only once syncConflict has read the
+	// stored one.
+	ruled := regional
+	ruled.Guardrail = value(body.Guardrail)
+	if failure, refused, err := s.dataRulesRefusal(ctx, ruled, prior); err != nil {
+		return nil, err
+	} else if refused {
+		return nil, failure
 	}
 
 	skills := derefSkills(body.Skills)
@@ -987,6 +1012,12 @@ func applySettings(config *store.AgentConfig, body SyncAgentRequest) {
 	}
 	if body.Llm != nil {
 		config.Models.LLM = *body.Llm
+	}
+	if body.LlmDataPolicy != nil {
+		config.Models.LLMDataPolicy = toStoreLlmDataPolicy(body.LlmDataPolicy)
+	}
+	if body.Hipaa != nil {
+		config.HIPAA = *body.Hipaa
 	}
 	if body.Subagent != nil {
 		config.Models.Subagent = *body.Subagent

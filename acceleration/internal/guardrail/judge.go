@@ -72,6 +72,7 @@ func newJudge(ctx context.Context, policy Policy, deps Deps) (Guardrail, error) 
 		Region:     deps.Owner.Region,
 		Tags:       deps.Owner.Tags,
 		Target:     target,
+		DataPolicy: deps.DataPolicy,
 	})
 	if err != nil {
 		return nil, err

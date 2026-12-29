@@ -362,6 +362,7 @@ func (r *Runner) scenarios(ctx context.Context, simulation store.Simulation, con
 		Region:     config.Region,
 		Tags:       simulation.Tags,
 		Target:     simulation.CallerTarget,
+		DataPolicy: config.LanguagePolicy(),
 	}, "expand-"+simulation.ID, simulation.Scenario, simulation.Variations-1)
 	if err != nil {
 		r.logger.Error("could not think of other ways to ask",
@@ -437,12 +438,14 @@ func (r *Runner) play(
 	ctx, cancel := context.WithTimeout(ctx, caseTimeout)
 	defer cancel()
 
-	// The caller and the judge are handed the agent's conversation, so they are in its region.
+	// The caller and the judge are handed the agent's conversation, so they are in its region and
+	// meet its data policy.
 	owner := llmrouter.Request{
 		CustomerID: simulation.CustomerID,
 		AgentID:    agentID(kase.ID),
 		Region:     config.Region,
 		Tags:       tag(simulation.Tags, simulation.ID),
+		DataPolicy: config.LanguagePolicy(),
 	}
 
 	persona, err := newCaller(ctx, r.llm, llmrouter.Request{
@@ -451,6 +454,7 @@ func (r *Runner) play(
 		Region:     owner.Region,
 		Tags:       owner.Tags,
 		Target:     simulation.CallerTarget,
+		DataPolicy: owner.DataPolicy,
 	}, kase.Scenario)
 	if err != nil {
 		return r.errored(kase, "start the simulated caller", err)
@@ -482,6 +486,7 @@ func (r *Runner) play(
 		Region:     owner.Region,
 		Tags:       owner.Tags,
 		Target:     simulation.JudgeTarget,
+		DataPolicy: owner.DataPolicy,
 	}, "judge-"+kase.ID, simulation.Assertion, over.Session().Tools(), so)
 	if err != nil {
 		return r.unjudged(kase, err)

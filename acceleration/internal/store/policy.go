@@ -95,11 +95,13 @@ type PolicyDataPolicy struct {
 	AllowTraining *bool `json:"allow_training,omitempty"`
 	// Retention is the longest a provider may keep what it is sent. Empty asks nothing.
 	Retention options.Retention `json:"retention,omitempty"`
+	// HIPAA true requires a vendor the deployment has a business associate agreement with.
+	HIPAA *bool `json:"hipaa,omitempty"`
 }
 
 // Floor is the data policy every routed request of the scope is held to.
 func (p PolicyDataPolicy) Floor() options.DataPolicy {
-	return options.DataPolicy{AllowTraining: p.AllowTraining, Retention: p.Retention}
+	return options.DataPolicy{AllowTraining: p.AllowTraining, Retention: p.Retention, HIPAA: p.HIPAA}
 }
 
 // Quota is what one end user may spend in a UTC day. A nil field is no opinion, so the

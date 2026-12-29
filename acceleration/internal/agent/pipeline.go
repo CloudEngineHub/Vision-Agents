@@ -839,6 +839,8 @@ func (a *Agent) openSpeech(ctx context.Context, s Settings, delegating bool, fai
 			Voice:            s.Voice,
 			InputTranscript:  &on,
 			OutputTranscript: &on,
+			// It answers in place of the llm, so it meets what the llm has to.
+			DataPolicy: a.options.LLMDataPolicy,
 		},
 	})
 	if err != nil {
@@ -864,6 +866,7 @@ func (a *Agent) startLLM(target string, fallbacks []string) (*llmrouter.Session,
 		Target:        target,
 		Providers:     providers,
 		LanguageHints: a.options.LanguageHints,
+		DataPolicy:    a.options.LLMDataPolicy,
 	})
 }
 

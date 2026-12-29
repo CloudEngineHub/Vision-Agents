@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 )
 
@@ -120,6 +121,9 @@ func (idleInspector) Config() routing.ModalityConfig                { return rou
 func (idleInspector) Providers(context.Context) []routing.Candidate { return nil }
 func (idleInspector) Resolve(context.Context, string, []string) ([]routing.Candidate, error) {
 	return nil, nil
+}
+func (idleInspector) Meets(context.Context, string, string, string, options.DataPolicy) (bool, error) {
+	return true, nil
 }
 func (idleInspector) InRegion(context.Context, string, string, []string) (bool, error) {
 	return true, nil

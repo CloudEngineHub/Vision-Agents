@@ -237,8 +237,15 @@ func (s *Server) routerConfigComplaint(request RouterConfigRequest) (string, boo
 	if message, ok := s.stsComplaint(conversation); !ok {
 		return message, false
 	}
-	if message, ok := s.chainComplaint(routing.LLM, toLLMOptions(request.Llm).Providers); !ok {
+	answering := toLLMOptions(request.Llm)
+	if err := answering.Validate(); err != nil {
+		return err.Error(), false
+	}
+	if message, ok := s.chainComplaint(routing.LLM, answering.Providers); !ok {
 		return message, false
+	}
+	if router, ok := s.routerFor(Modality(routing.LLM)); ok && !router.Config().Meets(answering.DataPolicy) {
+		return "no model of this deployment meets llm.data_policy", false
 	}
 	if message, ok := s.chainComplaint(routing.Search, toSearchOptions(request.Search).Providers); !ok {
 		return message, false

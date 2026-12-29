@@ -202,6 +202,10 @@ func (r *childRunner) inherit(spec *Spec, child store.ChildAgent) {
 	// child as the same hand-out as its parent; nothing reads them for a child today.
 	spec.Thread, spec.MembersShared, spec.Dispatched, spec.HandedOutBy = r.spec.Thread, r.spec.MembersShared, r.spec.Dispatched, r.spec.HandedOutBy
 	spec.MaxToolRounds = child.MaxToolRounds
+	// The child is told what was said to its parent, so it is held to the parent's data rules as
+	// well as its own.
+	spec.LLMDataPolicy = spec.LLMDataPolicy.Stricter(r.spec.LLMDataPolicy)
+	spec.HIPAA = spec.HIPAA || r.spec.HIPAA
 	// The parent's cost labels go on the child's requests too, so its spend is counted
 	// where the parent's is.
 	if len(r.spec.Tags) > 0 {

@@ -16,6 +16,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/llmtest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -86,7 +87,7 @@ func (s *ReviewSuite) toldWith(guide string) string {
 	s.T().Cleanup(router.Close)
 	reviews := newReviewer(router, nil, nil, slog.New(slog.DiscardHandler))
 
-	reviews.Review(store.Call{ID: "call-prompted", CustomerID: "customer-reviewed"}, routing.Attribution{}, "", "en-low-latency", guide, []spoken{{text: "hello?"}})
+	reviews.Review(store.Call{ID: "call-prompted", CustomerID: "customer-reviewed"}, routing.Attribution{}, "", "en-low-latency", options.DataPolicy{}, guide, []spoken{{text: "hello?"}})
 	reviews.running.Wait()
 	reviews.Close()
 
@@ -135,7 +136,7 @@ func (s *ReviewSuite) TestAReviewAShutdownAbandonsIsAWarningNotAnError() {
 	var logs bytes.Buffer
 	reviews, model := s.reviewerOver(&logs)
 
-	reviews.Review(store.Call{ID: "call-cut-short", CustomerID: "customer-reviewed"}, routing.Attribution{}, "", "en-low-latency", "", []spoken{{text: "hello?"}})
+	reviews.Review(store.Call{ID: "call-cut-short", CustomerID: "customer-reviewed"}, routing.Attribution{}, "", "en-low-latency", options.DataPolicy{}, "", []spoken{{text: "hello?"}})
 	s.asked(model, &logs)
 	reviews.Close()
 
@@ -150,7 +151,7 @@ func (s *ReviewSuite) TestAReviewThatFailsWhileTheReviewerIsOpenIsAnError() {
 	var logs bytes.Buffer
 	reviews, model := s.reviewerOver(&logs)
 
-	reviews.Review(store.Call{ID: "call-unreadable", CustomerID: "customer-reviewed"}, routing.Attribution{}, "", "en-low-latency", "", []spoken{{text: "hello?"}})
+	reviews.Review(store.Call{ID: "call-unreadable", CustomerID: "customer-reviewed"}, routing.Attribution{}, "", "en-low-latency", options.DataPolicy{}, "", []spoken{{text: "hello?"}})
 	s.asked(model, &logs)
 	model.answers(1)
 	reviews.running.Wait()
@@ -188,7 +189,7 @@ func (s *ReviewSuite) TestAReviewFailureLineKeepsTheProvidersReasonAndNotTheKeyI
 	var logs bytes.Buffer
 	reviews := newReviewer(router, nil, nil, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{ReplaceAttr: store.RedactLogAttr})))
 
-	reviews.Review(store.Call{ID: "call-refused", CustomerID: "customer-reviewed"}, routing.Attribution{}, "", "en-low-latency", "", []spoken{{text: "hello?"}})
+	reviews.Review(store.Call{ID: "call-refused", CustomerID: "customer-reviewed"}, routing.Attribution{}, "", "en-low-latency", options.DataPolicy{}, "", []spoken{{text: "hello?"}})
 	reviews.running.Wait()
 	reviews.Close()
 
@@ -205,7 +206,7 @@ func (s *ReviewSuite) TestAReviewThatRunsOutOfTimeIsAnError() {
 		var logs bytes.Buffer
 		reviews, model := s.reviewerOver(&logs)
 
-		reviews.Review(store.Call{ID: "call-too-slow", CustomerID: "customer-reviewed"}, routing.Attribution{}, "", "en-low-latency", "", []spoken{{text: "hello?"}})
+		reviews.Review(store.Call{ID: "call-too-slow", CustomerID: "customer-reviewed"}, routing.Attribution{}, "", "en-low-latency", options.DataPolicy{}, "", []spoken{{text: "hello?"}})
 		<-model.entered
 		time.Sleep(reviewTimeout)
 		reviews.running.Wait()
@@ -289,7 +290,7 @@ func (s *ReviewSuite) judgedBy(thinker *llmtest.Thinker) (judgement, error) {
 	reviews := newReviewer(router, nil, nil, slog.New(slog.DiscardHandler))
 	s.T().Cleanup(reviews.Close)
 	return reviews.judge(context.Background(), store.Call{ID: "call-thought-over", CustomerID: "customer-reviewed"},
-		"", "en-low-latency", "", thoughtOver)
+		"", "en-low-latency", options.DataPolicy{}, "", thoughtOver)
 }
 
 // screenedBy is a router to provider whose prompt injection screen refuses input quoting
@@ -319,11 +320,11 @@ func (s *ReviewSuite) TestACallWithARefusedTurnIsReviewedWithItWithheld() {
 	call := store.Call{ID: "call-refused", CustomerID: "customer-reviewed"}
 
 	// The refused line quoted as it was said is refused again, which is the review failing.
-	_, err := reviews.judge(context.Background(), call, "", "en-low-latency", "",
+	_, err := reviews.judge(context.Background(), call, "", "en-low-latency", options.DataPolicy{}, "",
 		[]spoken{{text: injected}, {agent: true, text: "It ships on Friday."}})
 	s.Require().ErrorIs(err, policy.ErrPromptInjection)
 
-	verdict, err := reviews.judge(context.Background(), call, "", "en-low-latency", "", refusedCall())
+	verdict, err := reviews.judge(context.Background(), call, "", "en-low-latency", options.DataPolicy{}, "", refusedCall())
 
 	s.Require().NoError(err)
 	s.Equal(5, verdict.Score)

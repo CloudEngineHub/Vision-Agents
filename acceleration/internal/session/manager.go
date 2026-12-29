@@ -535,6 +535,10 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 	if spec.Attribution.APIKey == "" {
 		spec.Attribution = routing.AttributionFrom(ctx)
 	}
+	spec.Attribution = spec.Attributed()
+	if err := spec.uncovered(); err != nil {
+		return nil, err
+	}
 	spec.opener, _ = routing.ClientFrom(ctx)
 	categories, err := usage.WithTeam(spec.Attribution.UsageCategories, spec.Team)
 	if err != nil {
@@ -1156,6 +1160,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 			LLM:           m.options.LLM,
 			LLMTarget:     spec.LLMTarget,
 			LLMFallbacks:  spec.LLMFallbacks,
+			LLMDataPolicy: spec.LLMDataPolicy,
 			STT:           m.options.STT,
 			STTTarget:     spec.STTTarget,
 			TTS:           m.options.TTS,
@@ -1415,7 +1420,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 			// here and lands on the row whenever it comes back.
 			// A session whose row the store refused (idTaken) has no call row to land on.
 			if !spec.NoReview && !created.idTaken.Load() {
-				m.reviews.Review(row(created), spec.Attribution, spec.Region, spec.reviewTarget(), spec.ReviewInstructions, created.conversation())
+				m.reviews.Review(row(created), spec.Attribution, spec.Region, spec.reviewTarget(), spec.LLMDataPolicy, spec.ReviewInstructions, created.conversation())
 			}
 		})
 		m.calls.Started(row(created))
@@ -2918,6 +2923,7 @@ func (m *Manager) guardrail(ctx context.Context, spec Spec, stream streamapp.Ide
 		},
 		Classifier: m.options.Classifier,
 		LLM:        m.options.LLM,
+		DataPolicy: spec.LLMDataPolicy,
 		Secret:     stream.Secret.Reveal(),
 		APIKey:     ownKey(spec.CustomerID, stream),
 		HTTPClient: m.options.GuardrailHTTP,

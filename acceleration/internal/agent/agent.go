@@ -133,6 +133,12 @@ type Options struct {
 	// candidates.
 	LLMFallbacks []string
 
+	// LLMDataPolicy is what every language model the agent opens has to do with what it is
+	// sent: the conversation's, a speech-to-speech one included, the flow controller's and the
+	// subagent's. It stays as it is when
+	// the session moves to another model.
+	LLMDataPolicy options.DataPolicy
+
 	// SubagentTarget routes the slower, more capable model that runs the work the voice
 	// model hands over. It is a target on the same router as LLMTarget, because the
 	// difference between them is which model, not which service. Empty means the agent
@@ -6126,6 +6132,7 @@ func (a *Agent) openSubagent(target string) func(context.Context) (*llmrouter.Se
 			AgentID: a.options.AgentID, CallID: a.options.CallID, Region: a.options.Region,
 			Tags: a.options.Tags, Target: target,
 			LanguageHints: a.options.LanguageHints, InputModalities: modalities,
+			DataPolicy: a.options.LLMDataPolicy,
 		})
 	}
 }

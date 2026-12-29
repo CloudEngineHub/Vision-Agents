@@ -276,6 +276,9 @@ type ProviderConfig struct {
 	// admin switched zero retention on. A request naming a data policy is only routed to
 	// a model that meets it.
 	DataPolicy options.DataHandling `yaml:"data_policy"`
+	// BAA is a model of a vendor the config's hipaa_providers names, reached on the deployment's
+	// own account. A customer's own key or model is not covered by an agreement of ours.
+	BAA bool `yaml:"-"`
 	// Price is what a customer's own model costs, which its stored config carries. The router
 	// prices every other model from its price list, so it ignores a price: block in its
 	// routing config, with a warning; router prices export moves one into a price file.
@@ -332,7 +335,7 @@ func (p ProviderConfig) Supports(terms []options.Term) bool {
 // model that has declared nothing permits nothing, since the alternative is answering a
 // request that asked to stay away from providers whose policy is unknown.
 func (p ProviderConfig) Permits(policy options.DataPolicy) bool {
-	return policy.SatisfiedBy(p.DataPolicy)
+	return policy.SatisfiedBy(p.DataPolicy) && (p.BAA || !policy.NeedsBAA())
 }
 
 // Name is the registry key, for example "deepgram/flux-general-en". It is what a target, a
@@ -882,9 +885,16 @@ func LoadConfig(path string) (Config, error) {
 }
 
 func parseConfig(raw []byte) (Config, error) {
-	var config Config
-	if err := yaml.Unmarshal(raw, &config); err != nil {
+	var file struct {
+		BAAProviders []string                  `yaml:"hipaa_providers"`
+		Sections     map[string]ModalityConfig `yaml:",inline"`
+	}
+	if err := yaml.Unmarshal(raw, &file); err != nil {
 		return nil, fmt.Errorf("routing: parse config: %w", err)
+	}
+	config := make(Config, len(file.Sections))
+	for modality, section := range file.Sections {
+		config[Modality(modality)] = section
 	}
 	for _, section := range config {
 		for i := range section.Providers {
@@ -896,7 +906,26 @@ func parseConfig(raw []byte) (Config, error) {
 	if err := config.Validate(); err != nil {
 		return nil, err
 	}
+	for _, vendor := range file.BAAProviders {
+		if !config.coverByBAA(vendor) {
+			return nil, fmt.Errorf("routing: hipaa_providers names %q, which serves no model of this config", vendor)
+		}
+	}
 	return config, nil
+}
+
+// coverByBAA marks every model of vendor as under a business associate agreement, and reports
+// whether there is one.
+func (c Config) coverByBAA(vendor string) bool {
+	found := false
+	for _, section := range c {
+		for i := range section.Providers {
+			if section.Providers[i].Provider == vendor {
+				section.Providers[i].BAA, found = true, true
+			}
+		}
+	}
+	return found
 }
 
 // Validate checks every modality section.

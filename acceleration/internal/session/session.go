@@ -2958,6 +2958,16 @@ func (m *Manager) think(ctx context.Context, spec *Spec) {
 			"target", target, "error", err)
 		return
 	}
+	// The agent did not ask for this model, so one that its data policy rules out is left out
+	// rather than refused on every skill.
+	if spec.LLMDataPolicy.Asks() {
+		meets, err := m.options.LLM.Meets(ctx, spec.CustomerID, target, spec.Region, spec.LLMDataPolicy)
+		if err != nil || !meets {
+			m.logger.Warn("no default subagent model meets the agent's data policy, so it answers without one",
+				"config", spec.ConfigID, "target", target, "error", err)
+			return
+		}
+	}
 	spec.SubagentTarget = target
 }
 

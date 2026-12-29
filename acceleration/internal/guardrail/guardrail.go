@@ -28,6 +28,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionrouter"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -180,6 +181,8 @@ type Deps struct {
 	Classifier *decisionrouter.Router
 	// LLM routes a KindLLM check.
 	LLM *llmrouter.Router
+	// DataPolicy is what a KindLLM check's model has to do with the turns it reads.
+	DataPolicy options.DataPolicy
 	// Secret signs a webhook, so the customer's server can tell our request from anyone
 	// who found the URL.
 	Secret string

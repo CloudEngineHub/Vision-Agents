@@ -24,6 +24,7 @@ TABLE agent_configs
     greeting_mode text NOT NULL DEFAULT 'exact'::text
     guardrail text NOT NULL DEFAULT ''::text
     harness text NOT NULL DEFAULT 'default'::text
+    hipaa boolean NOT NULL DEFAULT false
     id text NOT NULL
     identity_agent_id text NOT NULL DEFAULT ''::text
     identity_user_id text NOT NULL DEFAULT ''::text
@@ -35,6 +36,7 @@ TABLE agent_configs
     left_out_connectors jsonb NOT NULL DEFAULT '[]'::jsonb
     limits jsonb
     llm text NOT NULL DEFAULT ''::text
+    llm_data_policy jsonb
     llm_fallbacks jsonb
     mode text NOT NULL DEFAULT 'voice'::text
     name text NOT NULL

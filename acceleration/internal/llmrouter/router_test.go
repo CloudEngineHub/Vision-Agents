@@ -19,6 +19,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/anthropic"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/deepseek"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/llmtest"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing/pricingtest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -768,4 +769,43 @@ func (s *LLMRouterSuite) TestDirectModelSendsConfiguredReasoningToProvider() {
 	response, err := llm.Collect(stream)
 	s.Require().NoError(err)
 	s.Equal("Configured", response.OutputText)
+}
+
+// An agent that asks for zero retention and names no model still needs one for each kind of work
+// the router does for it: its answers, its floor decisions, its hard parts and its review.
+func (s *LLMRouterSuite) TestDefaultShortcutsHaveAUSModelThatNeitherTrainsNorRetains() {
+	config, err := routing.DefaultConfig()
+	s.Require().NoError(err)
+	router, err := New(Options{Registry: DefaultRegistry(), Config: config[routing.LLM]})
+	s.Require().NoError(err)
+	s.T().Cleanup(router.Close)
+	no := false
+
+	for _, target := range []string{"llm-fast", "llm-flow", "llm-thinking", "multilingual-high-accuracy"} {
+		met, err := router.Meets(s.ctx, "acme", target, "", options.DataPolicy{AllowTraining: &no, Retention: options.RetentionNone})
+		s.Require().NoError(err)
+		s.True(met, target)
+	}
+}
+
+// An agent for health data asks for a BAA too, which only OpenAI has signed.
+func (s *LLMRouterSuite) TestDefaultShortcutsHaveAModelForHealthData() {
+	config, err := routing.DefaultConfig()
+	s.Require().NoError(err)
+	router, err := New(Options{Registry: DefaultRegistry(), Config: config[routing.LLM]})
+	s.Require().NoError(err)
+	s.T().Cleanup(router.Close)
+	no, yes := false, true
+	policy := options.DataPolicy{AllowTraining: &no, Retention: options.RetentionNone, HIPAA: &yes}
+
+	for _, region := range []string{pricing.RegionUS, pricing.RegionEU} {
+		for _, target := range []string{"openai/gpt-5.6-luna", "llm-fast", "llm-flow", "llm-thinking", "multilingual-high-accuracy"} {
+			met, err := router.Meets(s.ctx, "acme", target, region, policy)
+			s.Require().NoError(err)
+			s.True(met, "%s in %s", target, region)
+		}
+	}
+	for _, provider := range config[routing.LLM].Providers {
+		s.Equal(provider.Provider == "openai", provider.Permits(policy), provider.Name())
+	}
 }

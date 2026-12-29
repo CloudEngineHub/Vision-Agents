@@ -1,6 +1,7 @@
 package campaign
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -39,12 +40,14 @@ const (
 
 // llmClassifier asks a model which outcome a call reached.
 type llmClassifier struct {
-	llm *llmrouter.Router
+	llm   *llmrouter.Router
+	store *store.Store
 }
 
-// NewClassifier classifies calls with a model from router.
-func NewClassifier(router *llmrouter.Router) Classifier {
-	return &llmClassifier{llm: router}
+// NewClassifier classifies calls with a model from router that meets the data policy of the
+// agent that held the call, read from pgStore.
+func NewClassifier(router *llmrouter.Router, pgStore *store.Store) Classifier {
+	return &llmClassifier{llm: router, store: pgStore}
 }
 
 // Classify asks the model which of step's outcomes the call reached, billed to whoever
@@ -53,11 +56,17 @@ func (c *llmClassifier) Classify(ctx context.Context, campaign store.Campaign, c
 	ctx, cancel := context.WithTimeout(routing.WithAttribution(ctx, scheduledBy(campaign)), classifyTimeout)
 	defer cancel()
 
+	// An agent that cannot be read may have had a policy, so its call goes to no model.
+	config, err := c.store.AgentConfigs.Get(ctx, campaign.CustomerID, cmp.Or(step.ConfigID, campaign.ConfigID))
+	if err != nil {
+		return "", err
+	}
 	session, err := c.llm.Start(ctx, llmrouter.Request{
 		CustomerID: campaign.CustomerID,
 		CallID:     callID,
 		Tags:       campaign.Tags,
 		Target:     classifyTarget,
+		DataPolicy: config.LanguagePolicy(),
 	})
 	if err != nil {
 		return "", err

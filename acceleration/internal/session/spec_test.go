@@ -270,6 +270,28 @@ func (s *SpecSuite) TestNativeSessionsKeepDelegatedWork() {
 	s.Empty(spec.TTSTarget)
 }
 
+// A config saved before the rule, or a request that adds a feature to it, is refused as the session
+// opens, since no routing decides who keeps what these are told.
+func (s *SpecSuite) TestASessionUnderABAAIsRefusedWhatHasNoVendorWithOne() {
+	for feature, config := range map[string]store.AgentConfig{
+		"a knowledge base": {KnowledgeNamespace: "faq"},
+		"a sandbox":        {Sandbox: store.AgentSandbox{Provider: daytonaProvider}},
+	} {
+		s.Require().NoError(FromConfig(config).uncovered())
+
+		config.HIPAA = true
+		err := FromConfig(config).uncovered()
+		s.Require().ErrorIs(err, ErrInvalid)
+		s.ErrorContains(err, "cannot use "+feature)
+	}
+}
+
+// A voice note is transcribed before its session opens, under the attribution the session will have.
+func (s *SpecSuite) TestTheWorkOfASessionUnderABAASaysSo() {
+	s.False(FromConfig(store.AgentConfig{}).Attributed().HIPAA)
+	s.True(FromConfig(store.AgentConfig{HIPAA: true}).Attributed().HIPAA)
+}
+
 func (s *SpecSuite) TestAConfigsNameIsCarriedOnTheSession() {
 	spec := FromConfig(store.AgentConfig{CustomerID: "acme", ID: "cfg-1", Name: "docs"})
 

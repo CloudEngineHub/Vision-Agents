@@ -516,15 +516,20 @@ func (s *Server) streamLLM(
 	held options.LLM,
 	turns *streamTurnLogger,
 ) error {
+	if err := held.Validate(); err != nil {
+		return startRefused{err}
+	}
 	session, err := s.streams.LLM.Start(ctx, llmrouter.Request{
 		CustomerID:    request.CustomerID,
 		Caller:        request.Caller,
 		AgentID:       request.AgentID,
 		CallID:        request.CallID,
 		Tags:          request.Tags,
+		Region:        held.DataPolicy.Region,
 		Target:        held.Target,
 		Providers:     held.Providers,
 		LanguageHints: nil,
+		DataPolicy:    held.DataPolicy,
 	})
 	if err != nil {
 		return err

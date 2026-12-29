@@ -16,6 +16,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/live"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -114,6 +115,10 @@ type Request struct {
 	LanguageHints []string
 	// InputModalities restrict candidates to models that accept those extra input kinds.
 	InputModalities []string
+	// DataPolicy is what the caller requires of what happens to what the model is sent. A
+	// model whose declared handling does not meet it never serves, nor does a failover or a
+	// hedge on one.
+	DataPolicy options.DataPolicy
 }
 
 // Router selects an LLM provider and opens sessions.
@@ -174,6 +179,7 @@ func (r *Router) Start(ctx context.Context, request Request) (*Session, error) {
 		Providers:       request.Providers,
 		LanguageHints:   request.LanguageHints,
 		InputModalities: request.InputModalities,
+		DataPolicy:      request.DataPolicy,
 	}
 	provider, config, err := r.Select(ctx, core)
 	if err != nil {

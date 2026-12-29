@@ -91,7 +91,7 @@ func (s *ConfigsSuite) TestASyncNamingAnyRetiredKeyIsRefusedEvenUnderAnUnchanged
 // null or empty, every write answers what the base answered (probe on c467ee4d6,
 // ai-2538/probe/base.txt): the same status and the same fields, none of them the three.
 func (s *ConfigsSuite) TestARetiredKeyThatNamesNothingSavesAsOnBase() {
-	rendered := []string{"calls", "dispatch", "episode_cards", "harness", "instructions", "mode", "region", "tools", "video"}
+	rendered := []string{"calls", "dispatch", "episode_cards", "harness", "hipaa", "instructions", "mode", "region", "tools", "video"}
 	for label, sent := range map[string]any{"left out": nil, "null": "null", "empty": []any{}} {
 		s.Run(label, func() {
 			body := func(more map[string]any) map[string]any {
@@ -110,7 +110,7 @@ func (s *ConfigsSuite) TestARetiredKeyThatNamesNothingSavesAsOnBase() {
 
 			status, created := s.fields(http.MethodPost, "/v1/agents/configs", body(map[string]any{"name": name, "instructions": "Be brief."}), "")
 			s.Equal(http.StatusCreated, status)
-			s.Equal(slices.Concat(rendered[:7], []string{"sts"}, rendered[7:]), created.keys)
+			s.Equal(slices.Concat(rendered[:8], []string{"sts"}, rendered[8:]), created.keys)
 			id := created.id
 			status, updated := s.fields(http.MethodPut, "/v1/agents/configs/"+id, body(map[string]any{"name": name, "instructions": "Be brief."}), "")
 			s.Equal(http.StatusOK, status)
@@ -121,7 +121,7 @@ func (s *ConfigsSuite) TestARetiredKeyThatNamesNothingSavesAsOnBase() {
 			s.Equal("Be briefer.", value(s.read(id).Instructions))
 			status, synced := s.fields(http.MethodPost, "/v1/agents/sync", body(map[string]any{"name": "synced-" + name, "hash": "v1", "instructions": "Be brief."}), "config")
 			s.Equal(http.StatusOK, status)
-			s.Equal(slices.Concat(rendered[:7], []string{"sts", "sync_hash"}, rendered[7:]), synced.keys)
+			s.Equal(slices.Concat(rendered[:8], []string{"sts", "sync_hash"}, rendered[8:]), synced.keys)
 		})
 	}
 }

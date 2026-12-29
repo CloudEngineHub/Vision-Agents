@@ -39,6 +39,10 @@ type Attribution struct {
 	UsageCategories []string
 	// SessionID is the agent session the work ran in. Empty outside one.
 	SessionID string
+	// HIPAA has the work done only by a vendor under a business associate agreement, whatever
+	// the request itself asks for. It is here because every request a session makes, of every
+	// modality, is attributed to it. No row records it.
+	HIPAA bool
 }
 
 // Team is the user's team the work was for, the name after team: among the categories, or

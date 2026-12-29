@@ -197,6 +197,9 @@ type DataPolicy struct {
 	AllowTraining *bool `json:"allow_training,omitempty"`
 	// Retention is the longest a provider may keep this audio. Empty asks nothing.
 	Retention Retention `json:"retention,omitempty"`
+	// HIPAA true requires a vendor this deployment has signed a business associate
+	// agreement with, reached on the deployment's own account. Nil and false ask nothing.
+	HIPAA *bool `json:"hipaa,omitempty"`
 	// Region is where a direct call's work must be done, such as pricing.RegionEU: only an
 	// instance running there serves it. Empty asks nothing, which is the region the work is
 	// otherwise done in, an agent's or pricing.DefaultRegion.
@@ -209,8 +212,11 @@ var ErrRegionConflict = errors.New("the region of the work must be the same as t
 
 // Asks reports whether this policy requires anything at all.
 func (p DataPolicy) Asks() bool {
-	return p.AllowTraining != nil || p.Retention != "" || p.Region != ""
+	return p.AllowTraining != nil || p.Retention != "" || p.Region != "" || p.NeedsBAA()
 }
+
+// NeedsBAA reports whether only a vendor under a business associate agreement will do.
+func (p DataPolicy) NeedsBAA() bool { return p.HIPAA != nil && *p.HIPAA }
 
 // Valid reports whether this policy is one a provider could be measured against.
 func (p DataPolicy) Valid() bool {
@@ -236,7 +242,8 @@ func (p DataPolicy) Validate() error {
 }
 
 // Stricter returns what a provider has to meet to satisfy both policies: training
-// forbidden if either forbids it, and the shorter of the two retentions. The region is p's:
+// forbidden if either forbids it, the shorter of the two retentions, and a business associate
+// agreement if either needs one. The region is p's:
 // other is a policy's floor, and a policy never says where work is done.
 func (p DataPolicy) Stricter(other DataPolicy) DataPolicy {
 	merged := p
@@ -244,11 +251,15 @@ func (p DataPolicy) Stricter(other DataPolicy) DataPolicy {
 		merged.AllowTraining = other.AllowTraining
 	}
 	merged.Retention = merged.Retention.Shorter(other.Retention)
+	if other.NeedsBAA() {
+		merged.HIPAA = other.HIPAA
+	}
 	return merged
 }
 
 // SatisfiedBy reports whether a provider that handles data this way may serve a request
-// that asked for this policy.
+// that asked for this policy. Whether its vendor signed an agreement is not part of how it
+// handles data: routing.ProviderConfig.Permits asks that.
 func (p DataPolicy) SatisfiedBy(handling DataHandling) bool {
 	if p.AllowTraining != nil && !*p.AllowTraining && handling.TrainsOnData != ClaimNo {
 		return false
@@ -283,6 +294,17 @@ type DataHandling struct {
 	TrainsOnData Claim `yaml:"trains_on_data" json:"trains_on_data,omitempty"`
 	// Retention is how long the provider keeps it.
 	Retention Retention `yaml:"retention" json:"retention,omitempty"`
+	// OwnKeyRetention is how long the provider keeps what is sent on a customer's own key,
+	// where that is not Retention: zero retention is granted to our account and not to theirs.
+	OwnKeyRetention Retention `yaml:"own_key_retention" json:"own_key_retention,omitempty"`
+}
+
+// OnOwnKey is the handling of what is sent on a customer's own key.
+func (h DataHandling) OnOwnKey() DataHandling {
+	if h.OwnKeyRetention != "" {
+		h.Retention = h.OwnKeyRetention
+	}
+	return h
 }
 
 // Declared reports whether anything was said here. An undeclared handling is not a
@@ -299,7 +321,7 @@ func (h DataHandling) Valid() bool {
 	default:
 		return false
 	}
-	return h.Retention != "" && h.Retention.Valid()
+	return h.Retention != "" && h.Retention.Valid() && h.OwnKeyRetention.Valid()
 }
 
 // STT is how a caller wants speech transcribed, whether live or from a recording.
@@ -380,6 +402,7 @@ func (o STT) Merge(over STT) STT {
 	overwrite(&merged.Mode, over.Mode)
 	overwritePointer(&merged.DataPolicy.AllowTraining, over.DataPolicy.AllowTraining)
 	overwrite((*string)(&merged.DataPolicy.Retention), string(over.DataPolicy.Retention))
+	overwritePointer(&merged.DataPolicy.HIPAA, over.DataPolicy.HIPAA)
 	overwrite(&merged.DataPolicy.Region, over.DataPolicy.Region)
 	// Per provider rather than wholesale, so a call can change one vendor's setting
 	// without restating what the config said about the others.
@@ -511,6 +534,7 @@ func (o TTS) Merge(over TTS) TTS {
 	}
 	overwritePointer(&merged.DataPolicy.AllowTraining, over.DataPolicy.AllowTraining)
 	overwrite((*string)(&merged.DataPolicy.Retention), string(over.DataPolicy.Retention))
+	overwritePointer(&merged.DataPolicy.HIPAA, over.DataPolicy.HIPAA)
 	overwrite(&merged.DataPolicy.Region, over.DataPolicy.Region)
 	// Per provider rather than wholesale, so a call can change one vendor's setting
 	// without restating what the config said about the others.
@@ -594,6 +618,8 @@ type LLM struct {
 	// lifetimes there are. Empty leaves the provider's default.
 	PromptCacheTTL string            `json:"prompt_cache_ttl,omitempty"`
 	Metadata       map[string]string `json:"metadata,omitempty"`
+	// DataPolicy is what the caller requires of what happens to the conversation afterwards.
+	DataPolicy DataPolicy `json:"data_policy,omitzero"`
 }
 
 // PromptCacheTTLs are the cache lifetimes an agent may ask for, by name.
@@ -617,8 +643,15 @@ func (o LLM) Merge(over LLM) LLM {
 	if len(over.Metadata) > 0 {
 		merged.Metadata = maps.Clone(over.Metadata)
 	}
+	overwritePointer(&merged.DataPolicy.AllowTraining, over.DataPolicy.AllowTraining)
+	overwrite((*string)(&merged.DataPolicy.Retention), string(over.DataPolicy.Retention))
+	overwritePointer(&merged.DataPolicy.HIPAA, over.DataPolicy.HIPAA)
+	overwrite(&merged.DataPolicy.Region, over.DataPolicy.Region)
 	return merged
 }
+
+// Validate reports the first thing about these options a model could not be asked for.
+func (o LLM) Validate() error { return o.DataPolicy.Validate() }
 
 // Terms is what these options ask of a model. Nothing, as it happens: every provider here
 // speaks the whole of the response parameters, and one that cannot honour a parameter says
@@ -788,6 +821,7 @@ func (o STS) Merge(over STS) STS {
 	overwritePointer(&merged.Images, over.Images)
 	overwritePointer(&merged.DataPolicy.AllowTraining, over.DataPolicy.AllowTraining)
 	overwrite((*string)(&merged.DataPolicy.Retention), string(over.DataPolicy.Retention))
+	overwritePointer(&merged.DataPolicy.HIPAA, over.DataPolicy.HIPAA)
 	overwrite(&merged.DataPolicy.Region, over.DataPolicy.Region)
 	// Per provider rather than wholesale, so a call can change one vendor's setting
 	// without restating what the config said about the others.

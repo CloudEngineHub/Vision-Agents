@@ -24,11 +24,21 @@
 # that stores something without saying for how long, or unknown for one that has published
 # nothing. A request naming a data policy is routed only to models that meet it, and
 # unknown and unspecified meet nothing - a vendor who has said nothing is not a vendor who
-# has said no.
+# has said no. own_key_retention is the retention on a customer's own key, for a vendor whose
+# zero retention is granted to our account and not to theirs.
+#
+# hipaa_providers are the vendors this deployment has signed a business associate agreement
+# with, which HIPAA asks for before a vendor may handle health data. A data policy with
+# hipaa is routed only to their models, on this deployment's account: never on a
+# customer's own key and never to a customer's own model. It is a claim about a signed
+# contract, so a vendor is added when theirs is signed and not before, and a deployment that
+# is not Stream's replaces the list with its own.
 #
 # ignores_tools marks a language model that takes the tools it is offered and never calls
 # one, and require_tools keeps a shortcut free of them. A response offering tools is also
 # failed over and hedged only to models that call them, whatever its target.
+
+hipaa_providers: [openai]
 
 stt:
   providers:
@@ -3869,6 +3879,10 @@ llm:
       realtime: true
       tier: low-latency
       input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: none
+        own_key_retention: 30d
 
     # GPT-6 Luna, which takes over from GPT-5.6 Luna as what vlm prefers: half the input
     # price and well under half the output, and Artificial Analysis put it at the lowest cost
@@ -3879,9 +3893,11 @@ llm:
     # OpenAI do not train on API traffic unless the organisation opts in, so that half is a
     # no. The provider sends every response with store: false, so none is kept as application
     # state, which OpenAI would otherwise do for "at least 30 days", a floor with no ceiling.
-    # What is left is abuse-monitoring logs, kept for up to 30 days. Zero Data Retention would
-    # bring it to none, and it is an approval OpenAI grant per organisation rather than a flag
-    # sent with a request.
+    # What is left is abuse-monitoring logs, kept for up to 30 days, and Zero Data Retention
+    # brings that to none. OpenAI grant it per organisation, and ours has it: on 2026-12-28 the
+    # local and staging keys, in the us and the eu, answered a chained request with "cannot be
+    # used for this organization due to Zero Data Retention" on every OpenAI model of this
+    # section. A customer's own key is their organisation's, so there it is the 30 days.
     - provider: openai
       model: gpt-6-luna
       description: "OpenAI's most efficient model, and what Vision prefers. Reads images, and the cheapest OpenAI model here."
@@ -3893,7 +3909,8 @@ llm:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     # It is the dearest of this tier by some way and its thinking is billed as output, which is
     # why the provider asks for the low thinking level rather than the medium it defaults to.
@@ -4009,6 +4026,10 @@ llm:
       realtime: true
       tier: high-quality
       input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: none
+        own_key_retention: 30d
 
     # GPT-6.1 Terra is GPT-5.6 Terra's direct upgrade at half the input price and well under
     # half the output. Artificial Analysis score it 33 without reasoning, which is what the
@@ -4027,7 +4048,8 @@ llm:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     # GPT-5.6 Sol, which GPT-6 Sol below replaces. It stays
     # declared because callers name it outright as their subagent, and a name that is no
@@ -4043,6 +4065,10 @@ llm:
       realtime: true
       tier: high-quality
       input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: none
+        own_key_retention: 30d
 
     # Anthropic's own pick for most work, and top of the Artificial Analysis Intelligence
     # Index at 58 - at max effort. The provider sends no effort, so it thinks at the medium
@@ -4252,7 +4278,8 @@ llm:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     # GPT-6.1 Sol is GPT-6 Sol's direct upgrade at the same input and output price. GPT-6.2
     # Sol below replaces it; it stays declared because callers
@@ -4273,7 +4300,8 @@ llm:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     # GPT-6.2 Sol (2026-11-17) is GPT-6.1 Sol's direct upgrade at the same price, and what
     # llm-thinking prefers in the EU and falls over to first elsewhere. Artificial Analysis
@@ -4295,7 +4323,8 @@ llm:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     # GPT-6 Astra is OpenAI's most capable model, for the hardest end-to-end work, and 53 on
     # the Artificial Analysis Intelligence Index, the top of the non-Anthropic field. It
@@ -4313,7 +4342,8 @@ llm:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     # GPT-6.2 Astra (2026-11-17) is GPT-6 Astra's direct upgrade, and cheaper: $8 in, $0.40
     # cached, $10 a 30-minute cache write and $40 out per million, against $10, $1, $12.50 and
@@ -4335,7 +4365,8 @@ llm:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     # GPT-6.3 Astra (2026-12-11) is GPT-6.2 Astra's direct upgrade at the same price: $8 in,
     # $0.40 cached, $10 a 30-minute cache write and $40 out per million; over 272k input tokens
@@ -4357,7 +4388,8 @@ llm:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     # Meta's Muse Spark 1.3 on their hosted Model API, 48 on the Artificial Analysis
     # Intelligence Index at max effort and 45 at xhigh, and at around 230-250 output tokens
@@ -4930,6 +4962,10 @@ llm:
       realtime: true
       tier: low-latency
       input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: none
+        own_key_retention: 30d
 
     - provider: openai
       model: gpt-6-luna
@@ -4945,7 +4981,8 @@ llm:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     - provider: gemini
       model: gemini-3.8-flash
@@ -4974,6 +5011,10 @@ llm:
       realtime: true
       tier: high-quality
       input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: none
+        own_key_retention: 30d
 
     - provider: openai
       model: gpt-6.1-terra
@@ -4989,7 +5030,8 @@ llm:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     - provider: openai
       model: gpt-5.6-sol
@@ -5003,6 +5045,10 @@ llm:
       realtime: true
       tier: high-quality
       input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: none
+        own_key_retention: 30d
 
     - provider: xai
       model: grok-4.7
@@ -5033,7 +5079,8 @@ llm:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     - provider: openai
       model: gpt-6.1-sol
@@ -5049,7 +5096,8 @@ llm:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     - provider: openai
       model: gpt-6.2-sol
@@ -5065,7 +5113,8 @@ llm:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     - provider: openai
       model: gpt-6-astra
@@ -5081,7 +5130,8 @@ llm:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     - provider: openai
       model: gpt-6.2-astra
@@ -5097,7 +5147,8 @@ llm:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     - provider: openai
       model: gpt-6.3-astra
@@ -5113,7 +5164,8 @@ llm:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     - provider: gemini
       model: gemini-4-argon

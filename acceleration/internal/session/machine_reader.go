@@ -288,6 +288,7 @@ func (m *Manager) readMachine(ctx context.Context, spec Spec, said string) (stri
 		Region:     spec.Region,
 		Tags:       spec.Tags,
 		Target:     spec.controllerTarget(),
+		DataPolicy: spec.LLMDataPolicy,
 	})
 	if err != nil {
 		return "", err

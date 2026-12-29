@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store/storetest"
 )
@@ -56,3 +57,6 @@ func (noModels) Resolve(context.Context, string, []string) ([]routing.Candidate,
 	return nil, nil
 }
 func (noModels) InRegion(context.Context, string, string, []string) (bool, error) { return false, nil }
+func (noModels) Meets(context.Context, string, string, string, options.DataPolicy) (bool, error) {
+	return false, nil
+}

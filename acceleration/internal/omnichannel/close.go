@@ -324,7 +324,8 @@ func (c *Closer) ask(ctx context.Context, config store.AgentConfig, episode stor
 	if target == "" {
 		target = defaultSummaryTarget
 	}
-	session, err := c.llm.Start(ctx, llmrouter.Request{CustomerID: episode.CustomerID, CallID: episode.CallID, Region: config.Region, Target: target})
+	session, err := c.llm.Start(ctx, llmrouter.Request{CustomerID: episode.CustomerID, CallID: episode.CallID, Region: config.Region, Target: target,
+		DataPolicy: config.LanguagePolicy()})
 	if err != nil {
 		return "", err
 	}

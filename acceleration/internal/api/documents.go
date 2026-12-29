@@ -147,7 +147,7 @@ func (s *Server) readDocument(ctx context.Context, found *session.Session, sourc
 	}
 
 	owner := routing.Owner{CustomerID: spec.CustomerID, AgentID: spec.AgentID, CallID: spec.CallID, Region: spec.Region,
-		Tags: spec.Tags, Attribution: spec.Attribution}
+		Tags: spec.Tags, Attribution: spec.Attributed()}
 	// The name goes ahead of every reply with the text, so it is screened with it.
 	err = s.policies.ScreenDocument(ctx, s.decisionModel(), owner, name+"\n\n"+text)
 	if answer, money := moneyError(err); money {
@@ -213,7 +213,7 @@ func (s *Server) readDocumentPictures(ctx context.Context, spec session.Spec, re
 	if s.streams == nil || s.streams.OCR == nil {
 		return nil
 	}
-	ctx = routing.WithAttribution(ctx, spec.Attribution)
+	ctx = routing.WithAttribution(ctx, spec.Attributed())
 	request := ocrrouter.Request{CustomerID: spec.CustomerID, Tags: spec.Tags, Target: files.FiguresTarget}
 	refused := func(err error) bool { _, money := moneyError(err); return money }
 	err := files.ReadPictures(ctx, s.streams.OCR, request, read,

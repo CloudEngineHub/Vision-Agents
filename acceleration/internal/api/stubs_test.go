@@ -864,6 +864,8 @@ func classifyConfig() routing.ModalityConfig {
 			{
 				Provider: "careful", Model: "judge", Languages: []string{"en"},
 				Tier: routing.HighQuality,
+				// The one judge whose vendor has signed a BAA (LlmDataPolicySuite).
+				BAA: true,
 			},
 		},
 		Aliases: map[string]routing.Alias{

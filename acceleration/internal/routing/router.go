@@ -69,6 +69,7 @@ type Inspector interface {
 	Providers(ctx context.Context) []Candidate
 	Resolve(ctx context.Context, target string, languageHints []string) ([]Candidate, error)
 	InRegion(ctx context.Context, target, region string, languageHints []string) (bool, error)
+	Meets(ctx context.Context, customerID, target, region string, policy options.DataPolicy) (bool, error)
 }
 
 // ErrVoiceNotPrepared says a customer's own voice exists but this provider was never
@@ -803,6 +804,23 @@ func (r *Router[P]) InRegion(ctx context.Context, target, region string, languag
 	return err == nil, nil
 }
 
+// Meets reports whether a request of the customer's naming target, asking for policy, could be
+// served in region, empty being pricing.DefaultRegion: whether one of the instances it resolves
+// to both runs there and handles data as the policy asks, which are the filters Walk applies. A
+// target that resolves to nothing is the resolution's error, an ErrRequest when no model
+// answers to the name.
+func (r *Router[P]) Meets(ctx context.Context, customerID, target, region string, policy options.DataPolicy) (bool, error) {
+	candidates, err := r.resolveEntry(ctx, customerID, target, nil)
+	if err != nil {
+		return false, err
+	}
+	if candidates, err = regional(candidates, region); err != nil {
+		return false, nil
+	}
+	_, err = permitted(candidates, policy)
+	return err == nil, nil
+}
+
 // Select builds and starts the best provider that will have it, falling back to the next
 // candidate when one fails to start. Failures are recorded so the next request routes
 // around them. A request error (ErrRequest) is not recorded, and when nothing serves it is
@@ -856,6 +874,9 @@ func (r *Router[P]) Walk(ctx context.Context, request Request, use func(P, Provi
 		return ProviderConfig{}, Refused(err)
 	}
 	request.DataPolicy = request.DataPolicy.Stricter(admission.DataPolicy)
+	if request.Attribution.HIPAA {
+		request.DataPolicy.HIPAA = &request.Attribution.HIPAA
+	}
 
 	candidates, err := r.Candidates(ctx, request)
 	if err != nil {
@@ -1082,6 +1103,9 @@ func (r *Router[P]) owned(ctx context.Context, request Request, candidates []Can
 func (r *Router[P]) ownInstance(ctx context.Context, candidate Candidate, key string) Candidate {
 	config := candidate.Config
 	config.BYOK = true
+	// The account is the customer's, so what our own agreements promise does not hold on it.
+	config.BAA = false
+	config.DataPolicy = config.DataPolicy.OnOwnKey()
 	health := candidate.Health
 	// The deployment's instance reads as unavailable when it cannot be built, which the
 	// customer's key can be.
@@ -1668,6 +1692,9 @@ func permitted(candidates []Candidate, policy options.DataPolicy) ([]Candidate, 
 		}) {
 			unmet = append(unmet, fmt.Sprintf("retention %q", policy.Retention))
 		}
+	}
+	if policy.NeedsBAA() && !slices.ContainsFunc(candidates, func(candidate Candidate) bool { return candidate.Config.BAA }) {
+		unmet = append(unmet, "hipaa true")
 	}
 	if len(unmet) == 0 {
 		return nil, Refused(stack.Wrap(errors.New("no model for the request meets the data policy")))

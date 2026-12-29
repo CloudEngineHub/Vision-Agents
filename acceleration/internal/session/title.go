@@ -178,6 +178,7 @@ func (t *titler) ask(ctx context.Context, spec Spec, id string, said []spoken) (
 		Region:     spec.Region,
 		Tags:       spec.Tags,
 		Target:     spec.internalTarget(titleTarget),
+		DataPolicy: spec.LLMDataPolicy,
 	})
 	if err != nil {
 		return title{}, err

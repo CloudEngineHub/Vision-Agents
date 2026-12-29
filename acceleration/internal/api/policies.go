@@ -86,6 +86,7 @@ func (p *Policy) Resolve(_ huma.Context, prefix *huma.PathBuffer) []error {
 type PolicyDataPolicy struct {
 	AllowTraining *bool   `json:"allow_training,omitempty" doc:"If false, the router uses only providers that state that they do not train on the data. A provider with no published statement counts as a provider that trains on the data. By default, there is no training rule."`
 	Retention     *string `json:"retention,omitempty" doc:"The maximum time that a provider can store the data: none, or a duration such as 30d or 24h. By default, there is no retention rule." example:"none"`
+	Hipaa         *bool   `json:"hipaa,omitempty" doc:"If true, the router uses only models of providers that have a signed business associate agreement (BAA) with this deployment. For health data that HIPAA protects, set it to true. A model on your own provider key and a custom model do not count. By default, there is no BAA rule."`
 }
 
 func (*PolicyDataPolicy) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -102,14 +103,14 @@ func toStorePolicyDataPolicy(sent *PolicyDataPolicy) store.PolicyDataPolicy {
 	if sent == nil {
 		return store.PolicyDataPolicy{}
 	}
-	return store.PolicyDataPolicy{AllowTraining: sent.AllowTraining, Retention: options.Retention(value(sent.Retention))}
+	return store.PolicyDataPolicy{AllowTraining: sent.AllowTraining, Retention: options.Retention(value(sent.Retention)), HIPAA: sent.Hipaa}
 }
 
 func policyDataPolicyFor(stored store.PolicyDataPolicy) *PolicyDataPolicy {
 	if !stored.Floor().Asks() {
 		return nil
 	}
-	return &PolicyDataPolicy{AllowTraining: stored.AllowTraining, Retention: optional(string(stored.Retention))}
+	return &PolicyDataPolicy{AllowTraining: stored.AllowTraining, Retention: optional(string(stored.Retention)), Hipaa: stored.HIPAA}
 }
 
 // Quota is what one end user may spend in a UTC day: on an organization's policy the default

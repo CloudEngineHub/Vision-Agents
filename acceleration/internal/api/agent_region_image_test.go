@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -19,6 +20,9 @@ func (r answeringImages) Config() routing.ModalityConfig                { return
 func (r answeringImages) Providers(context.Context) []routing.Candidate { return nil }
 func (r answeringImages) Resolve(context.Context, string, []string) ([]routing.Candidate, error) {
 	return nil, r.err
+}
+func (r answeringImages) Meets(context.Context, string, string, string, options.DataPolicy) (bool, error) {
+	return false, r.err
 }
 func (r answeringImages) InRegion(context.Context, string, string, []string) (bool, error) {
 	return false, r.err

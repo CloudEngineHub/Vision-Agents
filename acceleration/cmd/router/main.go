@@ -1952,7 +1952,7 @@ func runProcess(settings config.Config, logger *slog.Logger, workerOnly bool) er
 			Store:       pgStore,
 			Dialer:      campaign.NewPhoneDialer(telephony, sessions, pgStore, logger),
 			Transcripts: server,
-			Classifier:  campaign.NewClassifier(streams.LLM),
+			Classifier:  campaign.NewClassifier(streams.LLM, pgStore),
 			Shard:       shardClaim,
 			Activity:    activityRecord,
 			Logger:      logger,

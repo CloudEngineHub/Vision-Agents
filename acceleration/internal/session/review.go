@@ -12,6 +12,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -119,8 +120,8 @@ func newReviewer(router *llmrouter.Router, pgStore *store.Store, written *sessio
 // Review starts a pass over a finished call, judged by guide, or by the default guide when
 // it is empty. A call nobody said anything on is not reviewed: there is nothing to
 // summarise, and asking would cost the customer money to be told so. The review is owned by
-// whoever the session was, and done in the session's region.
-func (r *reviewer) Review(call store.Call, attribution routing.Attribution, region, target, guide string, said []spoken) {
+// whoever the session was, and done in the session's region on a model that meets policy.
+func (r *reviewer) Review(call store.Call, attribution routing.Attribution, region, target string, policy options.DataPolicy, guide string, said []spoken) {
 	if len(said) == 0 {
 		return
 	}
@@ -135,7 +136,7 @@ func (r *reviewer) Review(call store.Call, attribution routing.Attribution, regi
 		ctx, cancel := context.WithTimeout(routing.WithAttribution(r.ctx, attribution), reviewTimeout)
 		defer cancel()
 
-		err := r.review(ctx, call, region, target, guide, said)
+		err := r.review(ctx, call, region, target, policy, guide, said)
 		switch {
 		case err == nil:
 		case r.ctx.Err() != nil:
@@ -154,8 +155,8 @@ func (r *reviewer) Close() {
 	r.running.Wait()
 }
 
-func (r *reviewer) review(ctx context.Context, call store.Call, region, target, guide string, said []spoken) error {
-	verdict, err := r.judge(ctx, call, region, target, guide, said)
+func (r *reviewer) review(ctx context.Context, call store.Call, region, target string, policy options.DataPolicy, guide string, said []spoken) error {
+	verdict, err := r.judge(ctx, call, region, target, policy, guide, said)
 	if err != nil {
 		return err
 	}
@@ -173,7 +174,7 @@ func (r *reviewer) review(ctx context.Context, call store.Call, region, target, 
 }
 
 // judge asks the reviewer's model what it made of the call.
-func (r *reviewer) judge(ctx context.Context, call store.Call, region, target, guide string, said []spoken) (judgement, error) {
+func (r *reviewer) judge(ctx context.Context, call store.Call, region, target string, policy options.DataPolicy, guide string, said []spoken) (judgement, error) {
 	session, err := r.llm.Start(ctx, llmrouter.Request{
 		CustomerID: call.CustomerID,
 		AgentID:    call.AgentID,
@@ -181,6 +182,7 @@ func (r *reviewer) judge(ctx context.Context, call store.Call, region, target, g
 		Region:     region,
 		Tags:       call.Tags,
 		Target:     target,
+		DataPolicy: policy,
 	})
 	if err != nil {
 		return judgement{}, err

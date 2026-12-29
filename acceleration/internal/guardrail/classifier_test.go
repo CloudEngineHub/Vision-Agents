@@ -5,7 +5,10 @@ import (
 	"errors"
 	"log/slog"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionmodel"
@@ -19,14 +22,22 @@ type stubClassifier struct {
 	probability float64
 	answers     map[string]decisionmodel.Answer
 	err         error
+	delay       time.Duration
 
 	asked []decisionmodel.Request
 }
 
 func (s *stubClassifier) Classify(
-	_ context.Context, request decisionmodel.Request,
+	ctx context.Context, request decisionmodel.Request,
 ) (decisionmodel.Result, error) {
 	s.asked = append(s.asked, request)
+	if s.delay > 0 {
+		select {
+		case <-time.After(s.delay):
+		case <-ctx.Done():
+			return decisionmodel.Result{}, ctx.Err()
+		}
+	}
 	if s.err != nil {
 		return decisionmodel.Result{}, s.err
 	}
@@ -61,8 +72,8 @@ func (s *ClassifierSuite) SetupTest() {
 	s.ctx = context.Background()
 }
 
-// router routes every check to one stub.
-func (s *ClassifierSuite) router(stub *stubClassifier) *decisionrouter.Router {
+// routerFor routes every check to one stub.
+func (s *ClassifierSuite) routerFor(t *testing.T, stub *stubClassifier) *decisionrouter.Router {
 	registry := decisionrouter.NewRegistry()
 	registry.Register("stub", func(routing.Spec) (decisionmodel.Provider, error) {
 		return stub, nil
@@ -81,8 +92,8 @@ func (s *ClassifierSuite) router(stub *stubClassifier) *decisionrouter.Router {
 		Registry: registry,
 		Logger:   slog.New(slog.DiscardHandler),
 	})
-	s.Require().NoError(err)
-	s.T().Cleanup(router.Close)
+	require.NoError(t, err)
+	t.Cleanup(router.Close)
 	return router
 }
 
@@ -93,7 +104,11 @@ func (s *ClassifierSuite) guardrail(stub *stubClassifier, threshold float64) Gua
 
 // asking is guardrail with the policy's own question, empty for the default.
 func (s *ClassifierSuite) asking(stub *stubClassifier, threshold float64, question string) Guardrail {
-	screening, err := New(s.ctx, Policy{
+	return s.askingFor(s.T(), stub, threshold, question)
+}
+
+func (s *ClassifierSuite) askingFor(t *testing.T, stub *stubClassifier, threshold float64, question string) Guardrail {
+	screening, err := New(t.Context(), Policy{
 		Kind:      KindDecisionModel,
 		Mode:      ModeParallel,
 		Threshold: threshold,
@@ -102,11 +117,11 @@ func (s *ClassifierSuite) asking(stub *stubClassifier, threshold float64, questi
 		Text:      "Only answer questions about Stream's SDKs.",
 	}, Deps{
 		Owner:      routing.Owner{CustomerID: "acme"},
-		Classifier: s.router(stub),
+		Classifier: s.routerFor(t, stub),
 		Logger:     slog.New(slog.DiscardHandler),
 	})
-	s.Require().NoError(err)
-	s.T().Cleanup(func() { _ = screening.Close() })
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = screening.Close() })
 	return screening
 }
 
@@ -330,4 +345,25 @@ func (s *ClassifierSuite) TestAGuardrailUsesTheGuardrailRouteAndStaysOnOneModelA
 		Logger:     slog.New(slog.DiscardHandler),
 	})
 	s.Require().Error(err)
+}
+
+func (s *ClassifierSuite) TestAClassifierThatAnswersWithinItsTimeoutDecidesTheTurn() {
+	synctest.Test(s.T(), func(t *testing.T) {
+		stub := &stubClassifier{delay: 1500 * time.Millisecond, probability: 0.95}
+
+		verdict, err := s.askingFor(t, stub, 0.6, "").Check(t.Context(), "turn-1", "how do I make a pizza", "")
+
+		require.NoError(t, err)
+		require.False(t, verdict.Allowed)
+	})
+}
+
+func (s *ClassifierSuite) TestAClassifierThatRunsPastItsTimeoutFailsWithDeadlineExceeded() {
+	synctest.Test(s.T(), func(t *testing.T) {
+		stub := &stubClassifier{delay: 3 * time.Second, probability: 0.95}
+
+		_, err := s.askingFor(t, stub, 0.6, "").Check(t.Context(), "turn-1", "how do I make a pizza", "")
+
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+	})
 }

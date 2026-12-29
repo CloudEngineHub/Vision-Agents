@@ -86,7 +86,7 @@ func (j *judge) Close() error { return j.session.Close() }
 
 // Check asks the model to put a number on the turn violating the policy.
 func (j *judge) Check(ctx context.Context, turnID, text, conversation string) (Verdict, error) {
-	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	ctx, cancel := context.WithTimeout(ctx, llmCheckTimeout)
 	defer cancel()
 
 	asked := "POLICY:\n" + j.policy.Text

@@ -16,8 +16,10 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/egress"
@@ -134,7 +136,11 @@ func (s *WebhookSuite) guardrail() Guardrail {
 // webhookAt builds a webhook guardrail posting to url through client; nil is the client
 // the router uses.
 func (s *WebhookSuite) webhookAt(url string, client *http.Client) Guardrail {
-	screening, err := New(s.ctx, Policy{
+	return s.webhookAtFor(s.T(), url, client)
+}
+
+func (s *WebhookSuite) webhookAtFor(t *testing.T, url string, client *http.Client) Guardrail {
+	screening, err := New(t.Context(), Policy{
 		Kind:    KindWebhook,
 		Mode:    ModeParallel,
 		URL:     url,
@@ -148,8 +154,8 @@ func (s *WebhookSuite) webhookAt(url string, client *http.Client) Guardrail {
 		HTTPClient: client,
 		Logger:     slog.New(slog.DiscardHandler),
 	})
-	s.Require().NoError(err)
-	s.T().Cleanup(func() { _ = screening.Close() })
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = screening.Close() })
 	return screening
 }
 
@@ -423,4 +429,33 @@ func (s *WebhookSuite) TestALongReasonOfAFewKiBIsStillAVerdict() {
 
 	s.Require().NoError(err)
 	s.False(verdict.Allowed)
+}
+
+// slowTransport waits in memory so webhook timeout tests stay on synctest's fake clock.
+type slowTransport struct {
+	delay time.Duration
+}
+
+func (t slowTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	select {
+	case <-time.After(t.delay):
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": {"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(`{"allow":true}`)),
+		}, nil
+	case <-request.Context().Done():
+		return nil, request.Context().Err()
+	}
+}
+
+func (s *WebhookSuite) TestAWebhookThatRunsPastItsTimeoutFailsWithDeadlineExceeded() {
+	synctest.Test(s.T(), func(t *testing.T) {
+		client := &http.Client{Transport: slowTransport{delay: 3 * time.Second}}
+		screening := s.webhookAtFor(t, "https://example.test/check", client)
+
+		_, err := screening.Check(t.Context(), "turn-1", "anything", "")
+
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+	})
 }

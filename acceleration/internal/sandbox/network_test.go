@@ -30,6 +30,8 @@ func (s *NetworkEntrySuite) TestAPublicRangeIsAllowed() {
 	s.Empty(RangeProblem("203.0.113.0/24"))
 	s.Empty(RangeProblem("8.8.8.8/32"))
 	s.Empty(RangeProblem("11.0.0.0/8"))
+	s.Empty(RangeProblem("192.88.98.255/32"))
+	s.Empty(RangeProblem("192.88.100.0/32"))
 }
 
 func (s *NetworkEntrySuite) TestARangeOfEveryAddressIsRefused() {
@@ -56,12 +58,15 @@ func (s *NetworkEntrySuite) TestALoopbackLinkLocalSharedOrUnspecifiedRangeIsRefu
 	s.refusedRange("250.0.0.0/8", "the reserved range")
 	s.refusedRange("198.18.0.0/16", "the reserved range 198.18.0.0/15")
 	s.refusedRange("192.0.0.8/32", "the reserved range 192.0.0.0/24")
+	s.refusedRange("192.88.99.0/24", "the reserved range 192.88.99.0/24")
+	s.refusedRange("192.88.99.1/32", "the reserved range 192.88.99.0/24")
 }
 
 func (s *NetworkEntrySuite) TestARangeIsRefusedForAPrivateRangeItIncludesNotOnlyForItsFirstAddress() {
 	s.refusedRange("192.0.0.0/8", "the private range 192.168.0.0/16")
 	s.refusedRange("172.0.0.0/8", "the private range 172.16.0.0/12")
 	s.refusedRange("100.0.0.0/8", "the shared (CGNAT) range")
+	s.refusedRange("192.88.0.0/16", "the reserved range 192.88.99.0/24")
 }
 
 func (s *NetworkEntrySuite) TestAnIPv6RangeIsRefused() {
@@ -142,6 +147,7 @@ func (s *NetworkEntrySuite) TestAnAddressIsRefusedAsADomain() {
 func (s *NetworkEntrySuite) TestAnAllowListOfEveryAddressReachesTheWholeNetwork() {
 	s.True(Config{NetworkAllowList: []string{"0.0.0.0/0"}}.ReachesTheWholeNetwork())
 	s.True(Config{NetworkAllowList: []string{"203.0.113.0/24", "32.0.0.0/3"}}.ReachesTheWholeNetwork())
+	s.True(Config{NetworkAllowList: []string{"32.0.0.0/7"}}.ReachesTheWholeNetwork())
 	s.True(Config{AllowedDomains: []string{"*"}}.ReachesTheWholeNetwork())
 	s.True(Config{AllowedDomains: []string{"*.com"}}.ReachesTheWholeNetwork())
 	s.True(Config{AllowedDomains: []string{"api.example.org", "*.co.uk"}}.ReachesTheWholeNetwork())
@@ -165,16 +171,16 @@ func (s *NetworkEntrySuite) TestAStoredWideIPv6RangeReachesTheWholeNetwork() {
 	s.False(Config{NetworkAllowList: []string{"2000::/16"}}.ReachesTheWholeNetwork())
 }
 
-// The egress proxy takes every leading * and . of an allowed domain as *., and the router also
-// removes every trailing ., so each of these counts as the whole network.
-func (s *NetworkEntrySuite) TestADomainTheProxyReadsAsATopLevelDomainReachesTheWholeNetwork() {
+// The router removes every trailing . and takes every leading * and . as *., so the entries the
+// proxy reads as a top-level domain and those with no name left (*., .) all count as whole here.
+func (s *NetworkEntrySuite) TestADomainTheRouterReadsAsATopLevelDomainAfterTrimmingEveryTrailingDotReachesTheWholeNetwork() {
 	for _, entry := range []string{".com", "..com", "**.com", "*.*.com", ".*.com", "*.COM.", "*.com..", "*.", "."} {
 		s.True(Config{AllowedDomains: []string{entry}}.ReachesTheWholeNetwork(), entry)
 	}
 }
 
 func (s *NetworkEntrySuite) TestANarrowAllowListDoesNotReachTheWholeNetwork() {
-	s.False(Config{NetworkAllowList: []string{"203.0.113.0/24", "10.0.0.0/8"}}.ReachesTheWholeNetwork())
+	s.False(Config{NetworkAllowList: []string{"203.0.113.0/24", "10.0.0.0/8", "32.0.0.0/8"}}.ReachesTheWholeNetwork())
 	s.False(Config{AllowedDomains: []string{"*.example.org", "*.github.io", "*.com:443", "kawasaki.jp"}}.ReachesTheWholeNetwork())
 	s.True(Config{AllowedDomains: []string{".kawasaki.jp"}}.ReachesTheWholeNetwork(), "the proxy reads .kawasaki.jp as *.kawasaki.jp")
 	s.False(Config{Network: true}.ReachesTheWholeNetwork())

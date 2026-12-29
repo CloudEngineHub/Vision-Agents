@@ -93,28 +93,32 @@ Note that you can also configure agents through the SDKs or dashboard.
 ## Client Side/ Browser & App
 
 You can create a session for persistence.
-After the session is created, you can uses responses.create across all supported LLMs.
+After the session is created, you can use `responses.create` across all supported LLMs.
 
 ```ts
-import { Client } from "@stream-io/stream-agents";
+import { StreamAgents } from "@stream-io/stream-agents";
 
-const api = new Client({ apiKey: "your_api_key" });
+const api = new StreamAgents({ apiKey: "your_api_key" });
 await api.setUser("jlahey", userToken); // a token your backend minted for this user
 
 const session = await api.agent("support").sessions.create();
-await session.responses.create("Do I have any open support cases?");
+const response = await session.responses.create("Do I have any open support cases?");
 
-for await (const event of session.events()) {
-  if (event.kind === "response_delta") console.log(event.text);
-  if (event.kind === "responded") break;
+// The answer as it is written, through any tool calls
+for await (const text of response.stream()) {
+  console.log(text);
 }
 ```
 
 Also note how the agent is referenced by use case. IE "support" and not the name of the model.
 The design here is that it should be trivial to switch from a frontier model to open or your own.
 
+For React and React Native, [stream-agents-js](https://github.com/GetStream/stream-agents-js) has drop-in chat and voice views. See the UI docs for [React](https://getstream.io/agents/docs/ui/?client=react) and [React Native](https://getstream.io/agents/docs/ui/?client=react-native).
+
 Full apps with chat, voice and tools, one per client SDK:
 
+* [React](https://github.com/GetStream/stream-agents-js/tree/main/sample-apps/react/react-assistant)
+* [React Native](https://github.com/GetStream/stream-agents-js/tree/main/sample-apps/react-native/react-native-assistant)
 * [Kotlin](https://github.com/GetStream/stream-agents-android/tree/develop/stream-agents-android-sample)
 * [Swift](https://github.com/GetStream/stream-agents-swift/tree/main/DemoApp)
 * [Flutter](https://github.com/GetStream/stream-agents-flutter/tree/main/examples/flutter_assistant)
@@ -163,6 +167,7 @@ Nora then reviews the context of a user's profile, past abuse etc to make a mode
 ## Simple Examples
 
 * Go examples: [`GetStream/stream-agents-go/examples`](https://github.com/GetStream/stream-agents-go/tree/main/examples) (`quickstart`, `text`, `voice`, `dispatch`, `caregiving`)
+* JavaScript examples: [`GetStream/stream-agents-js/sample-apps`](https://github.com/GetStream/stream-agents-js/tree/main/sample-apps) (`react-assistant`, `react-native-assistant`, `crew-assistant` for restaurant crews in React Native, `travel-support-js` in Node)
 * Flutter examples: moved to [GetStream/stream-agents-flutter](https://github.com/GetStream/stream-agents-flutter)
 * Python examples: moved to [GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python)
 

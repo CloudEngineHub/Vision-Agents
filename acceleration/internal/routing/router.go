@@ -1465,10 +1465,14 @@ func (r *Router[P]) instanceSpec(candidate Candidate) Spec {
 
 // ready is Registry.Ready for one of the deployment's instances, built as its requests are.
 func (r *Router[P]) ready(config ProviderConfig) error {
-	if !config.BYOK {
-		if envVar, missing := r.missingKeys[instanceOf(config)]; missing {
-			return fmt.Errorf("%s names its key in %s, which is not set", instanceOf(config), envVar)
-		}
+	// A customer's own model carries its endpoint and key per request, and a BYOK instance
+	// carries the customer's key rather than the deployment's, so neither is probed against
+	// the deployment's environment.
+	if config.Provider == CustomProvider || config.BYOK {
+		return nil
+	}
+	if envVar, missing := r.missingKeys[instanceOf(config)]; missing {
+		return fmt.Errorf("%s names its key in %s, which is not set", instanceOf(config), envVar)
 	}
 	return r.registry.ReadyAs(config.Provider, r.instanceSpec(Candidate{Config: config}))
 }

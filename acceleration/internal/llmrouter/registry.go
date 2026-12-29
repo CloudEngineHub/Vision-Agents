@@ -49,6 +49,9 @@ func NewRegistry() *Registry { return routing.NewRegistry[Provider]() }
 // DefaultRegistry returns a registry with every LLM provider this build supports.
 func DefaultRegistry() *Registry {
 	registry := NewRegistry()
+	// Every factory here only reads config, so a model the deployment has no key for is
+	// listed unavailable and never routed to.
+	registry.Probe()
 
 	registry.Register(meta.ProviderName, func(spec routing.Spec) (Provider, error) {
 		return Started(meta.New(meta.Options{Model: spec.Model, Logger: spec.Logger}))

@@ -61,3 +61,19 @@ func TestVertexBuildsWithoutGoogleAPIKey(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "gemini-3.8-flash", provider.Model(), "StatsModel stays unprefixed for pricing and health")
 }
+
+func TestVertexResolvesADCLazily(t *testing.T) {
+	t.Setenv("GOOGLE_API_KEY", "")
+	t.Setenv("VERTEX_PROJECT_ID", "stream-eu-test")
+	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", "/nonexistent/adc-file.json")
+
+	provider, err := New(Options{
+		Model:   "gemini-3.8-flash",
+		BaseURL: "https://europe-west4-aiplatform.googleapis.com",
+	})
+	require.NoError(t, err, "New must not block on or fail during ADC discovery")
+	require.NoError(t, provider.Close())
+
+	_, err = (&lazyVertexTokenSource{}).Token()
+	require.ErrorContains(t, err, "gemini: vertex credentials:")
+}

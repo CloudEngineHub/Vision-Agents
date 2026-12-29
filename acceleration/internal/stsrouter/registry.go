@@ -17,6 +17,9 @@ func NewRegistry() *Registry { return routing.NewRegistry[sts.STS]() }
 // supports.
 func DefaultRegistry() *Registry {
 	registry := NewRegistry()
+	// Every factory here only reads config, so a model the deployment has no key for is
+	// listed unavailable and never routed to.
+	registry.Probe()
 
 	// Four vendors, one package: xAI, Alibaba and Fish speak OpenAI's events, and differ from
 	// it only in how a session is configured, which the vendor value says. OpenAI's Live

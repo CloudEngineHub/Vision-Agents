@@ -90,8 +90,10 @@ func (s *LLMRouterSuite) SetupTest() {
 }
 
 // newRouter routes over the built-in LLM config, which is what a deployment gets when it
-// sets no config file.
+// sets no config file. Every catalog provider's env var is set so resolution tests measure
+// the catalog's own ranking regardless of which keys the test shell happens to hold.
 func (s *LLMRouterSuite) newRouter() *Router {
+	s.configure()
 	config, err := routing.DefaultConfig()
 	s.Require().NoError(err)
 

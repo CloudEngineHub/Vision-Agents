@@ -97,6 +97,7 @@ func (s *STSRouterSuite) SetupTest() {
 // newRouter routes over the built-in speech-to-speech config, which is what a deployment
 // gets when it sets no config file.
 func (s *STSRouterSuite) newRouter() *Router {
+	s.configure()
 	config, err := routing.DefaultConfig()
 	s.Require().NoError(err)
 

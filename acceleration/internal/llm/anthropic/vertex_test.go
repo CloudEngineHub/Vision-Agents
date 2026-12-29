@@ -64,3 +64,19 @@ func TestVertexBuildsWithoutAnthropicAPIKey(t *testing.T) {
 	_, ok := provider.(*LLM)
 	require.True(t, ok, "Vertex AI uses the native Messages API even if ANTHROPIC_OPENAI_COMPAT is set")
 }
+
+func TestVertexResolvesADCLazily(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	t.Setenv("VERTEX_PROJECT_ID", "stream-eu-test")
+	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", "/nonexistent/adc-file.json")
+
+	provider, err := New(Options{
+		Model:   "claude-sonnet-5-5",
+		BaseURL: "https://europe-west4-aiplatform.googleapis.com",
+	})
+	require.NoError(t, err, "New must not block on or fail during ADC discovery")
+	require.NoError(t, provider.Close())
+
+	_, err = (&lazyVertexTokenSource{}).Token()
+	require.ErrorContains(t, err, "anthropic: vertex credentials:")
+}

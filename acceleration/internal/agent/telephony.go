@@ -1204,7 +1204,7 @@ func (a *Agent) callTool(ctx context.Context, call llm.ToolCall) ([]llm.ContentP
 	if spend := a.options.SpendToolRound; spend != nil && !spend(call.TurnID) {
 		return nil, false, errSharedRoundsSpent
 	}
-	if a.native() && (call.Name == delegateSkill || call.Name == cancelSkill) {
+	if a.nativeDelegationTool(call.Name) {
 		return a.nativeDelegate(ctx, call)
 	}
 
@@ -1369,9 +1369,9 @@ func (a *Agent) refusedTransfer(record []llm.Message, call llm.ToolCall, told st
 }
 
 // offeredTool is the tool called name as the model is offered it now, the native model's
-// delegation pair included.
+// delegation tools included when offered.
 func (a *Agent) offeredTool(name string) (harness.Tool, bool) {
-	if a.native() && (name == delegateSkill || name == cancelSkill) {
+	if a.nativeDelegationTool(name) {
 		return harness.Tool{Name: name}, true
 	}
 	return a.availableTools().Lookup(name)

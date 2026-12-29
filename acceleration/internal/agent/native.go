@@ -999,8 +999,8 @@ func (a *Agent) replyComplete(complete sts.ResponseComplete) {
 	exchange := lastExchange(a.history)
 	pending := a.pendingTools
 	// A delegate_skill call still running is work for the subagent the harness does not know of yet.
-	delegating := slices.Contains(slices.Collect(maps.Values(a.toolsRunning)), delegateSkill)
 	current := a.harness
+	delegating := a.delegatesNative(current != nil) && slices.Contains(slices.Collect(maps.Values(a.toolsRunning)), delegateSkill)
 	a.mu.Unlock()
 	a.settle()
 
@@ -1046,27 +1046,54 @@ const (
 	cancelSkill   = "cancel_skill"
 )
 
+// delegatesNative reports whether a speech-to-speech session with delegating offers the
+// router's own delegate_skill tool. A tool of the caller's own by that name, offered or
+// deferred, keeps the name.
+func (a *Agent) delegatesNative(delegating bool) bool {
+	return delegating && len(a.options.Skills.Skills) > 0 && !a.callerHas(delegateSkill)
+}
+
+// cancelsNative reports whether a speech-to-speech session with delegating offers the
+// router's own cancel_skill tool: only when it also delegates skills and no tool of the
+// caller's own, offered or deferred, has the name.
+func (a *Agent) cancelsNative(delegating bool) bool {
+	return a.delegatesNative(delegating) && !a.callerHas(cancelSkill)
+}
+
+// nativeDelegationTool reports whether name is one of the router's own native delegation
+// tools offered on this session right now.
+func (a *Agent) nativeDelegationTool(name string) bool {
+	if !a.native() || (name != delegateSkill && name != cancelSkill) {
+		return false
+	}
+	a.mu.Lock()
+	delegating := a.harness != nil
+	a.mu.Unlock()
+	if name == delegateSkill {
+		return a.delegatesNative(delegating)
+	}
+	return a.cancelsNative(delegating)
+}
+
 // nativeInstructions is what a speech-to-speech model is told, including how to hand work
 // over when it has a subagent to hand it to. The caller holds the lock.
 func (a *Agent) nativeInstructions(delegating bool) string {
-	if !delegating || len(a.options.Skills.Skills) == 0 {
+	if !a.delegatesNative(delegating) {
 		return a.instructions()
 	}
-	return a.instructions() + "\n\nUse delegate_skill for work that needs a subagent. " +
+	instructions := a.instructions() + "\n\nUse delegate_skill for work that needs a subagent. " +
 		"It returns a task ID immediately; the task is still running. Keep conversing while it runs. " +
-		"The findings will arrive later. Never invent the result or delegate the same completed work again. " +
-		"Use cancel_skill when the caller no longer needs that work. Interrupting speech alone does not cancel it."
+		"The findings will arrive later. Never invent the result or delegate the same completed work again."
+	if a.cancelsNative(delegating) {
+		instructions += " Use cancel_skill when the caller no longer needs that work. Interrupting speech alone does not cancel it."
+	}
+	return instructions
 }
 
-func (a *Agent) nativeTools(delegating bool) ([]llm.Tool, error) {
-	tools := a.availableTools()
-	if !delegating || len(a.options.Skills.Skills) == 0 {
-		return tools.Requests(), nil
-	}
-	for _, name := range []string{delegateSkill, cancelSkill} {
-		if _, exists := tools.Lookup(name); exists {
-			return nil, stack.Wrap(fmt.Errorf("agent: %s is reserved for native delegation", name))
-		}
+func (a *Agent) nativeTools(delegating bool) []llm.Tool {
+	offered := a.availableTools().Requests()
+	if !a.delegatesNative(delegating) {
+		return offered
 	}
 	names := make([]string, 0, len(a.options.Skills.Skills))
 	var descriptions strings.Builder
@@ -1074,7 +1101,7 @@ func (a *Agent) nativeTools(delegating bool) ([]llm.Tool, error) {
 		names = append(names, skill.Name)
 		fmt.Fprintf(&descriptions, "\n%s: %s", skill.Name, skill.Description)
 	}
-	return append(tools.Requests(), llm.Tool{
+	offered = append(offered, llm.Tool{
 		Name: delegateSkill, Description: "Start background work and return its task ID without waiting for the answer." + descriptions.String(),
 		Parameters: map[string]any{
 			"type": "object", "required": []string{"skill", "prompt"},
@@ -1083,13 +1110,17 @@ func (a *Agent) nativeTools(delegating bool) ([]llm.Tool, error) {
 				"prompt": map[string]any{"type": "string", "description": "The question or work to hand over."},
 			},
 		},
-	}, llm.Tool{
-		Name: cancelSkill, Description: "Cancel a skill's background work when it is no longer relevant.",
-		Parameters: map[string]any{
-			"type": "object", "required": []string{"skill"},
-			"properties": map[string]any{"skill": map[string]any{"type": "string", "enum": names}},
-		},
-	}), nil
+	})
+	if a.cancelsNative(delegating) {
+		offered = append(offered, llm.Tool{
+			Name: cancelSkill, Description: "Cancel a skill's background work when it is no longer relevant.",
+			Parameters: map[string]any{
+				"type": "object", "required": []string{"skill"},
+				"properties": map[string]any{"skill": map[string]any{"type": "string", "enum": names}},
+			},
+		})
+	}
+	return offered
 }
 
 func (a *Agent) nativeDelegate(ctx context.Context, call llm.ToolCall) ([]llm.ContentPart, bool, error) {

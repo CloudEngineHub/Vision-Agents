@@ -17,9 +17,9 @@ import (
 // though the router still runs the transfer (session.Spec.destinations).
 //
 // The router's other tools are not here, because a caller's tool by the same name still runs:
-// the agent offers its own load_skill, run_code, confirm_tool_call and forget_memories only
-// when no tool of the caller's has the name, takes generate_image only from a written agent
-// that draws, and delegate_skill and cancel_skill only from a speech-to-speech model.
+// the agent offers its own load_skill, run_code, confirm_tool_call, forget_memories,
+// delegate_skill and cancel_skill only when no tool of the caller's has the name, and takes
+// generate_image only from a written agent that draws.
 var builtInTools = map[string]string{
 	toolTransfer: "transfers the call to a person",
 	toolPress:    "presses keys on the call",

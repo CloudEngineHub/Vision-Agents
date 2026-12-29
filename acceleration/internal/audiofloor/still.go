@@ -101,6 +101,7 @@ type heldCheck struct {
 	voiced, length time.Duration
 	audio          harness.Audio
 	asked          time.Time
+	wordsAt        time.Time
 }
 
 // stillBound is how long the words must hold still under ending: stillFor, or the wait of the
@@ -211,7 +212,7 @@ func (t *Transcriber) checksHeld(participant stt.Participant, heard int64) {
 	t.mu.Unlock()
 	c := heldCheck{participant: participant, utterance: t.utterance + 1, sessionID: sid, at: heard, talked: t.talked, paused: t.quiet,
 		voiced: time.Duration(t.talked) * frame, length: utLen, audio: t.heard.Last(min(utLen, Window)),
-		asked: time.Now()}
+		asked: time.Now(), wordsAt: t.words.clockNow()}
 	if t.startRunning() {
 		goroutine.Go(t.call, func() { t.checkHeld(asker, c) })
 	}
@@ -307,7 +308,7 @@ func (t *Transcriber) checkHeld(asker Asker, c heldCheck) {
 		// Cut at the frame before the words were first seen as they stand, so that a final
 		// that brought them counts as settling them.
 		cut := pauseCheck{epoch: epoch, utterance: c.utterance, participant: c.participant, length: c.length, asked: c.asked}
-		t.cutLocked(cut, c.asked.Add(-held-frame))
+		t.cutLocked(cut, c.wordsAt.Add(-held-frame))
 	}
 	t.mu.Unlock()
 	t.logHeld(c, checked, held, why, nil)

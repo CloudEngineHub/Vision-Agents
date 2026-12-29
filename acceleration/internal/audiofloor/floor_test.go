@@ -2365,3 +2365,71 @@ disconnected:
 	s.Equal(int64(2), second.Utterance)
 	s.Equal("second utterance", second.Text)
 }
+
+func (s *FloorSuite) TestACutWaitsOutFinalWaitOnItsClockBeforeGivingUp() {
+	clock := newFakeClock(time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC))
+	s.transcriber.words.setClock(clock)
+	s.settles = false
+	s.say(1000, true)
+	s.writes(1, stt.ModeReplacement, "a table for two")
+	s.say(220, false)
+	s.answered()
+
+	clock.Advance(finalWait - time.Millisecond)
+	s.Equal(1, clock.activeTimers(), "the cut timer must remain armed until finalWait elapses")
+	s.noFinal()
+
+	clock.Advance(time.Millisecond)
+	end := s.final()
+	s.Equal("a table for two", end.Text)
+	s.Zero(clock.activeTimers())
+}
+
+func (s *FloorSuite) TestARunArrivingDuringRunLeadResetsTheCutTimerToFinalWait() {
+	clock := newFakeClock(time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC))
+	w := &spoken{utterance: 1, logger: slog.New(slog.DiscardHandler), clock: clock}
+	p := stt.Participant{ID: "p"}
+
+	w.heard(stt.Transcript{Participant: p, Mode: stt.ModeFinal, Utterance: 1, Text: "Two tickets."})
+	clock.Advance(runLead)
+
+	// Voice stopped 200ms ago (after w.finalAt, within runLead), so end opens a runLead wait.
+	said, force := w.end(1, clock.Now().Add(-200*time.Millisecond))
+	s.False(force)
+
+	// A new run begins 300ms into the runLead wait, extending the timer to finalWait from now.
+	clock.Advance(300 * time.Millisecond)
+	_, _, force = w.heard(stt.Transcript{Participant: p, Mode: stt.ModeReplacement, Utterance: 2, Text: "to Bilbao"})
+	s.True(force)
+
+	// Passing the original runLead deadline must not give up; finalWait from run 2's arrival does.
+	clock.Advance(finalWait - time.Millisecond)
+	select {
+	case got := <-said:
+		s.Require().Failf("cut gave up before finalWait after run 2 began", "got=%q", got.Text)
+	default:
+	}
+
+	clock.Advance(time.Millisecond)
+	select {
+	case got := <-said:
+		s.Equal("Two tickets. to Bilbao", got.Text)
+	default:
+		s.Require().Fail("cut did not give up once finalWait elapsed")
+	}
+}
+
+func (s *FloorSuite) TestClosingTheFloorStopsAPendingCutTimer() {
+	clock := newFakeClock(time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC))
+	s.transcriber.words.setClock(clock)
+	s.settles = false
+	s.say(1000, true)
+	s.writes(1, stt.ModeReplacement, "a table for two")
+	s.say(220, false)
+	s.answered()
+	s.Require().Equal(1, clock.activeTimers())
+
+	s.Require().NoError(s.transcriber.Close())
+	s.Zero(clock.activeTimers(), "Close must stop any pending cut timer")
+	clock.Advance(2 * finalWait)
+}

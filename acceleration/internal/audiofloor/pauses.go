@@ -220,6 +220,7 @@ type pauseCheck struct {
 	participant    stt.Participant
 	audio          harness.Audio
 	asked, began   time.Time
+	wordsAt        time.Time
 }
 
 // pendingStop is an over-agent Stop/Shorten ruling awaiting external STT words or retrying
@@ -413,7 +414,7 @@ func (t *Transcriber) checksPause(participant stt.Participant, heard int64) bool
 	c := pauseCheck{epoch: p.epoch, utterance: p.utterance, sessionID: sid,
 		first: p.checks == 1, firstPause: firstPause,
 		paused: t.quiet, at: heard, talked: t.talked, voiced: time.Duration(t.talked) * frame, length: utLen,
-		participant: participant, asked: time.Now()}
+		participant: participant, asked: time.Now(), wordsAt: t.words.clockNow()}
 	c.began = c.asked.Add(-time.Duration(heard-t.voicedFrom) * frame)
 	// Send only what a decision hears (at most Window).
 	length := min(c.length, Window)
@@ -452,7 +453,7 @@ func (t *Transcriber) standsOver(asker Asker, heard int64, cap time.Duration) bo
 		epoch := p.epoch
 		hadDeferred := t.clearPendingStopLocked()
 		t.cutLocked(pauseCheck{epoch: epoch, utterance: p.utterance, participant: p.participant,
-			length: time.Duration(heard-t.start) * frame, asked: time.Now()}, time.Now().Add(-t.quiet))
+			length: time.Duration(heard-t.start) * frame, asked: time.Now()}, t.words.clockNow().Add(-t.quiet))
 		t.mu.Unlock()
 		if hadDeferred {
 			t.resumePlayoutIfClear()
@@ -1070,7 +1071,7 @@ func (t *Transcriber) check(asker Asker, c pauseCheck) {
 		p.state = pauseEndedAwaitingWords
 		p.ended, p.endedAt = &Ruled{Check: checked, Speaking: turn.Speaking, Paused: c.paused, Utterance: c.utterance}, c.at
 		t.clearPendingStopLocked()
-		t.cutLocked(c, c.asked.Add(-c.paused))
+		t.cutLocked(c, c.wordsAt.Add(-c.paused))
 	case p.resumed:
 		// Speech came while the check was out, and it did not end the turn: the pause is over.
 		cancelPre = p.preSpeculated

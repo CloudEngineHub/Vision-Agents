@@ -56,6 +56,24 @@ var floorHandovers = promauto.NewCounterVec(prometheus.CounterOpts{
 		"its server answering no check for a while (to=transcriber), and took them back once it answered again (to=chorus-asr).",
 }, []string{"to"})
 
+// cutTimer is a stoppable, resettable timer backing a cut's wait for external STT words.
+type cutTimer interface {
+	Stop() bool
+	Reset(time.Duration) bool
+}
+
+// cutClock provides the current time and timers for spoken word cuts so tests can drive
+// finalWait and runLead deterministically without racing a busy machine's wall clock.
+type cutClock interface {
+	Now() time.Time
+	AfterFunc(d time.Duration, f func()) cutTimer
+}
+
+type realClock struct{}
+
+func (realClock) Now() time.Time                               { return time.Now() }
+func (realClock) AfterFunc(d time.Duration, f func()) cutTimer { return time.AfterFunc(d, f) }
+
 // spokenWords are the words another transcriber settled for an utterance ended by the floor.
 type spokenWords struct {
 	Text     string
@@ -156,7 +174,7 @@ func NewFloor(client *Client, languages []string, finalize func() (bool, error),
 		logger:        logger,
 		emitter:       stt.NewEmitter(eventBuffer),
 		now:           time.Now,
-		words:         &spoken{utterance: 1, logger: logger},
+		words:         &spoken{utterance: 1, logger: logger, clock: realClock{}},
 		finalize:      finalize,
 		asker:         neutralAgent{hearer: NewHearer(client, EndOfTurn{}, logger)},
 		stillBound:    stillFor,
@@ -353,14 +371,14 @@ func (t *Transcriber) settle(c pauseCheck, said <-chan spokenWords, force bool) 
 // settled, for a floor whose checks can't rule on it: the voice has paused, and that
 // transcriber has written its final since.
 func (t *Transcriber) wordsEnded() bool {
-	return t.quiet >= writeAfter && t.words.settledSince(time.Now().Add(-t.quiet))
+	return t.quiet >= writeAfter && t.words.settledSince(t.words.clockNow().Add(-t.quiet))
 }
 
 // endOnWords ends the utterance being heard with no check's ruling, and sends its words as its
 // final once the transcriber writing them has settled them. It runs on the session's goroutine.
 func (t *Transcriber) endOnWords(participant stt.Participant, heard int64) {
 	utterance, length, asked := t.utterance+1, time.Duration(heard-t.start)*frame, time.Now()
-	said, force := t.words.end(utterance, asked.Add(-t.quiet))
+	said, force := t.words.end(utterance, t.words.clockNow().Add(-t.quiet))
 	if !t.startRunning() {
 		return
 	}
@@ -717,7 +735,8 @@ func milliseconds(d time.Duration) float64 { return float64(d.Microseconds()) / 
 type spoken struct {
 	logger *slog.Logger
 
-	mu sync.Mutex
+	mu    sync.Mutex
+	clock cutClock
 	// utterance is the floor's utterance the words are of, numbered as its finals are, and
 	// began when its first words came.
 	utterance int64
@@ -766,8 +785,28 @@ type cut struct {
 	said      chan spokenWords
 	// timer gives up on the words at until: finalWait after the cut, or after the run it
 	// waits for began, and runLead after the voice stopped for one with nothing open.
-	timer *time.Timer
+	timer cutTimer
 	until time.Time
+}
+
+func (w *spoken) clockLocked() cutClock {
+	if w.clock != nil {
+		return w.clock
+	}
+	return realClock{}
+}
+
+func (w *spoken) clockNow() time.Time {
+	w.mu.Lock()
+	clock := w.clockLocked()
+	w.mu.Unlock()
+	return clock.Now()
+}
+
+func (w *spoken) setClock(clock cutClock) {
+	w.mu.Lock()
+	w.clock = clock
+	w.mu.Unlock()
 }
 
 // heard keeps transcript, and says what to show of the utterance's words meanwhile, and
@@ -809,7 +848,7 @@ func (w *spoken) heard(transcript stt.Transcript) (interim stt.Transcript, show,
 				if !transcript.Final() {
 					return stt.Transcript{}, false, false
 				}
-				w.finalAt = time.Now()
+				w.finalAt = w.clockLocked().Now()
 				if c := w.cut; c != nil && c.run == run {
 					w.deliverLocked(c, "final")
 				}
@@ -833,9 +872,11 @@ func (w *spoken) heard(transcript stt.Transcript) (interim stt.Transcript, show,
 		c.forced = c.forced || force
 		// A run begun while the cut waited out runLead has its final waited for as one open at
 		// the cut is.
-		if until := time.Now().Add(finalWait); until.After(c.until) {
+		if until := w.clockLocked().Now().Add(finalWait); until.After(c.until) {
 			c.until = until
-			c.timer.Reset(finalWait)
+			if c.timer != nil {
+				c.timer.Reset(finalWait)
+			}
 		}
 	}
 	w.provider, w.model = transcript.Provider, transcript.Model
@@ -846,7 +887,7 @@ func (w *spoken) heard(transcript stt.Transcript) (interim stt.Transcript, show,
 		w.speaker = transcript.Speaker
 	}
 	if w.began.IsZero() && text != "" {
-		w.began = time.Now()
+		w.began = w.clockLocked().Now()
 	}
 	if last := len(w.settled) - 1; last >= 0 && run != 0 && w.settled[last].run == run && w.open == "" && text != "" {
 		// The run its last final settled carries on, restated whole, as a transcriber that took
@@ -865,7 +906,7 @@ func (w *spoken) heard(transcript stt.Transcript) (interim stt.Transcript, show,
 		if w.run == 0 || run == 0 || w.run == run {
 			w.open, w.rawOpen, w.run = "", "", 0
 		}
-		w.finalAt = time.Now()
+		w.finalAt = w.clockLocked().Now()
 	case stt.ModeDelta:
 		w.open, w.rawOpen, w.run = w.open+transcript.Text, "", run
 	default:
@@ -893,7 +934,7 @@ func (w *spoken) heard(transcript stt.Transcript) (interim stt.Transcript, show,
 		Speaker:         w.speaker,
 		Provider:        w.provider,
 		Model:           w.model,
-		AudioDurationMs: milliseconds(time.Since(w.began)),
+		AudioDurationMs: milliseconds(w.clockLocked().Now().Sub(w.began)),
 	}, true, force
 }
 
@@ -908,11 +949,15 @@ func (w *spoken) end(utterance int64, stopped time.Time) (<-chan spokenWords, bo
 	if c := w.cut; c != nil {
 		// The floor ended the utterance before at endAfter, with no check's ruling, and this
 		// one before that one's words came: the words are this one's, which goes on from it.
-		c.timer.Stop()
+		if c.timer != nil {
+			c.timer.Stop()
+		}
 		w.cut = nil
 		c.said <- spokenWords{}
 	}
-	c := &cut{utterance: utterance, at: time.Now(), said: make(chan spokenWords, 1)}
+	clock := w.clockLocked()
+	now := clock.Now()
+	c := &cut{utterance: utterance, at: now, said: make(chan spokenWords, 1)}
 	if strings.TrimSpace(w.open) == "" && len(w.settled) > 0 && w.finalAt.After(stopped) {
 		w.deliverLocked(c, "settled")
 		return c.said, false
@@ -922,7 +967,7 @@ func (w *spoken) end(utterance int64, stopped time.Time) (<-chan spokenWords, bo
 	case strings.TrimSpace(w.open) != "":
 		c.run, c.forced = w.run, true
 	default:
-		if wait = time.Until(stopped.Add(runLead)); wait <= 0 {
+		if wait = stopped.Add(runLead).Sub(now); wait <= 0 {
 			settled := "none"
 			if len(w.settled) > 0 {
 				settled = "settled"
@@ -931,8 +976,8 @@ func (w *spoken) end(utterance int64, stopped time.Time) (<-chan spokenWords, bo
 			return c.said, false
 		}
 	}
-	w.cut, c.until = c, time.Now().Add(wait)
-	c.timer = time.AfterFunc(wait, func() { w.giveUp(c) })
+	w.cut, c.until = c, now.Add(wait)
+	c.timer = clock.AfterFunc(wait, func() { w.giveUp(c) })
 	return c.said, c.forced
 }
 
@@ -1021,7 +1066,7 @@ func (t *Transcriber) retryOrParkStop(asker Asker, participant stt.Participant, 
 func (w *spoken) giveUp(c *cut) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.cut != c || time.Now().Before(c.until) {
+	if w.cut != c || w.clockLocked().Now().Before(c.until) {
 		return
 	}
 	w.settleOpenLocked(c)
@@ -1090,7 +1135,9 @@ func (w *spoken) cancelCut() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if c := w.cut; c != nil {
-		c.timer.Stop()
+		if c.timer != nil {
+			c.timer.Stop()
+		}
 		w.cut = nil
 		c.said <- spokenWords{}
 		return true
@@ -1254,13 +1301,13 @@ func (w *spoken) flush() (utterance int64, words spokenWords, resolvedCut, ok bo
 func (w *spoken) stray(after time.Duration) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.cut == nil && strings.TrimSpace(w.open) == "" && len(w.settled) > 0 && time.Since(w.finalAt) >= after
+	return w.cut == nil && strings.TrimSpace(w.open) == "" && len(w.settled) > 0 && w.clockLocked().Now().Sub(w.finalAt) >= after
 }
 
 // deliverLocked hands c its words, the words gathered so far, and begins the next utterance's.
 // w.mu is held.
 func (w *spoken) deliverLocked(c *cut, settled string) {
-	said := spokenWords{Text: w.textLocked(), Language: w.language, Speaker: w.speaker, Ms: milliseconds(time.Since(c.at))}
+	said := spokenWords{Text: w.textLocked(), Language: w.language, Speaker: w.speaker, Ms: milliseconds(w.clockLocked().Now().Sub(c.at))}
 	if said.Text == "" && settled != "settled" {
 		settled = "none"
 	}

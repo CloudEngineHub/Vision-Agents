@@ -409,6 +409,9 @@ func (t *Transcriber) Close() error {
 		t.cancel()
 		t.running.Wait()
 	}
+	if t.words != nil {
+		t.words.cancelCut()
+	}
 	t.mu.Lock()
 	cancelPre, preAsker, preParticipant := t.pause.preSpeculated, t.asker, t.pause.participant
 	t.pause.preSpeculated = false

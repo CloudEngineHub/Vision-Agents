@@ -368,7 +368,7 @@ func TestModelCallTimesCarryNoFloatNoise(t *testing.T) {
 			startedAt := time.Now()
 			session.observe(context.Background(), startedAt, startedAt.Add(headers),
 				llm.ResponseParams{ID: "r1", OnTiming: func(timing llm.CallTiming) { timings = append(timings, timing) }},
-				nil, llm.ResponseCompleted{Response: test.response}, routing.Owner{}, routing.Caller{}, uuid.Nil, "", false,
+				nil, nil, llm.ResponseCompleted{Response: test.response}, routing.Owner{}, routing.Caller{}, uuid.Nil, "", false,
 				trace.SpanFromContext(context.Background()))
 
 			logged := timingLogged(t, logs)
@@ -560,7 +560,7 @@ func TestTheTimingLineNamesTheHedgeAndWhetherItWasKept(t *testing.T) {
 			} else {
 				hedge.hedging.kept = &hedgeAttempt{hedging: hedge.hedging}
 			}
-			stream, err := session.attempt(context.Background(), llm.ResponseParams{ID: "r1", Input: prompt()}, hedge)
+			stream, err := session.attempt(context.Background(), llm.ResponseParams{ID: "r1", Input: prompt()}, hedge, nil)
 			require.NoError(t, err)
 			provider.script(0).Done()
 			drain(stream)

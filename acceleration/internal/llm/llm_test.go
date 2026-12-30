@@ -930,3 +930,293 @@ func (s *LLMSuite) TestHostOfIsTheHostAndPortAlone() {
 		})
 	}
 }
+
+func (s *LLMSuite) TestFallbackSwitchesToReplacementOnPreOutputFailureWithoutDuplicateCreated() {
+	creditErr := &ProviderFailure{Err: errors.New("openai: credit_balance_exhausted"), Code: "credit_balance_exhausted"}
+	var primaryWatched []Event
+	var beforeSettled bool
+	stream := NewStream(StreamOptions{ResponseID: "r1", Provider: "openai", Model: "gpt-5"}, &scripted{err: creditErr}).
+		Observe(func(event Event) { primaryWatched = append(primaryWatched, event) }).
+		Fallback(s.T().Context(), FallbackOptions{
+			CanFailover:  Failoverable,
+			BeforeSettle: func() { beforeSettled = true },
+			Open: func(_ context.Context, err error) (*Stream, error) {
+				s.ErrorIs(err, creditErr)
+				return NewStream(StreamOptions{ResponseID: "r1", Provider: "anthropic", Model: "claude-5"}, &scripted{
+					chunks: []chunk{func(w *ResponseWriter) { w.OutputText("Fallback answer") }},
+				}), nil
+			},
+		})
+
+	events := s.drain(stream)
+
+	s.True(beforeSettled)
+	s.NoError(stream.Err())
+	s.Equal("Fallback answer", stream.Response().OutputText)
+	s.Equal("anthropic", stream.Response().Provider)
+	s.Equal("claude-5", stream.Response().Model)
+	s.Equal(StatusCompleted, stream.Response().Status)
+	var createdCount, failedCount int
+	for _, event := range events {
+		switch event.(type) {
+		case ResponseCreated:
+			createdCount++
+		case ResponseFailed:
+			failedCount++
+		}
+	}
+	s.Equal(1, createdCount, "the caller receives exactly one ResponseCreated event")
+	s.Zero(failedCount, "the failed primary error is hidden once the fallback takes over")
+	s.Require().NotEmpty(primaryWatched)
+	s.Equal(StatusFailed, primaryWatched[len(primaryWatched)-1].(ResponseCompleted).Response.Status)
+}
+
+func (s *LLMSuite) TestFallbackDoesNotSwitchAfterTextWasProduced() {
+	creditErr := &ProviderFailure{Err: errors.New("openai: credit_balance_exhausted"), Code: "credit_balance_exhausted"}
+	opened := false
+	stream := NewStream(StreamOptions{ResponseID: "r1", Provider: "openai", Model: "gpt-5"}, &scripted{
+		chunks: []chunk{func(w *ResponseWriter) { w.OutputText("Partial ") }},
+		err:    creditErr,
+	}).Fallback(s.T().Context(), FallbackOptions{
+		CanFailover: Failoverable,
+		Open: func(context.Context, error) (*Stream, error) {
+			opened = true
+			return nil, errors.New("should not run")
+		},
+	})
+
+	s.drain(stream)
+
+	s.False(opened)
+	s.ErrorIs(stream.Err(), creditErr)
+	s.Equal("Partial ", stream.Response().OutputText)
+	s.Equal(StatusFailed, stream.Response().Status)
+}
+
+func (s *LLMSuite) TestFallbackDoesNotSwitchAfterReasoningWasProduced() {
+	creditErr := &ProviderFailure{Err: errors.New("openai: credit_balance_exhausted"), Code: "credit_balance_exhausted"}
+	opened := false
+	stream := NewStream(StreamOptions{ResponseID: "r1", Provider: "openai", Model: "gpt-5"}, &scripted{
+		chunks: []chunk{func(w *ResponseWriter) { w.ReasoningText("Thinking") }},
+		err:    creditErr,
+	}).Fallback(s.T().Context(), FallbackOptions{
+		CanFailover: Failoverable,
+		Open: func(context.Context, error) (*Stream, error) {
+			opened = true
+			return nil, errors.New("should not run")
+		},
+	})
+
+	s.drain(stream)
+
+	s.False(opened)
+	s.ErrorIs(stream.Err(), creditErr)
+	s.Equal(StatusFailed, stream.Response().Status)
+}
+
+func (s *LLMSuite) TestFallbackDoesNotSwitchAfterToolCallStarted() {
+	creditErr := &ProviderFailure{Err: errors.New("openai: credit_balance_exhausted"), Code: "credit_balance_exhausted"}
+	opened := false
+	stream := NewStream(StreamOptions{ResponseID: "r1", Provider: "openai", Model: "gpt-5"}, &scripted{
+		chunks: []chunk{func(w *ResponseWriter) { w.FunctionCall(0, "call_1", "lookup", "", "") }},
+		err:    creditErr,
+	}).Fallback(s.T().Context(), FallbackOptions{
+		CanFailover: Failoverable,
+		Open: func(context.Context, error) (*Stream, error) {
+			opened = true
+			return nil, errors.New("should not run")
+		},
+	})
+
+	s.drain(stream)
+
+	s.False(opened)
+	s.ErrorIs(stream.Err(), creditErr)
+	s.Equal(StatusFailed, stream.Response().Status)
+}
+
+func (s *LLMSuite) TestFallbackDuringAwaitSwitchesBeforeCreatedIsEmitted() {
+	creditErr := &ProviderFailure{Err: errors.New("openai: credit_balance_exhausted"), Code: "credit_balance_exhausted"}
+	stream := NewStream(StreamOptions{ResponseID: "r1", Provider: "openai", Model: "gpt-5"}, &scripted{err: creditErr}).
+		Fallback(s.T().Context(), FallbackOptions{
+			CanFailover: Failoverable,
+			Open: func(context.Context, error) (*Stream, error) {
+				return NewStream(StreamOptions{ResponseID: "r1", Provider: "anthropic", Model: "claude-5"}, &scripted{
+					chunks: []chunk{func(w *ResponseWriter) { w.OutputText("Recovered") }},
+				}), nil
+			},
+		})
+
+	s.True(stream.Await())
+	events := s.drain(stream)
+
+	s.Require().Len(events, 3)
+	s.Equal("anthropic", events[0].(ResponseCreated).Provider)
+	s.Equal("Recovered", events[1].(OutputTextDelta).Delta)
+	s.Equal(StatusCompleted, events[2].(ResponseCompleted).Response.Status)
+}
+
+func (s *LLMSuite) TestFallbackPropagatesScreenRefusalToReplacement() {
+	creditErr := &ProviderFailure{Err: errors.New("openai: credit_balance_exhausted"), Code: "credit_balance_exhausted"}
+	verdict := make(chan error, 1)
+	refusal := errors.New("prompt injection")
+	stream := NewStream(StreamOptions{ResponseID: "r1", Provider: "openai", Model: "gpt-5"}, &scripted{err: creditErr}).
+		Fallback(s.T().Context(), FallbackOptions{
+			CanFailover: Failoverable,
+			Open: func(context.Context, error) (*Stream, error) {
+				return NewStream(StreamOptions{ResponseID: "r1", Provider: "anthropic", Model: "claude-5"}, &scripted{
+					chunks: []chunk{func(w *ResponseWriter) {
+						w.OutputText("Answer")
+						verdict <- refusal
+					}},
+				}), nil
+			},
+		}).
+		Screen(s.T().Context(), verdict)
+
+	s.drain(stream)
+
+	s.True(stream.Response().Refused)
+	s.Equal(StatusFailed, stream.Response().Status)
+	s.ErrorIs(stream.Err(), refusal)
+}
+
+func (s *LLMSuite) TestFallbackExhaustedReportsReplacementErrorWithoutRefiringPrimaryWatchers() {
+	creditErr := &ProviderFailure{Err: errors.New("openai: credit_balance_exhausted"), Code: "credit_balance_exhausted"}
+	exhaustedErr := errors.New("every backup failed")
+	var primaryCompletions int
+	stream := NewStream(StreamOptions{ResponseID: "r1", Provider: "openai", Model: "gpt-5"}, &scripted{err: creditErr}).
+		Observe(func(event Event) {
+			if _, ok := event.(ResponseCompleted); ok {
+				primaryCompletions++
+			}
+		}).
+		Fallback(s.T().Context(), FallbackOptions{
+			CanFailover: Failoverable,
+			Open: func(context.Context, error) (*Stream, error) {
+				return nil, exhaustedErr
+			},
+		})
+
+	s.drain(stream)
+
+	s.Equal(1, primaryCompletions, "primary watchers settle once before failover runs")
+	s.Equal(StatusFailed, stream.Response().Status)
+	s.ErrorIs(stream.Err(), exhaustedErr)
+}
+
+func (s *LLMSuite) TestFallbackScreenRefusalDuringOpenReportsRefusal() {
+	creditErr := &ProviderFailure{Err: errors.New("openai: credit_balance_exhausted"), Code: "credit_balance_exhausted"}
+	refusal := errors.New("prompt injection")
+	verdict := make(chan error, 1)
+	stream := NewStream(StreamOptions{ResponseID: "r1", Provider: "openai", Model: "gpt-5"}, &scripted{err: creditErr}).
+		Fallback(s.T().Context(), FallbackOptions{
+			CanFailover: Failoverable,
+			Open: func(ctx context.Context, _ error) (*Stream, error) {
+				verdict <- refusal
+				<-ctx.Done()
+				return nil, ctx.Err()
+			},
+		}).
+		Screen(s.T().Context(), verdict)
+
+	s.drain(stream)
+
+	s.True(stream.Response().Refused)
+	s.Equal(StatusFailed, stream.Response().Status)
+	s.ErrorIs(stream.Err(), refusal)
+}
+
+func (s *LLMSuite) TestFallbackScreenRefusalWinsWhenPrimaryAndFallbackBothFail() {
+	creditErr := &ProviderFailure{Err: errors.New("openai: credit_balance_exhausted"), Code: "credit_balance_exhausted"}
+	refusal := errors.New("prompt injection")
+	verdict := make(chan error, 1)
+	openReturned := make(chan struct{})
+	stream := NewStream(StreamOptions{ResponseID: "r1", Provider: "openai", Model: "gpt-5"}, &scripted{err: creditErr}).
+		Fallback(s.T().Context(), FallbackOptions{
+			CanFailover: Failoverable,
+			Open: func(context.Context, error) (*Stream, error) {
+				close(openReturned)
+				return nil, errors.New("every backup failed")
+			},
+		}).
+		Screen(s.T().Context(), verdict)
+
+	go func() {
+		<-openReturned
+		verdict <- refusal
+	}()
+
+	s.drain(stream)
+
+	s.True(stream.Response().Refused)
+	s.Equal(StatusFailed, stream.Response().Status)
+	s.ErrorIs(stream.Err(), refusal)
+}
+
+func (s *LLMSuite) TestFallbackSkipsWhenCallerDeadlineExpiredButRunsOnProviderTimeout() {
+	s.Run("caller deadline expired", func() {
+		ctx, cancel := context.WithDeadline(s.T().Context(), time.Now().Add(-time.Second))
+		defer cancel()
+		var beforeSettled, opened bool
+		stream := NewStream(StreamOptions{ResponseID: "r1", Provider: "openai", Model: "gpt-5"}, &scripted{err: context.DeadlineExceeded}).
+			Fallback(ctx, FallbackOptions{
+				CanFailover:  Failoverable,
+				BeforeSettle: func() { beforeSettled = true },
+				Open: func(context.Context, error) (*Stream, error) {
+					opened = true
+					return nil, errors.New("should not run")
+				},
+			})
+
+		s.drain(stream)
+
+		s.False(beforeSettled, "caller deadline must not trigger handover before settling")
+		s.False(opened, "caller deadline must not open a fallback")
+		s.Equal(StatusFailed, stream.Response().Status)
+		s.ErrorIs(stream.Err(), context.DeadlineExceeded)
+	})
+
+	s.Run("provider-only timeout", func() {
+		var beforeSettled, opened bool
+		stream := NewStream(StreamOptions{ResponseID: "r1", Provider: "openai", Model: "gpt-5"}, &scripted{err: context.DeadlineExceeded}).
+			Fallback(s.T().Context(), FallbackOptions{
+				CanFailover:  Failoverable,
+				BeforeSettle: func() { beforeSettled = true },
+				Open: func(context.Context, error) (*Stream, error) {
+					opened = true
+					return NewStream(StreamOptions{ResponseID: "r1", Provider: "anthropic", Model: "claude-5"}, &scripted{
+						chunks: []chunk{func(w *ResponseWriter) { w.OutputText("Recovered after provider timeout") }},
+					}), nil
+				},
+			})
+
+		s.drain(stream)
+
+		s.True(beforeSettled)
+		s.True(opened)
+		s.NoError(stream.Err())
+		s.Equal(StatusCompleted, stream.Response().Status)
+		s.Equal("Recovered after provider timeout", stream.Response().OutputText)
+	})
+}
+
+func (s *LLMSuite) TestFallbackAndConcurrentCloseAreRaceFree() {
+	for range 50 {
+		stream := NewStream(StreamOptions{ResponseID: "r1", Provider: "openai", Model: "gpt-5"}, &scripted{})
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			stream.Fallback(s.T().Context(), FallbackOptions{
+				CanFailover: Failoverable,
+				Open:        func(context.Context, error) (*Stream, error) { return nil, nil },
+			})
+		}()
+		go func() {
+			defer wg.Done()
+			_ = stream.Close()
+		}()
+		wg.Wait()
+	}
+}

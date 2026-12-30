@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"sort"
 	"strconv"
@@ -233,6 +234,13 @@ func (s *Session) reserve(ctx context.Context, params llm.ResponseParams, unfund
 // errClosed is what a session answers once it has been closed.
 var errClosed = errors.New("llmrouter: session is closed")
 
+// candidateKey identifies one provider instance tried for a response so multi-hop stream
+// failover skips models and key types that already failed.
+type candidateKey struct {
+	name string
+	byok bool
+}
+
 // Session is a live model attached to one customer. It hands out the provider's streams
 // untouched apart from recording a stat row per response on the way past.
 type Session struct {
@@ -242,7 +250,7 @@ type Session struct {
 	closing   chan struct{}
 	closeOnce sync.Once
 	children  map[*Session]struct{}
-	fallback  func(context.Context, llm.ResponseParams) (*llm.Stream, error)
+	fallback  func(context.Context, llm.ResponseParams, map[candidateKey]struct{}) (*llm.Stream, error)
 	// hedge opens a session on another candidate of the same target, and hedgeAfter is how
 	// long a reply may say nothing before it is asked of that one as well, flowHedgeAfter the
 	// same for a request to the flow controller's model. All are unset on a fallback child, which is only ever asked for
@@ -282,16 +290,13 @@ func newSession(
 	}
 }
 
-// Create asks the selected provider for a response. The stream it returns records what the
-// response cost as it is drained, which is why a caller should drain it even after closing
-// it: an abandoned response still generated tokens. One closed and left undrained drains
-// itself after llm's drainGrace.
-func (s *Session) create(ctx context.Context, params llm.ResponseParams) (*llm.Stream, error) {
-	return s.attempt(ctx, params, nil)
-}
-
-// attempt is create for one attempt of a hedged request, which its row names.
-func (s *Session) attempt(ctx context.Context, params llm.ResponseParams, hedge *hedgeAttempt) (*llm.Stream, error) {
+// attempt asks the selected provider for a response for one attempt of a hedged or
+// failover-eligible request. The stream it returns records what the response cost as it is
+// drained, which is why a caller should drain it even after closing it: an abandoned response
+// still generated tokens. One closed and left undrained drains itself after llm's drainGrace.
+// When handedOver is set before settlement, this attempt leaves the daily-quota reservation
+// open for the fallback that replaces it.
+func (s *Session) attempt(ctx context.Context, params llm.ResponseParams, hedge *hedgeAttempt, handedOver *atomic.Bool) (*llm.Stream, error) {
 	startedAt := time.Now().UTC()
 
 	inference := startInference(ctx, s.config)
@@ -376,7 +381,7 @@ func (s *Session) attempt(ctx context.Context, params llm.ResponseParams, hedge 
 			settled()
 			passed.observeStream(s.config, createdAt, completed.Response)
 		}
-		s.observe(settling, startedAt, createdAt, params, hedge, event, owner, charged, reserved, failure, transient, inference)
+		s.observe(settling, startedAt, createdAt, params, hedge, handedOver, event, owner, charged, reserved, failure, transient, inference)
 	}), nil
 }
 
@@ -515,7 +520,7 @@ func (s *Session) Close() error {
 // One response is one unit of billable work, the way one synthesis is for text-to-speech,
 // and it is recorded once: a failure is carried on the response that failed rather than
 // written as a row of its own, so one turn stays one row.
-func (s *Session) observe(ctx context.Context, startedAt, createdAt time.Time, params llm.ResponseParams, hedge *hedgeAttempt, event llm.Event, owner routing.Owner, charged routing.Caller, reserved uuid.UUID, failure string, transient bool, inference trace.Span) {
+func (s *Session) observe(ctx context.Context, startedAt, createdAt time.Time, params llm.ResponseParams, hedge *hedgeAttempt, handedOver *atomic.Bool, event llm.Event, owner routing.Owner, charged routing.Caller, reserved uuid.UUID, failure string, transient bool, inference trace.Span) {
 	completed, settled := event.(llm.ResponseCompleted)
 	if !settled {
 		return
@@ -596,17 +601,17 @@ func (s *Session) observe(ctx context.Context, startedAt, createdAt time.Time, p
 		logged = append(logged, "error", store.SafeLogText(stat.ErrorMessage), "transient", transient)
 	}
 	slog.Info("model call timing", logged...)
-		if params.OnTiming != nil {
-			params.OnTiming(llm.CallTiming{OperationID: response.ID, Purpose: params.Purpose,
-				TurnID: params.TurnID, Provider: s.config.Provider, Model: s.config.Model,
-				TTFTMs: ttftMs, DurationMs: durationMs,
-				Success: served(response), ErrorCode: code, ErrorMessage: store.SafeLogText(stat.ErrorMessage),
-				InputTokens: usage.InputTokens, CachedInputTokens: usage.CachedInputTokens,
-				CacheWriteTokens: response.Usage.InputTokensDetails.CacheWriteTokens,
-				OutputTokens:     usage.OutputTokens,
-				ReasoningTokens:  response.Usage.OutputTokensDetails.ReasoningTokens,
-				CostMicros:       cost})
-		}
+	if params.OnTiming != nil {
+		params.OnTiming(llm.CallTiming{OperationID: response.ID, Purpose: params.Purpose,
+			TurnID: params.TurnID, Provider: s.config.Provider, Model: s.config.Model,
+			TTFTMs: ttftMs, DurationMs: durationMs,
+			Success: served(response), ErrorCode: code, ErrorMessage: store.SafeLogText(stat.ErrorMessage),
+			InputTokens: usage.InputTokens, CachedInputTokens: usage.CachedInputTokens,
+			CacheWriteTokens: response.Usage.InputTokensDetails.CacheWriteTokens,
+			OutputTokens:     usage.OutputTokens,
+			ReasoningTokens:  response.Usage.OutputTokensDetails.ReasoningTokens,
+			CostMicros:       cost})
+	}
 
 	// One message and an estimated token hold were reserved in Create; reconcile the hold
 	// here with the actual tokens once the response settles. A losing hedge attempt records
@@ -616,7 +621,8 @@ func (s *Session) observe(ctx context.Context, startedAt, createdAt time.Time, p
 	// one is cancelled when the caller hangs up, and a response generated by somebody who hung
 	// up before reading it cost exactly as much as one they read.
 	_, kept, hedged := hedge.outcome()
-	s.debit(ctx, charged, stat.InputTokens+stat.OutputTokens, hedged && !kept)
+	auxiliary := (hedged && !kept) || (handedOver != nil && handedOver.Load())
+	s.debit(ctx, charged, stat.InputTokens+stat.OutputTokens, auxiliary)
 
 	s.recorder.Record(s.config, stat)
 }
@@ -772,42 +778,101 @@ func (s *Session) Create(ctx context.Context, params llm.ResponseParams) (*llm.S
 	if s.screen != nil {
 		verdict = s.screen(ctx, s.owner, params.Input)
 	}
-	open := s.create
+	open := func(ctx context.Context, fitted llm.ResponseParams) (*llm.Stream, *atomic.Bool, []candidateKey, error) {
+		var handedOver atomic.Bool
+		stream, err := s.attempt(ctx, fitted, nil, &handedOver)
+		return stream, &handedOver, nil, err
+	}
 	if s.hedges(params) {
-		open = func(ctx context.Context, fitted llm.ResponseParams) (*llm.Stream, error) {
+		open = func(ctx context.Context, fitted llm.ResponseParams) (*llm.Stream, *atomic.Bool, []candidateKey, error) {
 			return s.hedged(ctx, fitted, caller)
 		}
 	}
 	// Measured once per request, up to its first attempt: a hedge or a fallback starts later by
 	// design, which is not the router's own time.
 	routing.ObserveLLMStage(s.config, routing.StageRouter, time.Since(enteredAt))
+	tried := map[candidateKey]struct{}{
+		{name: s.config.Name(), byok: s.config.BYOK}: {},
+	}
 	passedOver := s.passesOver(params)
 	if passedOver {
-		if alternate, err := s.fallback(ctx, caller); err == nil {
+		if alternate, err := s.fallback(ctx, caller, maps.Clone(tried)); err == nil {
 			handed = true
 			return screened(ctx, alternate, verdict), nil
 		}
 	}
-	stream, err := open(ctx, params)
-	if err == nil || passedOver || ctx.Err() != nil || s.fallback == nil || params.PreviousResponseID != "" || params.Conversation != "" {
-		if stream != nil {
-			handed = true
+	stream, handedOver, hedgedTried, err := open(ctx, params)
+	for _, key := range hedgedTried {
+		tried[key] = struct{}{}
+	}
+	if err == nil {
+		handed = true
+		if !passedOver && s.fallback != nil && params.PreviousResponseID == "" && params.Conversation == "" {
+			stream = s.withStreamFallback(ctx, stream, s.config, handedOver, caller, tried, s.fallback)
 		}
-		return screened(ctx, stream, verdict), stack.Wrap(err)
+		return screened(ctx, stream, verdict), nil
+	}
+	if passedOver || ctx.Err() != nil || s.fallback == nil || params.PreviousResponseID != "" || params.Conversation != "" {
+		return nil, stack.Wrap(err)
 	}
 	var apiError *openai.Error
 	// 402 is the provider's billing, not the request: Gemini answers it for every request
 	// once prepaid credit runs out, and a call pinned to it would never be answered again.
-	if errors.As(err, &apiError) && apiError.StatusCode < 500 && apiError.StatusCode != 401 && apiError.StatusCode != 402 && apiError.StatusCode != 403 && apiError.StatusCode != 404 && apiError.StatusCode != 408 && apiError.StatusCode != 429 {
+	if errors.As(err, &apiError) && apiError.StatusCode < 500 && apiError.StatusCode != 401 && apiError.StatusCode != 402 && apiError.StatusCode != 403 && apiError.StatusCode != 404 && apiError.StatusCode != 408 && apiError.StatusCode != 429 && !llm.Failoverable(err) {
 		return nil, stack.Wrap(err)
 	}
-	alternate, fallbackErr := s.fallback(ctx, caller)
+	alternate, fallbackErr := s.fallback(ctx, caller, tried)
 	if fallbackErr != nil {
 		return nil, stack.Wrap(routing.Join(fmt.Errorf("for the model %q, %w", s.config.Name(), err), fallbackErr))
 	}
 	routing.CountHandover(routing.LLM, s.config, err)
 	handed = true
 	return screened(ctx, alternate, verdict), nil
+}
+
+// withStreamFallback attaches pre-output failover to stream so a provider that accepts the
+// request and then sends a credit, quota, auth, or transient error before any output moves to
+// the next candidate in the alias or priority list.
+func (s *Session) withStreamFallback(
+	ctx context.Context,
+	stream *llm.Stream,
+	current routing.ProviderConfig,
+	handedOver *atomic.Bool,
+	caller llm.ResponseParams,
+	tried map[candidateKey]struct{},
+	fallback func(context.Context, llm.ResponseParams, map[candidateKey]struct{}) (*llm.Stream, error),
+) *llm.Stream {
+	if stream == nil || fallback == nil || caller.PreviousResponseID != "" || caller.Conversation != "" {
+		return stream
+	}
+	return stream.Fallback(ctx, llm.FallbackOptions{
+		CanFailover: llm.Failoverable,
+		BeforeSettle: func() {
+			if handedOver != nil {
+				handedOver.Store(true)
+			}
+		},
+		Open: func(openCtx context.Context, err error) (*llm.Stream, error) {
+			if openCtx.Err() != nil {
+				if hold, ok := ctx.Value(quotaHoldKey{}).(*quota.Reservation); ok && hold != nil {
+					hold.Release(context.WithoutCancel(ctx))
+				}
+				return nil, stack.Wrap(openCtx.Err())
+			}
+			alternate, fallbackErr := fallback(openCtx, caller, tried)
+			if fallbackErr != nil {
+				if hold, ok := ctx.Value(quotaHoldKey{}).(*quota.Reservation); ok && hold != nil {
+					hold.Release(context.WithoutCancel(ctx))
+				}
+				if errors.Is(fallbackErr, llm.ErrNoOtherModel) {
+					return nil, stack.Wrap(err)
+				}
+				return nil, stack.Wrap(routing.Join(fmt.Errorf("for the model %q, %w", current.Name(), err), fallbackErr))
+			}
+			routing.CountHandover(routing.LLM, current, err)
+			return alternate, nil
+		},
+	})
 }
 
 // passesOver reports whether a response is asked of the other candidates before this

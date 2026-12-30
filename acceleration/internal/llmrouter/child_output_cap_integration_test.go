@@ -589,7 +589,7 @@ func TestAHedgeWithNoRoomIsAnErrorNotAnEmptyStream(t *testing.T) {
 	defer cancel()
 	second := &hedgeAttempt{hedging: &hedging{id: "r1"}}
 
-	stream, release, err := session.askAnother(ctx, llm.ResponseParams{ID: "r1", Input: prompt(), Purpose: replyPurpose}, second)
+	stream, release, err := session.askAnother(ctx, llm.ResponseParams{ID: "r1", Input: prompt(), Purpose: replyPurpose}, second, nil)
 
 	require.ErrorContains(t, err, "no room under the per-request limit")
 	require.Nil(t, stream)

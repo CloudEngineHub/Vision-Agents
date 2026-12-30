@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/live"
@@ -206,7 +207,8 @@ func (r *Router) Start(ctx context.Context, request Request) (*Session, error) {
 		}
 		return nil, stack.Wrap(errors.Join(append(failures, errors.New("llmrouter: no other candidate to hedge on"))...))
 	}
-	session.fallback = func(ctx context.Context, params llm.ResponseParams) (*llm.Stream, error) {
+	var fallbackFrom func(context.Context, llm.ResponseParams, map[candidateKey]struct{}) (*llm.Stream, error)
+	fallbackFrom = func(ctx context.Context, params llm.ResponseParams, tried map[candidateKey]struct{}) (*llm.Stream, error) {
 		candidates, err := r.Candidates(ctx, core)
 		if err != nil {
 			return nil, err
@@ -221,9 +223,11 @@ func (r *Router) Start(ctx context.Context, request Request) (*Session, error) {
 			}
 			// The model on the other key is another instance: on the customer's key failing,
 			// the deployment's is asked next, as any next candidate is.
-			if candidate.Config.Name() == config.Name() && candidate.Config.BYOK == config.BYOK {
+			key := candidateKey{name: candidate.Config.Name(), byok: candidate.Config.BYOK}
+			if _, seen := tried[key]; seen {
 				continue
 			}
+			tried[key] = struct{}{}
 			child, err := r.child(ctx, core, session, candidate.Config)
 			if errors.Is(err, errClosed) {
 				return nil, err
@@ -238,7 +242,8 @@ func (r *Router) Start(ctx context.Context, request Request) (*Session, error) {
 				session.releaseChild(child)
 				continue
 			}
-			stream, err := child.create(ctx, fitted)
+			var childHandedOver atomic.Bool
+			stream, err := child.attempt(ctx, fitted, nil, &childHandedOver)
 			if err != nil {
 				session.releaseChild(child)
 				failures = append(failures, fmt.Errorf("for the model %q, %w", candidate.Config.Name(), err))
@@ -248,11 +253,12 @@ func (r *Router) Start(ctx context.Context, request Request) (*Session, error) {
 			for i, config := range failed {
 				routing.CountHandover(routing.LLM, config, failures[i])
 			}
-			return stream.Observe(func(event llm.Event) {
+			stream = stream.Observe(func(event llm.Event) {
 				if _, done := event.(llm.ResponseCompleted); done {
 					session.releaseChild(child)
 				}
-			}), nil
+			})
+			return session.withStreamFallback(ctx, stream, child.config, &childHandedOver, params, tried, fallbackFrom), nil
 		}
 		// This error is no candidate's error, so it stays out of the join that decides
 		// whether the candidates refused the request or failed it.
@@ -261,6 +267,7 @@ func (r *Router) Start(ctx context.Context, request Request) (*Session, error) {
 		}
 		return nil, stack.Wrap(routing.Join(failures...))
 	}
+	session.fallback = fallbackFrom
 	return session, nil
 }
 

@@ -14,8 +14,9 @@ import (
 // a host or quote what the request sent.
 const (
 	// ReasonQuota is the customer's own account at the provider out of quota or credit: a 402,
-	// or an error code that says so at any status (OpenAI's insufficient_quota or
-	// billing_not_active, Anthropic's billing_error or its credit balance too low).
+	// or an error code that says so at any status (OpenAI's insufficient_quota,
+	// billing_not_active, or credit_balance_exhausted, Anthropic's billing_error or its credit
+	// balance too low).
 	ReasonQuota = "provider_quota"
 	// ReasonKeyRefused is the customer's own key refused: a 401, or a 403 whose error code says
 	// the key is not valid.
@@ -50,7 +51,7 @@ const CreditTooLow = "credit_balance_too_low"
 
 // quotaCodes are the error codes that say an account is out of quota or credit. A message is
 // never read for it: Gemini's per-minute 429 says "You exceeded your current quota" too.
-var quotaCodes = []string{"insufficient_quota", "billing_not_active", "billing_error", CreditTooLow}
+var quotaCodes = []string{"insufficient_quota", "billing_not_active", "billing_error", "credit_balance_exhausted", CreditTooLow}
 
 // keyCodes are the error codes that say a key is not valid.
 var keyCodes = []string{"invalid_api_key", "authentication_error"}
@@ -72,7 +73,7 @@ func FailureReason(err error) string {
 		return ""
 	}
 	var found []string
-	collect(err, &found)
+	collectReasons(err, &found, false)
 	if len(found) == 0 {
 		switch {
 		case errors.Is(err, context.DeadlineExceeded):
@@ -99,9 +100,27 @@ func FailureReason(err error) string {
 	return ""
 }
 
-// collect adds the reason of every failed request in err's tree to found: one per CallFailure,
-// and one per ProviderFailure outside a CallFailure.
-func collect(err error, found *[]string) {
+// Failoverable reports whether err is a failure on the provider's or account's side — out of
+// credit or quota, a refused key, rate limiting, a timeout, or an unavailable provider — rather
+// than a bad request that another model would refuse for the same reason. Caller cancellation
+// and unclassified errors return false.
+func Failoverable(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	if Transient(err) {
+		return true
+	}
+	var found []string
+	collectReasons(err, &found, true)
+	return slices.ContainsFunc(found, func(reason string) bool { return reason != "" })
+}
+
+// collectReasons adds the reason of every failed request in err's tree to found: one per
+// CallFailure, and one per ProviderFailure outside a CallFailure. When includeAccount is true,
+// quota and refused-key errors are classified regardless of whether the request ran on the
+// customer's own account or the deployment's, because routing failover handles both.
+func collectReasons(err error, found *[]string, includeAccount bool) {
 	switch typed := err.(type) {
 	case *CallFailure:
 		transient := Transient(typed.Err)
@@ -109,21 +128,21 @@ func collect(err error, found *[]string) {
 		if named, ok := errors.AsType[*ProviderFailure](typed.Err); ok {
 			status, code = cmp.Or(status, named.Status), cmp.Or(code, named.Code)
 		}
-		*found = append(*found, reasonOf(status, code, transient, typed.Err, typed.CustomerAccount))
+		*found = append(*found, reasonOf(status, code, transient, typed.Err, includeAccount || typed.CustomerAccount))
 		return
 	case *ProviderFailure:
-		*found = append(*found, reasonOf(typed.Status, typed.Code, typed.Transient, typed.Err, false))
+		*found = append(*found, reasonOf(typed.Status, typed.Code, typed.Transient, typed.Err, includeAccount))
 		return
 	}
 	switch wrapped := err.(type) {
 	case interface{ Unwrap() error }:
 		if inner := wrapped.Unwrap(); inner != nil {
-			collect(inner, found)
+			collectReasons(inner, found, includeAccount)
 		}
 	case interface{ Unwrap() []error }:
 		for _, inner := range wrapped.Unwrap() {
 			if inner != nil {
-				collect(inner, found)
+				collectReasons(inner, found, includeAccount)
 			}
 		}
 	}

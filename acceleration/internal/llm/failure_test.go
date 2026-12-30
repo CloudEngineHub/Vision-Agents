@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"testing"
 
@@ -181,4 +182,36 @@ func TestEveryReasonHasWordsAndNoneSaysNothing(t *testing.T) {
 		require.NotEmpty(t, FailureReasonText(reason), reason)
 	}
 	require.Empty(t, FailureReasonText(""))
+}
+
+func TestCreditBalanceExhaustedIsQuotaOnCustomersAccountAndHiddenOnDeployments(t *testing.T) {
+	require.Equal(t, ReasonQuota, FailureReason(onCustomer(0, "credit_balance_exhausted", "Your credit balance is too low")))
+	require.Empty(t, FailureReason(onDeployment(0, "credit_balance_exhausted", "Your credit balance is too low")))
+	require.Empty(t, FailureReason(&ProviderFailure{Err: errors.New("openai: credit_balance_exhausted"), Code: "credit_balance_exhausted"}))
+}
+
+func TestFailoverableAcceptsCreditQuotaAuthAndTransientFailures(t *testing.T) {
+	require.True(t, Failoverable(&ProviderFailure{Err: errors.New("openai: credit_balance_exhausted"), Code: "credit_balance_exhausted"}))
+	require.True(t, Failoverable(&ProviderFailure{Err: errors.New("openai: insufficient_quota"), Code: "insufficient_quota"}))
+	require.True(t, Failoverable(&ProviderFailure{Err: errors.New("openai: billing_not_active"), Code: "billing_not_active"}))
+	require.True(t, Failoverable(&ProviderFailure{Err: errors.New("anthropic: billing_error"), Code: "billing_error"}))
+	require.True(t, Failoverable(&ProviderFailure{Err: errors.New("anthropic: credit too low"), Status: http.StatusBadRequest, Code: CreditTooLow}))
+	require.True(t, Failoverable(&ProviderFailure{Err: errors.New("payment required"), Status: http.StatusPaymentRequired}))
+	require.True(t, Failoverable(&ProviderFailure{Err: errors.New("invalid key"), Status: http.StatusUnauthorized}))
+	require.True(t, Failoverable(&ProviderFailure{Err: errors.New("invalid key"), Code: "invalid_api_key"}))
+	require.True(t, Failoverable(&ProviderFailure{Err: errors.New("rate limited"), Code: "rate_limit_exceeded", Transient: true}))
+	require.True(t, Failoverable(&ProviderFailure{Err: errors.New("overloaded"), Code: "overloaded_error", Transient: true}))
+	require.True(t, Failoverable(&ProviderFailure{Err: errors.New("server error"), Status: http.StatusServiceUnavailable}))
+	require.True(t, Failoverable(io.ErrUnexpectedEOF))
+	require.True(t, Failoverable(context.DeadlineExceeded))
+}
+
+func TestFailoverableRejectsBadRequestsCancellationsAndUnclassifiedErrors(t *testing.T) {
+	require.False(t, Failoverable(&ProviderFailure{Err: errors.New("bad request"), Status: http.StatusBadRequest, Code: "invalid_request_error"}))
+	require.False(t, Failoverable(&ProviderFailure{Err: errors.New("invalid prompt"), Code: "invalid_prompt"}))
+	require.False(t, Failoverable(&ProviderFailure{Err: errors.New("unprocessable"), Status: http.StatusUnprocessableEntity}))
+	require.False(t, Failoverable(&ProviderFailure{Err: errors.New("echoed key error"), Status: http.StatusBadRequest, Code: "invalid_api_key"}))
+	require.False(t, Failoverable(context.Canceled))
+	require.False(t, Failoverable(nil))
+	require.False(t, Failoverable(errors.New("unclassified error")))
 }

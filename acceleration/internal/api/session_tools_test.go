@@ -17,6 +17,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/transitional"
 )
 
 // A tool a caller declares with an approval reaches the session's spec, which is what makes
@@ -106,6 +107,7 @@ func (s *SessionToolsSuite) TestASessionSaysWhatItsModelIsOffered() {
 // neither, though its device declared them.
 func (s *SessionToolsSuite) TestADevicesToolNamedAsAPhoneToolIsNotOfferedWithoutAPhoneLine() {
 	request := textSession(nil)
+	request.ConfigId = s.configAllowingTools(lookupOrder, "transfer", "press")
 	request.Tools = &[]SessionTool{s.lookupOrder(), {Name: "transfer", Description: "hand over"}, {Name: "press", Description: "press keys"}}
 	opened := s.client.createSession(request)
 
@@ -409,6 +411,7 @@ func (s *SessionToolsSuite) TestARefusedValueLongerThanTheLimitIsNotRepeated() {
 func (s *SessionToolsSuite) TestADeviceSendingAToolWithALongNameIsToldOnlyTheStartOfIt() {
 	name, kept := aLongToolName()
 	request := textSession(nil)
+	request.ConfigId = s.configAllowingTools(name)
 	request.Tools = &[]SessionTool{{Name: name}}
 
 	status, body := s.client.call(http.MethodPost, "/v1/agents/sessions", request)
@@ -493,11 +496,77 @@ func (s *SessionToolsSuite) TestASessionThatStoppedTakesNoTools() {
 
 func (s *SessionToolsSuite) TestADeviceGivesToolsToTheSessionItOpened() {
 	device := s.data.createUser()
-	opened := device.createSession(textSession(nil))
+	request := textSession(nil)
+	request.ConfigId = s.configAllowingTools(lookupOrder)
+	opened := device.createSession(request)
 
 	s.Equal(http.StatusNoContent, s.addTools(device, opened.Id, s.lookupOrder()))
 	s.Equal(http.StatusNoContent, device.do(http.MethodDelete,
 		"/v1/agents/sessions/"+opened.Id+"/tools/"+lookupOrder, nil, nil))
+}
+
+func (s *SessionToolsSuite) TestADeviceCannotDeclareToolsWhenOpeningASessionWithoutAConfig() {
+	s.T().Cleanup(session.DeviceConfiglessToolsSwitch.EnableForApp(s.customerID()))
+	request := textSession(nil)
+	request.Tools = &[]SessionTool{{Name: "refund_order", Description: "refund an order"}}
+
+	status, body := s.client.call(http.MethodPost, "/v1/agents/sessions", request)
+
+	s.Equal(http.StatusBadRequest, status, string(body))
+	s.Contains(string(body), `"code":"tool_not_configured"`)
+	s.Contains(string(body), `\"refund_order\"`)
+	s.Equal(1.0, s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeEnforced))
+}
+
+func (s *SessionToolsSuite) TestWithTheSwitchOffADeviceCanDeclareAndAddToolsWithoutAConfig() {
+	device := s.data.createUser()
+	request := textSession(nil)
+	request.Tools = &[]SessionTool{{Name: "refund_order", Description: "refund an order"}}
+	opened := device.createSession(request)
+
+	s.Equal("session", s.toolSources(opened.Id)["refund_order"])
+	s.Equal(1.0, s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeWouldChange))
+
+	s.Require().Equal(http.StatusNoContent, s.addTools(device, opened.Id, s.lookupOrder()))
+	s.Equal("session", s.toolSources(opened.Id)[lookupOrder])
+	s.Equal(2.0, s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeWouldChange))
+	s.Zero(s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeEnforced))
+}
+
+func (s *SessionToolsSuite) TestADeviceCanOpenASessionWithoutAConfigWhenItDeclaresNoTools() {
+	s.T().Cleanup(session.DeviceConfiglessToolsSwitch.EnableForApp(s.customerID()))
+	opened := s.client.createSession(textSession(nil))
+
+	s.NotEmpty(opened.Id)
+	s.Zero(s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeEnforced))
+}
+
+func (s *SessionToolsSuite) TestADeviceCannotAddToolsToASessionWithoutAConfig() {
+	s.T().Cleanup(session.DeviceConfiglessToolsSwitch.EnableForApp(s.customerID()))
+	device := s.data.createUser()
+	opened := device.createSession(textSession(nil))
+
+	status, body := device.call(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/tools",
+		AddSessionToolsRequest{Tools: []SessionTool{{Name: "refund_order", Description: "refund an order"}}})
+
+	s.Equal(http.StatusBadRequest, status, string(body))
+	s.Contains(string(body), `"code":"tool_not_configured"`)
+	s.Contains(string(body), `\"refund_order\"`)
+	s.NotContains(s.toolSources(opened.Id), "refund_order")
+	s.Equal(1.0, s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeEnforced))
+}
+
+func (s *SessionToolsSuite) TestABackendCanDeclareAndAddToolsOnASessionWithoutAConfig() {
+	s.T().Cleanup(session.DeviceConfiglessToolsSwitch.EnableForApp(s.customerID()))
+	request := textSession(nil)
+	request.Tools = &[]SessionTool{{Name: "refund_order", Description: "refund an order"}}
+	opened := s.serverClient.createSession(request)
+
+	s.Equal("session", s.toolSources(opened.Id)["refund_order"])
+	s.Require().Equal(http.StatusNoContent, s.addTools(s.serverClient, opened.Id, s.lookupOrder()))
+	s.Equal("session", s.toolSources(opened.Id)[lookupOrder])
+	s.Zero(s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeWouldChange))
+	s.Zero(s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeEnforced))
 }
 
 func (s *SessionToolsSuite) TestADeviceCannotDeclareToolsOnASessionABackendOpenedForIt() {
@@ -520,6 +589,18 @@ func (s *SessionToolsSuite) TestAnotherAppCannotGiveASessionTools() {
 	s.assertHiddenFromOtherApps(func(as *testClient) int {
 		return s.addTools(as, opened.Id, s.lookupOrder())
 	})
+}
+
+// configAllowingTools is the id of an agent config whose tool group allows names. Setting
+// loading lets the group also list a built-in tool's name without shadowing it.
+func (s *SessionToolsSuite) configAllowingTools(names ...string) *string {
+	var config AgentConfig
+	loading := ToolLoadingFull
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/configs", AgentConfigRequest{
+		Name:  "tools-" + s.utils.uuid(),
+		Tools: &[]ToolGroup{{Name: "allowed", Loading: &loading, Tools: names}},
+	}, &config))
+	return &config.Id
 }
 
 // configDefiningLookupOrder is the id of an agent config whose group defines lookup_order with

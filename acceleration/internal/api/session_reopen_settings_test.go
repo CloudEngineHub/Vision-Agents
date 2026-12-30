@@ -15,6 +15,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/transitional"
 )
 
 // SessionReopenSettingsSuite covers what a conversation carried on keeps of what its caller
@@ -226,17 +227,27 @@ func (s *SessionReopenSettingsSuite) TestADeviceCarryingOnItsBackendsConversatio
 }
 
 func (s *SessionReopenSettingsSuite) TestADeviceDoesNotSetTheToolsOrTimeoutItsBackendCarriesOnWith() {
-	user, opened := s.endedForUser(180_000, s.declared("refund_order"))
+	s.T().Cleanup(session.DeviceConfiglessToolsSwitch.EnableForApp(s.customerID()))
+	user := s.data.createUser()
+	request := textSession(nil)
+	request.ConfigId = s.configAllowingTools("refund_order", "device_tool")
+	request.ToolTimeoutMs = pointerTo(180_000)
+	request.Tools = s.declared("refund_order")
 	backend := s.serverClient.actingFor(user)
+	opened := backend.createSession(request)
+	s.Require().Eventually(func() bool { return s.stored(opened.Id) }, settleFor, 20*time.Millisecond)
+	backend.stopSession(opened.Id)
 
-	s.Require().Equal(http.StatusOK, user.do(http.MethodPost, "/v1/agents/sessions/"+opened+"/resume",
+	s.Require().Equal(http.StatusOK, user.do(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/resume",
 		ResumeSessionRequest{ToolTimeoutMs: pointerTo(1), Tools: s.declared("device_tool")}, nil))
-	s.Equal(1, s.heldSpec(opened).ToolTimeoutMs, "the device's own conversation runs with what it said")
-	backend.stopSession(opened)
+	deviceHeld := s.heldSpec(opened.Id)
+	s.Equal(1, deviceHeld.ToolTimeoutMs, "the device's own conversation runs with what it said")
+	s.Equal(s.harnessTools("device_tool"), deviceHeld.Tools, "the device's own conversation runs with what it said")
+	backend.stopSession(opened.Id)
 	s.Require().Equal(http.StatusOK,
-		backend.do(http.MethodPost, "/v1/agents/sessions/"+opened+"/resume", ResumeSessionRequest{}, nil))
+		backend.do(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/resume", ResumeSessionRequest{}, nil))
 
-	held := s.heldSpec(opened)
+	held := s.heldSpec(opened.Id)
 	s.Equal(s.harnessTools("refund_order"), held.Tools)
 	s.Equal(180_000, held.ToolTimeoutMs)
 }
@@ -356,14 +367,61 @@ func (s *SessionReopenSettingsSuite) TestABackendsToolsAreNotForkedByItsUsersDev
 }
 
 func (s *SessionReopenSettingsSuite) TestADevicesForkOfItsOwnConversationKeepsItsTools() {
+	s.T().Cleanup(session.DeviceConfiglessToolsSwitch.EnableForApp(s.customerID()))
 	user := s.data.createUser()
 	request := textSession(nil)
+	request.ConfigId = s.configAllowingTools("share_location")
 	request.Tools = s.declared("share_location")
 	running := user.createSession(request)
 
 	forked := s.fork(user, running.Id)
 
 	s.Equal(s.harnessTools("share_location"), s.heldSpec(forked).Tools)
+}
+
+func (s *SessionReopenSettingsSuite) TestADeviceResumingASessionWithoutAConfigCannotDeclareTools() {
+	s.T().Cleanup(session.DeviceConfiglessToolsSwitch.EnableForApp(s.customerID()))
+	user := s.data.createUser()
+	opened := user.createSession(textSession(nil))
+	user.stopSession(opened.Id)
+
+	s.Require().Equal(http.StatusOK, user.do(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/resume",
+		ResumeSessionRequest{Tools: s.declared("refund_order")}, nil))
+
+	s.Empty(s.heldSpec(opened.Id).Tools)
+	s.Equal(1.0, s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeEnforced))
+}
+
+func (s *SessionReopenSettingsSuite) TestWithTheSwitchOffADeviceResumingAndForkingASessionWithoutAConfigKeepsItsTools() {
+	user := s.data.createUser()
+	request := textSession(nil)
+	request.Tools = s.declared("share_location")
+	opened := user.createSession(request)
+	user.stopSession(opened.Id)
+
+	s.Require().Equal(http.StatusOK, user.do(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/resume",
+		ResumeSessionRequest{Tools: s.declared("refund_order")}, nil))
+	s.Equal(s.harnessTools("refund_order"), s.heldSpec(opened.Id).Tools)
+
+	forked := s.fork(user, opened.Id)
+	s.Equal(s.harnessTools("refund_order"), s.heldSpec(forked).Tools)
+	s.Equal(3.0, s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeWouldChange))
+	s.Zero(s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeEnforced))
+}
+
+func (s *SessionReopenSettingsSuite) TestADeviceCannotForkASessionWithoutAConfigThatCarriesTools() {
+	user := s.data.createUser()
+	request := textSession(nil)
+	request.Tools = s.declared("share_location")
+	running := user.createSession(request)
+
+	s.T().Cleanup(session.DeviceConfiglessToolsSwitch.EnableForApp(s.customerID()))
+	status, body := user.call(http.MethodPost, "/v1/agents/sessions/"+running.Id+"/fork",
+		ForkSessionRequest{Messages: pointerTo(false)})
+
+	s.Equal(http.StatusBadRequest, status, string(body))
+	s.Contains(string(body), `"code":"tool_not_configured"`)
+	s.Equal(1.0, s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeEnforced))
 }
 
 func (s *SessionReopenSettingsSuite) TestOnlyItsOwnerResumesASession() {
@@ -452,6 +510,16 @@ func (s *SessionReopenSettingsSuite) endedForUser(timeout int, tools *[]SessionT
 	s.Require().Eventually(func() bool { return s.stored(opened.Id) }, settleFor, 20*time.Millisecond)
 	backend.stopSession(opened.Id)
 	return user, opened.Id
+}
+
+// configAllowingTools is the id of an agent config whose tool group allows names.
+func (s *SessionReopenSettingsSuite) configAllowingTools(names ...string) *string {
+	var config AgentConfig
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/configs", AgentConfigRequest{
+		Name:  "tools-" + s.utils.uuid(),
+		Tools: &[]ToolGroup{{Name: "allowed", Tools: names}},
+	}, &config))
+	return &config.Id
 }
 
 // declared is one tool of the caller's own by name, with every setting a tool may carry.

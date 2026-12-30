@@ -646,13 +646,24 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 		spec.ToolOutputRetention = floor.Shorter(spec.ToolOutputRetention)
 	}
 	loading := newToolLoading(spec)
-	if ungrouped := loading.ungrouped(spec.Tools); len(ungrouped) > 0 {
+	endpoint := "CreateSession"
+	switch {
+	case !spec.Reopened.IsZero():
+		endpoint = "ResumeSession"
+	case spec.ForkedFrom != "":
+		endpoint = "ForkSession"
+	}
+	if ungrouped := loading.ungrouped(spec.Tools, endpoint); len(ungrouped) > 0 {
 		// A conversation carried on from its row was opened with the tools its config named
 		// then. One the config no longer names is left out rather than ending the conversation.
 		if spec.Reopened.IsZero() {
 			return nil, stack.Wrap(fmt.Errorf("%w %q", ErrToolNotConfigured, quote.Value(strings.Join(ungrouped, ", "))))
 		}
-		spec.Tools = slices.DeleteFunc(slices.Clone(spec.Tools), func(tool harness.Tool) bool { return !loading.grouped(tool.Name) })
+		if !loading.configured {
+			spec.Tools = nil
+		} else {
+			spec.Tools = slices.DeleteFunc(slices.Clone(spec.Tools), func(tool harness.Tool) bool { return !loading.grouped(tool.Name) })
+		}
 	}
 
 	// Enforce max_concurrent before opening Stream channels or taking call holds so refused

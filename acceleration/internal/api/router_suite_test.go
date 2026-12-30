@@ -111,6 +111,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tasks/taskstest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/testenv"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/testenv/redisready"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/transitional"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tts"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tts/voices"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/ttsrouter"
@@ -1929,6 +1930,29 @@ func (s *RouterSuite) assertEveryRowNamesAKey() {
 		s.Failf("a usage row names no key", "customer %s, %s %s/%s, purpose %q, session %q, agent %q",
 			row.CustomerID, row.Modality, row.Provider, row.Model, row.Purpose, row.SessionID, row.AgentID)
 	}
+}
+
+// transitionalCount is router_security_would_change_total for sw, the suite's current app,
+// and outcome.
+func (s *RouterSuite) transitionalCount(sw transitional.Switch, outcome string) float64 {
+	families, err := prometheus.DefaultGatherer.Gather()
+	s.Require().NoError(err)
+	var total float64
+	for _, family := range families {
+		if family.GetName() != "router_security_would_change_total" {
+			continue
+		}
+		for _, metric := range family.GetMetric() {
+			labels := map[string]string{}
+			for _, label := range metric.GetLabel() {
+				labels[label.GetName()] = label.GetValue()
+			}
+			if labels["switch"] == sw.Name && labels["app_id"] == s.customerID() && labels["outcome"] == outcome {
+				total += metric.GetCounter().GetValue()
+			}
+		}
+	}
+	return total
 }
 
 // usageLostQueueFull is router_usage_lost_total{reason="queue_full"}, the rows a writer

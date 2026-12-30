@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
@@ -13,6 +14,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/transitional"
 )
 
 // ToolLoadingSuite covers how a session under an agent config offers its tools: only the
@@ -156,7 +158,7 @@ func (s *ToolLoadingSuite) TestALongFirstLineIsCutAtAWord() {
 
 func (s *ToolLoadingSuite) TestAFunctionNoGroupNamesIsUngroupedUnderAConfig() {
 	s.Equal([]string{"cancel_booking"},
-		s.loading.ungrouped([]harness.Tool{s.lookup, {Name: "cancel_booking"}, {Name: agent.VideoFramesTool}}))
+		s.loading.ungrouped([]harness.Tool{s.lookup, {Name: "cancel_booking"}, {Name: agent.VideoFramesTool}}, "CreateSession"))
 }
 
 func (s *ToolLoadingSuite) TestAGroupedFunctionNothingOnTheSessionRunsIsMissing() {
@@ -165,10 +167,153 @@ func (s *ToolLoadingSuite) TestAGroupedFunctionNothingOnTheSessionRunsIsMissing(
 }
 
 func (s *ToolLoadingSuite) TestASessionWithoutAConfigOffersWhatItsCallerDeclares() {
-	loading := newToolLoading(Spec{Origin: OriginBackend, CustomerID: "acme", AgentID: "browser"})
+	app := "backend-configless-" + s.T().Name()
+	loading := newToolLoading(Spec{Origin: OriginBackend, CustomerID: app, AgentID: "browser"})
 
-	s.Empty(loading.ungrouped([]harness.Tool{{Name: "cancel_booking"}}))
+	s.Empty(loading.ungrouped([]harness.Tool{{Name: "cancel_booking"}}, "CreateSession"))
 	s.Equal(store.ToolLoadingFull, loading.mode("cancel_booking"))
+	s.Zero(deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeWouldChange))
+	s.Zero(deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeEnforced))
+}
+
+func (s *ToolLoadingSuite) TestADeviceSessionWithoutAConfigMayOfferNoFunctionWhenTheSwitchIsOn() {
+	app := "device-configless-on-" + s.T().Name()
+	s.T().Cleanup(DeviceConfiglessToolsSwitch.EnableForApp(app))
+	loading := newToolLoading(Spec{Origin: OriginDevice, CustomerID: app})
+
+	s.Empty(loading.ungrouped(nil, "CreateSession"))
+	s.Zero(deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeEnforced))
+
+	s.Equal([]string{"refund_order", agent.VideoFramesTool},
+		loading.ungrouped([]harness.Tool{{Name: "refund_order"}, {Name: agent.VideoFramesTool}}, "CreateSession"))
+	s.Equal(1.0, deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeEnforced),
+		"counted once per request regardless of how many tools were declared")
+}
+
+func (s *ToolLoadingSuite) TestWithTheSwitchOffADeviceSessionWithoutAConfigKeepsItsToolsAndCounts() {
+	app := "device-configless-off-" + s.T().Name()
+	loading := newToolLoading(Spec{Origin: OriginDevice, CustomerID: app})
+
+	s.Empty(loading.ungrouped(nil, "CreateSession"))
+	s.Zero(deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeWouldChange))
+
+	s.Empty(loading.ungrouped([]harness.Tool{{Name: "refund_order"}, {Name: agent.VideoFramesTool}}, "CreateSession"))
+	s.Equal(1.0, deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeWouldChange))
+	s.Zero(deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeEnforced))
+}
+
+func (s *ToolLoadingSuite) TestADeviceSessionUnderAConfigOffersOnlyItsToolGroupsFunctions() {
+	app := "device-configured-" + s.T().Name()
+	loading := newToolLoading(Spec{
+		Origin:     OriginDevice,
+		CustomerID: app,
+		ConfigID:   "cfg-1",
+		ToolGroups: []store.ToolGroup{{Name: "knowledge", Tools: []string{"lookup"}}},
+	})
+
+	s.Equal([]string{"refund_order"},
+		loading.ungrouped([]harness.Tool{s.lookup, {Name: "refund_order"}, {Name: agent.VideoFramesTool}}, "CreateSession"))
+	s.Zero(deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeWouldChange))
+	s.Zero(deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeEnforced))
+}
+
+func (s *SessionSuite) TestADeviceSessionWithoutAConfigCannotDeclareTools() {
+	s.manages()
+	app := "device-create-on-" + s.T().Name()
+	s.T().Cleanup(DeviceConfiglessToolsSwitch.EnableForApp(app))
+
+	_, err := s.manager.Create(s.ctx, Spec{
+		Origin:     OriginDevice,
+		CustomerID: app,
+		Text:       true,
+		LLMTarget:  "en-low-latency",
+		Tools:      []harness.Tool{{Name: "refund_order", Description: "Refund an order."}},
+	})
+
+	s.ErrorIs(err, ErrToolNotConfigured)
+	s.Equal(1.0, deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeEnforced))
+}
+
+func (s *SessionSuite) TestWithTheSwitchOffADeviceSessionWithoutAConfigCanDeclareAndAddTools() {
+	s.manages()
+	app := "device-off-" + s.T().Name()
+	running, err := s.manager.Create(s.ctx, Spec{
+		Origin:     OriginDevice,
+		CustomerID: app,
+		Text:       true,
+		LLMTarget:  "en-low-latency",
+		Tools:      []harness.Tool{{Name: "refund_order", Description: "Refund an order."}},
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = running.Close() })
+	s.Equal(1.0, deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeWouldChange))
+
+	s.NoError(running.AddTools(s.ctx, []harness.Tool{{Name: "lookup_order", Description: "Look up an order."}}))
+	s.Equal(2.0, deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeWouldChange))
+	s.Zero(deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeEnforced))
+}
+
+func (s *SessionSuite) TestADeviceSessionWithoutAConfigCannotAddTools() {
+	s.manages()
+	app := "device-add-on-" + s.T().Name()
+	s.T().Cleanup(DeviceConfiglessToolsSwitch.EnableForApp(app))
+	running, err := s.manager.Create(s.ctx, Spec{
+		Origin:     OriginDevice,
+		CustomerID: app,
+		Text:       true,
+		LLMTarget:  "en-low-latency",
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = running.Close() })
+	s.Zero(deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeEnforced))
+
+	err = running.AddTools(s.ctx, []harness.Tool{{Name: "refund_order", Description: "Refund an order."}})
+
+	s.ErrorIs(err, ErrToolNotConfigured)
+	s.Equal(1.0, deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeEnforced))
+}
+
+func (s *SessionSuite) TestABackendSessionWithoutAConfigCanDeclareAndAddTools() {
+	s.manages()
+	app := "backend-on-" + s.T().Name()
+	s.T().Cleanup(DeviceConfiglessToolsSwitch.EnableForApp(app))
+	running, err := s.manager.Create(s.ctx, Spec{
+		Origin:     OriginBackend,
+		CustomerID: app,
+		Text:       true,
+		LLMTarget:  "en-low-latency",
+		Tools:      []harness.Tool{{Name: "refund_order", Description: "Refund an order."}},
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = running.Close() })
+
+	s.NoError(running.AddTools(s.ctx, []harness.Tool{{Name: "lookup_order", Description: "Look up an order."}}))
+	s.Zero(deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeWouldChange))
+	s.Zero(deviceConfiglessToolsCount(s.T(), app, transitional.OutcomeEnforced))
+}
+
+func deviceConfiglessToolsCount(t *testing.T, app, outcome string) float64 {
+	t.Helper()
+	families, err := prometheus.DefaultGatherer.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var total float64
+	for _, family := range families {
+		if family.GetName() != "router_security_would_change_total" {
+			continue
+		}
+		for _, metric := range family.GetMetric() {
+			labels := map[string]string{}
+			for _, label := range metric.GetLabel() {
+				labels[label.GetName()] = label.GetValue()
+			}
+			if labels["switch"] == DeviceConfiglessToolsSwitch.Name && labels["app_id"] == app && labels["outcome"] == outcome {
+				total += metric.GetCounter().GetValue()
+			}
+		}
+	}
+	return total
 }
 
 func (s *ToolLoadingSuite) TestAToolKeepsWhatItGaveBackAsLongAsItsGroupSays() {

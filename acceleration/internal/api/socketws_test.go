@@ -22,6 +22,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/config"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/transitional"
 )
 
 // SocketSessionSuite covers the socket a voice conversation is held over when there is no
@@ -887,4 +888,41 @@ func (s *SocketSessionSuite) TestASampleRateThatIsNotAWholeNumberIsNotAStartFram
 			s.Contains(refused["error"], "start frame")
 		})
 	}
+}
+
+func (s *SocketSessionSuite) TestADeviceCannotDeclareToolsOnASocketWithoutAConfigWhenTheSwitchIsOn() {
+	s.useApp(s.data.createApp())
+	s.T().Cleanup(session.DeviceConfiglessToolsSwitch.EnableForApp(s.customerID()))
+	connection := s.client.opens("/v1/agents/socket")
+	defer func() { _ = connection.Close() }()
+	s.Require().NoError(connection.WriteJSON(map[string]any{
+		"type": "start",
+		"session": map[string]any{
+			"tools": []map[string]any{{"name": "refund_order", "description": "refund an order"}},
+		},
+	}))
+
+	refused := s.readFrame(connection)
+
+	s.Equal("error", refused["type"], "the socket answered %v", refused)
+	s.Equal("tool_not_configured", refused["code"], "the socket answered %v", refused)
+	s.Equal(1.0, s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeEnforced))
+}
+
+func (s *SocketSessionSuite) TestWithTheSwitchOffADeviceCanDeclareToolsOnASocketWithoutAConfig() {
+	s.useApp(s.data.createApp())
+	connection := s.client.opens("/v1/agents/socket")
+	defer func() { _ = connection.Close() }()
+	s.Require().NoError(connection.WriteJSON(map[string]any{
+		"type": "start",
+		"session": map[string]any{
+			"tools": []map[string]any{{"name": "refund_order", "description": "refund an order"}},
+		},
+	}))
+
+	opened := s.readFrame(connection)
+
+	s.Equal("session", opened["type"], "the socket answered %v", opened)
+	s.Equal(1.0, s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeWouldChange))
+	s.Equal(0.0, s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeEnforced))
 }

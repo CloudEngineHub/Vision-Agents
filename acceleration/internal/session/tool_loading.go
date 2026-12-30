@@ -12,7 +12,16 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/transitional"
 )
+
+// DeviceConfiglessToolsSwitch turns on refusing tools an end user's device declares on a
+// session opened without an agent config. Off, such declarations are allowed as before, and
+// counted (transitional.Switch).
+var DeviceConfiglessToolsSwitch = transitional.Switch{
+	Name: "security.ai4926.device_configless_tools",
+	Env:  "ROUTER_SECURITY_AI4926_DEVICE_CONFIGLESS_TOOLS",
+}
 
 // ErrToolNotConfigured is a function a session under an agent config was asked to offer that
 // none of the config's tool groups names.
@@ -23,9 +32,12 @@ var ErrToolNotConfigured = errors.New("no tool group of the agent config has the
 // tools whole.
 type toolLoading struct {
 	// configured is whether the session runs under an agent config, whose groups are then the
-	// whole of the functions it may offer. One opened without a config has nowhere to name
-	// them, and offers what its caller declares.
+	// whole of the functions it may offer.
 	configured bool
+	// device is whether an end user's device opened the session, so without an agent config it
+	// may offer no declared function once DeviceConfiglessToolsSwitch is on.
+	device     bool
+	customerID string
 	functions  map[string]store.ToolGroup
 	bindings   map[string]store.ConnectorBinding
 }
@@ -33,6 +45,8 @@ type toolLoading struct {
 func newToolLoading(spec Spec) toolLoading {
 	loading := toolLoading{
 		configured: spec.ConfigID != "",
+		device:     spec.openedByDevice(),
+		customerID: spec.CustomerID,
 		functions:  map[string]store.ToolGroup{},
 		bindings:   map[string]store.ConnectorBinding{},
 	}
@@ -47,8 +61,8 @@ func newToolLoading(spec Spec) toolLoading {
 	return loading
 }
 
-// grouped reports whether the session may offer the function called name. Video frames are
-// the session's own to ask a device for, whoever declares the tool.
+// grouped reports whether the session may offer the function called name under its agent
+// config. Video frames are the session's own to ask a device for, whoever declares the tool.
 func (l toolLoading) grouped(name string) bool {
 	if !l.configured || name == agent.VideoFramesTool {
 		return true
@@ -57,8 +71,20 @@ func (l toolLoading) grouped(name string) bool {
 	return named
 }
 
-// ungrouped are the names among tools the session may not offer.
-func (l toolLoading) ungrouped(tools []harness.Tool) []string {
+// ungrouped are the names among tools the session may not offer. When an end user's device
+// declares tools without an agent config, DeviceConfiglessToolsSwitch decides whether they
+// are refused and counts the request.
+func (l toolLoading) ungrouped(tools []harness.Tool, endpoint string) []string {
+	if !l.configured {
+		if !l.device || len(tools) == 0 || !DeviceConfiglessToolsSwitch.Applies(l.customerID, endpoint) {
+			return nil
+		}
+		names := make([]string, len(tools))
+		for i, tool := range tools {
+			names[i] = tool.Name
+		}
+		return names
+	}
 	var names []string
 	for _, tool := range tools {
 		if !l.grouped(tool.Name) {

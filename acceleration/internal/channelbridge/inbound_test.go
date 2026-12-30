@@ -1373,7 +1373,7 @@ func (s *InboundSuite) TestAdmitDecidesTheChatPersonFromTheMessageAlone() {
 			s.Require().NoError(err)
 			s.Require().Equal("U0000BOB", stored.ChatPerson, "the thread arrives with a stored person")
 
-			admitted, err := s.newBridge(nil).admit(s.ctx, &stored, s.row(thread, "m1"))
+			admitted, _, err := s.newBridge(nil).admit(s.ctx, &stored, s.row(thread, "m1"))
 			s.Require().NoError(err)
 			s.True(admitted)
 

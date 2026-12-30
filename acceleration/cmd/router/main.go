@@ -2004,6 +2004,8 @@ func runProcess(settings config.Config, logger *slog.Logger, workerOnly bool) er
 			Apps:    server,
 			Threads: pgStore.ChannelThreads,
 			Seen:    pgStore.DeliveriesSeen,
+			Outbox:  pgStore.ChatBridgeOutbox,
+			Hold:    settings.Chat.BridgeHold,
 			Sender:  bridge,
 			Tasks:   taskManager,
 			Callers: settings.Chat.BridgeCallers,

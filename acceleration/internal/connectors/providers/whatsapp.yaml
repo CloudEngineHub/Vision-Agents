@@ -50,7 +50,13 @@ id: whatsapp
 # Revision 8: only the app may own a connection (owners).
 # Revision 9: the webhook step says to copy the Events URL the dashboard shows once the provider
 # app is saved, since a new record's URL no longer ends with the App ID.
-revision: 9
+# There are no revisions 10 and 11 of this file on main: the channel bridge's branch (CHA-5067)
+# had stored its own 9 to 11 in a shared database before main's 9, and the seeder refuses a
+# revision that is stored with other content.
+# Revision 12: a placeholder text for a message the bridge cannot carry (audio, sticker,
+# location, contacts, unsupported, and a video or document without a caption), so staff see
+# that the person wrote.
+revision: 12
 # Only the app may own a connection: the channel bridge delivers a message only to an app
 # connection, so a user connection would never get one.
 owners: [app]
@@ -226,9 +232,30 @@ channel:
       - match:
           $.entry[*].changes[*].value.messages[*].type: video
         text: $.entry[*].changes[*].value.messages[*].video.caption
+        placeholder: "[video]"
       - match:
           $.entry[*].changes[*].value.messages[*].type: document
         text: $.entry[*].changes[*].value.messages[*].document.caption
+        placeholder: "[document]"
+      # [payload]'s message types: «audio» (a voice note too), «sticker», «location», «contacts»
+      # and «unsupported». Their content is not carried (the pilot is text-first); the
+      # placeholder tells staff, and the agent, that the person sent one. A reaction is not
+      # listed: the bridge writes it into Chat as a reaction (channelbridge.Reactions).
+      - match:
+          $.entry[*].changes[*].value.messages[*].type: audio
+        placeholder: "[voice message]"
+      - match:
+          $.entry[*].changes[*].value.messages[*].type: sticker
+        placeholder: "[sticker]"
+      - match:
+          $.entry[*].changes[*].value.messages[*].type: location
+        placeholder: "[location]"
+      - match:
+          $.entry[*].changes[*].value.messages[*].type: contacts
+        placeholder: "[contact card]"
+      - match:
+          $.entry[*].changes[*].value.messages[*].type: unsupported
+        placeholder: "[unsupported message]"
       # [button]: a tap on a quick-reply button of a template arrives as «"type": "button"»
       # with «"button": {"payload", "text"}», text being the «Quick-reply button label text»
       # («Unsubscribe» in the example). The label is what the person read and chose, so it is

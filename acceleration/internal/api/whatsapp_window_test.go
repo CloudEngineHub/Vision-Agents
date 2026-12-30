@@ -563,14 +563,14 @@ func (s *WhatsAppChannelSuite) TestATapOnALineWithoutAWABAIDPastTheWindowLetsThe
 }
 
 // A message whose window the store cannot record is answered 500, so Meta delivers it again:
-// a voice note the manifest does not read, a tap on a line without a waba_id, and a tap on a
+// an interactive reply the manifest does not read, a tap on a line without a waba_id, and a tap on a
 // revision-3 line. Defect caught: the failure dropped, so the window stays closed and the next
 // reply is lost.
 func (s *WhatsAppChannelSuite) TestAMessageWhoseWindowCannotBeRecordedIsDeliveredAgain() {
 	person := s.digits()
 	s.awayOn(s.unit, person)
-	voice := s.message(person, "audio")
-	voice["audio"] = map[string]any{"mime_type": "audio/ogg; codecs=opus", "sha256": "c3ludGhldGlj", "id": s.digits(), "voice": true}
+	voice := s.message(person, "interactive")
+	voice["interactive"] = map[string]any{"type": "button_reply", "button_reply": map[string]any{"id": "yes", "title": "Yes"}}
 	s.failQueries(`UPDATE "channel_threads"`)
 
 	s.Equal(http.StatusInternalServerError, s.deliver(s.delivery(s.unit, voice)))
@@ -587,8 +587,8 @@ func (s *WhatsAppChannelSuite) TestAWindowThatCannotBeRecordedKeepsTheTextBeside
 	person := s.digits()
 	s.awayOn(s.unit, person)
 	other := s.digits()
-	voice := s.message(person, "audio")
-	voice["audio"] = map[string]any{"mime_type": "audio/ogg", "id": s.digits(), "voice": true}
+	voice := s.message(person, "interactive")
+	voice["interactive"] = map[string]any{"type": "button_reply", "button_reply": map[string]any{"id": "yes", "title": "Yes"}}
 	s.failQueries(`UPDATE "channel_threads"`)
 
 	s.Equal(http.StatusInternalServerError, s.deliver(s.delivery(s.unit, s.text(other, "Hi"), voice)))

@@ -491,7 +491,7 @@ func (m *Manager) resolveThreadChannel(ctx context.Context, spec *Spec) (_ conte
 	if !spec.Text || !spec.PersistConversation || keyed != thread.ChannelID {
 		return ctx, ""
 	}
-	spec.ConversationID = cid
+	spec.ConversationID = thread.CID()
 	spec.Thread = true
 	// A resumed conversation names its own agent (Spec.Normalize).
 	spec.AgentID = ""

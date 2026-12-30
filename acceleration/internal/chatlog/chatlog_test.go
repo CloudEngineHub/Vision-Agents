@@ -908,6 +908,45 @@ func (s *ChatLogSuite) TestEveryWriteNamesTheChannelsType() {
 	}
 }
 
+// A voiced session held on a WhatsApp thread writes its transcript into the thread's bridge
+// channel. Chat sends every message of a bridge channel without skip_bridge to the Router as a
+// staff message, so each must carry it, or the person gets the call's lines on WhatsApp. A
+// transcript in any other channel carries no such field.
+func (s *ChatLogSuite) TestATranscriptInABridgeChannelIsNotSentToTheBridge() {
+	for channelType, skip := range map[string]bool{"bridge": true, "agent": false} {
+		chat := chattest.NewServer(s.T())
+		creator := "vision-agent"
+		_, err := chat.Client.Chat().GetOrCreateChannel(context.Background(), channelType, "thread-1",
+			&getstream.GetOrCreateChannelRequest{Data: &getstream.ChannelInput{CreatedByID: &creator}})
+		s.Require().NoError(err)
+		log, err := New(Options{
+			AgentID: "agent-1", Channel: "thread-1", ChannelType: channelType, VisibleTools: []string{"save_*"},
+			Agent: User{ID: "vision-agent"}, Client: chat.Client, Logger: slog.New(slog.DiscardHandler),
+		})
+		s.Require().NoError(err)
+
+		s.Require().NoError(log.Start(context.Background()))
+		log.Publish(agent.Heard{Participant: stt.Participant{ID: "session-9", UserID: "anya"}, Text: "I'm sick"})
+		log.Publish(agent.Responding{TurnID: "turn-1"})
+		log.Publish(agent.ToolRan{ID: "tool-1", TurnID: "turn-1", Tool: "save_canvas", Result: `{"schema_version":1,"status":"stored",` +
+			`"publication":"pending","attachment":{"type":"canvas","artifact_id":"canvas-1","revision":1,"title":"Rota","sha256":"saved"}}`})
+		log.Publish(agent.Said{TurnID: "say-1", Text: "Get well soon."})
+		log.Publish(agent.Spoke{TurnID: "say-1"})
+		log.Close()
+
+		stored := chat.Stored(channelType + ":thread-1")
+		s.Require().Len(stored, 3, "what was said, the agent's reply and the artifact's card: %s", channelType)
+		for _, message := range stored {
+			custom, _ := message["custom"].(map[string]any)
+			marked, has := custom[conversation.SkipBridgeField]
+			s.Equal(skip, has, "%s: %v", channelType, custom)
+			if skip {
+				s.Equal(true, marked, channelType)
+			}
+		}
+	}
+}
+
 func (s *ChatLogSuite) TestATranscriptChannelIsMadeInTheLogsTeam() {
 	created := s.madeIn("red")
 

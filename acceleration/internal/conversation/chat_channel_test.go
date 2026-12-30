@@ -17,6 +17,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation/chattest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
 // ChatChannelSuite is a conversation the Router holds on a channel of a type other than agent,
@@ -643,4 +644,17 @@ func (s *ChatChannelSuite) TestAHeldCallInASharedConversationAsksNobody() {
 	_, _, ok := c.AwaitApproval("anya", "call-1", "", conversation.ToolApproval{Title: "Allow crm to run echo?"})
 
 	s.False(ok)
+}
+
+// A WhatsApp thread channel has the bridge type, and its session names it with no word in ctx, as
+// the titler and a session update call Describe. Catches Describe refusing every type but agent.
+func (s *ChatChannelSuite) TestASessionNamesItsWhatsAppThreadChannel() {
+	s.in(place{name: "whatsapp", channelType: store.BridgeChannelType})
+	s.created(nil)
+
+	s.Require().NoError(s.service.Describe(context.Background(), "customer", s.cid, "Blue shirt order", ""))
+
+	data, ok := s.chat.Channel(s.cid)
+	s.Require().True(ok)
+	s.Equal("Blue shirt order", data["name"])
 }

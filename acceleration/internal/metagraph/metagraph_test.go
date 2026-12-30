@@ -357,9 +357,9 @@ func (s *ClientSuite) TestARequestEndsAtTheTimeout() {
 	s.ErrorIs(err, context.DeadlineExceeded)
 }
 
-// Meta's code, error_subcode and fbtrace_id are kept from its error answer. Defect caught: the
-// subcode or the trace id lost, so a send is told by its code alone and Meta's support cannot find
-// the request.
+// Meta's code, error_subcode and fbtrace_id are kept from its error answer, and its message,
+// which can quote the person's text or number, is not. Defect caught: the subcode or the trace id
+// lost, so a send is told by its code alone and Meta's support cannot find the request.
 func (s *ClientSuite) TestARefusalKeepsTheCodeTheSubcodeAndTheTrace() {
 	refusal, found := ReadRefusal([]byte(`{"error": {"message": "synthetic", "code": 100, "error_subcode": 33, "fbtrace_id": "synthetic-trace"}}`))
 

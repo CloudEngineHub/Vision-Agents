@@ -104,7 +104,7 @@ func userBridgeOf(ctx context.Context, db bun.IDB, appID string, streamApp *int6
 		authors := append([]string{thread.ThreadKey, thread.ChatPerson}, slices.Collect(maps.Values(thread.ThreadParts))...)
 		theirs := addresses[thread.ThreadKey] || addresses[thread.ChatPerson] || addresses[thread.Starter] || addresses[thread.ThreadParts["from"]]
 		for _, author := range authors {
-			if author != "" && ChannelAuthorUserID(thread.CustomerID, thread.ConnectorID, thread.ProviderUnitID, author) == userID {
+			if author != "" && slices.Contains(thread.AuthorUserIDs(author), userID) {
 				theirs = true
 				for _, form := range addressForms(author) {
 					addresses[form] = true

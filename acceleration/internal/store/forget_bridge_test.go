@@ -99,7 +99,9 @@ func (s *StoreSuite) TestForgettingABridgedPersonDeletesTheirChatAndTheirNumbers
 	s.wroteTo(account, "+15550101")
 	elsewhere := s.whatsAppThread("other-app", "15550100")
 	// The user the person writes as in the thread channel, which a Chat user delete names.
-	person := ChannelAuthorUserID("acme-app", "whatsapp", "unit-1", "15550100")
+	thread, err := s.store.ChannelThreads.Get(s.ctx, channel)
+	s.Require().NoError(err)
+	person := thread.PersonUserID()
 
 	counts := s.forgetUser("acme-app", person)
 

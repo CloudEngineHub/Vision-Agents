@@ -119,6 +119,8 @@ type ChannelBridge interface {
 	Reply(reply conversation.FinishedReply)
 	// Statuses writes the statuses of a WhatsApp delivery onto the Chat messages they name.
 	Statuses(ctx context.Context, customerID string, body []byte) error
+	// Reactions writes the reactions of a WhatsApp delivery onto the Chat messages they name.
+	Reactions(ctx context.Context, customerID string, body []byte)
 }
 
 // droppingBridge is the bridge of a deployment without one: it logs that messages came and
@@ -152,6 +154,8 @@ func (b droppingBridge) Reply(conversation.FinishedReply) {}
 func (b droppingBridge) Statuses(context.Context, string, []byte) error {
 	return nil
 }
+
+func (b droppingBridge) Reactions(context.Context, string, []byte) {}
 
 // receiveConnectorEvent is the inbound handler for a built-in connector's provider events,
 // verified with the operator's secret. It is unauthenticated: the provider is no customer, and
@@ -422,15 +426,16 @@ func (s *Server) receiveEvent(w http.ResponseWriter, r *http.Request, body []byt
 		}
 		handled = handled || answered
 	}
-	// The manifest reads no WhatsApp delivery report (value.statuses), so they are read here, on a
-	// provider app's route, whose customer the statuses' messages are. They are read after the
-	// messages, so a status that cannot be queued never holds a message back. Statuses reads
-	// nothing on a deployment without ChatBridge.
+	// The manifest reads no WhatsApp delivery report (value.statuses) or reaction, so they are read
+	// here, on a provider app's route, whose customer the statuses' and reactions' messages are.
+	// They are read after the messages, so a status that cannot be queued never holds a message
+	// back. Statuses reads nothing on a deployment without ChatBridge.
 	if manifest.ID == store.WhatsAppConnector && app.CustomerID != "" {
 		if err := s.channelBridge.Statuses(r.Context(), app.CustomerID, body); err != nil {
 			writeFailure(w, r, err)
 			return
 		}
+		s.channelBridge.Reactions(r.Context(), app.CustomerID, body)
 	}
 	if forwarding {
 		forward.Handled = handled

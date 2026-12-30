@@ -377,7 +377,7 @@ func (s *StoreSuite) TestWhatsAppRevisionSevenSeedsOverTheRevisionsFourToSixTheD
 	s.Require().Equal(6, was["whatsapp"])
 	shipped, err := fs.ReadFile(providers.FS, "whatsapp.yaml")
 	s.Require().NoError(err)
-	asFour := strings.Replace(string(shipped), "\nrevision: 9\n", "\nrevision: 4\n", 1)
+	asFour := strings.Replace(string(shipped), "\nrevision: 12\n", "\nrevision: 4\n", 1)
 	s.Require().Contains(asFour, "\nrevision: 4\n")
 	s.ErrorContains(s.store.ConnectorDefinitions.Seed(s.ctx, fstest.MapFS{"whatsapp.yaml": {Data: []byte(asFour)}}),
 		"whatsapp.yaml says revision 4, which is already stored with other content")
@@ -385,7 +385,7 @@ func (s *StoreSuite) TestWhatsAppRevisionSevenSeedsOverTheRevisionsFourToSixTheD
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, providers.FS), "the shipped revision is new, not an edit of 4 to 6")
 
 	now := latest()
-	s.Equal(9, now["whatsapp"])
+	s.Equal(12, now["whatsapp"])
 	delete(was, "whatsapp")
 	delete(now, "whatsapp")
 	s.Equal(was, now)
@@ -396,7 +396,7 @@ func (s *StoreSuite) TestWhatsAppRevisionSevenSeedsOverTheRevisionsFourToSixTheD
 			s.Equal(want, definition.Manifest, "revision %d stays as it was stored", definition.Revision)
 		}
 	}
-	s.Equal([]int{4, 5, 6, 9}, revisions)
+	s.Equal([]int{4, 5, 6, 12}, revisions)
 }
 
 // acmeMarking is acme at revision 3, marking revisions 1 and 2 broken.
@@ -696,8 +696,9 @@ func (s *StoreSuite) TestBigQueryRevisionThreeLeavesAConnectionOnRevisionTwoCurr
 	s.Equal(map[string]DefinitionStatus{"bigquery 2": {Status: DefinitionCurrent}}, statuses)
 }
 
-// The whatsapp revisions after 6 add only catalog text and owners, so a connection pinned to 6 stays
-// current. One pinned to 3, which has no waba_id input, is outdated before and after.
+// Revisions 7 and 8 add only catalog text and owners, so a connection pinned to 6 stays current
+// until revision 12, whose placeholder kinds are part of what a connection reads. One pinned
+// to 3, which has no waba_id input, is outdated before and after.
 func (s *StoreSuite) TestWhatsAppRevisionSevenLeavesAConnectionOnRevisionSixCurrent() {
 	for _, revision := range []int{3, 6} {
 		raw, err := os.ReadFile(fmt.Sprintf("testdata/whatsapp-revision-%d.yaml", revision))
@@ -716,11 +717,11 @@ func (s *StoreSuite) TestWhatsAppRevisionSevenLeavesAConnectionOnRevisionSixCurr
 
 	latest, err := s.store.ConnectorDefinitions.LatestBuiltin(s.ctx, "whatsapp")
 	s.Require().NoError(err)
-	s.Equal(9, latest.Revision)
+	s.Equal(12, latest.Revision)
 	s.Equal("Phone number ID", latest.Manifest.Inputs[0].Label)
 	statuses, err = s.store.ConnectorDefinitions.Statuses(s.ctx, "acme-app", pinned)
 	s.Require().NoError(err)
-	s.Equal(want, statuses)
+	s.Equal(map[string]DefinitionStatus{"whatsapp 3": {Status: DefinitionOutdated}, "whatsapp 6": {Status: DefinitionOutdated}}, statuses)
 }
 
 // slack.yaml revision 11 adds only the provider app's text to revision 10, so a connection on 10

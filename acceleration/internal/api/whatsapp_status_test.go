@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -48,8 +49,8 @@ func (s *WhatsAppChannelSuite) statusOf(wamid, status string, code int) []byte {
 // sentStaffMessage has staff write one message in a new WhatsApp thread, which the bridge sends,
 // and returns the thread, the Chat message's id and its wamid.
 func (s *WhatsAppChannelSuite) sentStaffMessage() (store.ChannelThread, string, string) {
-	id := s.utils.uuid()
 	thread, _ := s.staffThread()
+	id := s.staffWritten(thread, "We ship it in blue.")
 	s.Require().NoError(s.handled(thread, staffMessage(&bridgev1.MessageNew{MessageId: id, Text: "We ship it in blue."})))
 	s.took(2)
 	return thread, id, s.meta.sentID(2)
@@ -61,13 +62,13 @@ func (s *WhatsAppChannelSuite) marks(thread store.ChannelThread) []string {
 	var marks []string
 	for _, request := range s.chat.Requests(suiteStreamKey) {
 		switch {
-		case strings.HasSuffix(request.Path, "/channels/"+chatlog.ChannelType+"/"+thread.ChannelID+"/read"):
+		case strings.HasSuffix(request.Path, "/channels/"+thread.ChannelType()+"/"+thread.ChannelID+"/read"):
 			marks = append(marks, "read "+request.Body["user_id"].(string)+" "+request.Body["message_id"].(string))
 		case strings.HasSuffix(request.Path, "/chat/channels/delivered"):
 			latest, _ := request.Body["latest_delivered_messages"].([]any)
 			for _, raw := range latest {
 				delivered := raw.(map[string]any)
-				if delivered["cid"] == chatlog.ChannelType+":"+thread.ChannelID {
+				if delivered["cid"] == thread.CID() {
 					marks = append(marks, "delivered "+request.Query.Get("user_id")+" "+delivered["id"].(string))
 				}
 			}
@@ -78,7 +79,7 @@ func (s *WhatsAppChannelSuite) marks(thread store.ChannelThread) []string {
 
 // person is the Chat user the WhatsApp person of thread writes as.
 func person(thread store.ChannelThread) string {
-	return store.ChannelAuthorUserID(thread.CustomerID, thread.ConnectorID, thread.ProviderUnitID, thread.ThreadKey)
+	return thread.PersonUserID()
 }
 
 // queuedBridge is a bridge like the suite's whose statuses are queued on runner, which the test
@@ -183,19 +184,19 @@ func (s *WhatsAppChannelSuite) failedNotice(code int) string {
 }
 
 func (s *WhatsAppChannelSuite) TestANumberNotOnWhatsAppPostsANotice() {
-	s.Equal("Not delivered to WhatsApp: this number can't receive WhatsApp messages.", s.failedNotice(131026))
+	s.Equal("Not delivered to WhatsApp: this number can't receive WhatsApp messages (not on WhatsApp, an outdated app, or WhatsApp's terms not accepted).", s.failedNotice(131026))
 }
 
 func (s *WhatsAppChannelSuite) TestAClosedWindowPostsANotice() {
-	s.Equal("Not delivered to WhatsApp: the 24-hour window had closed.", s.failedNotice(131047))
+	s.Equal("Not delivered to WhatsApp: the 24-hour reply window has closed.", s.failedNotice(131047))
 }
 
 func (s *WhatsAppChannelSuite) TestAnAttachmentWhatsAppCouldNotTakePostsANotice() {
-	s.Equal("Attachment not delivered to WhatsApp: file couldn't be sent (too large or unsupported).", s.failedNotice(131053))
+	s.Equal("Not delivered to WhatsApp: the attachment couldn't be sent (too large or unsupported).", s.failedNotice(131053))
 }
 
 func (s *WhatsAppChannelSuite) TestAnyOtherFailurePostsANoticeWithItsCode() {
-	s.Equal("Not delivered to WhatsApp (error 131049).", s.failedNotice(131049))
+	s.Equal("Not delivered to WhatsApp: WhatsApp held it back to limit the messages this person gets.", s.failedNotice(131049))
 }
 
 // A failure of the whole business account would fail every message: no channel gets a notice.
@@ -313,8 +314,38 @@ func (s *WhatsAppChannelSuite) TestATemporaryFailureSendsAgainThenPostsANotice()
 
 	notices := s.notices(thread.ChannelID)
 	s.Require().Len(notices, 1)
-	s.Equal("Not delivered to WhatsApp (error 131056).", notices[0]["text"])
+	s.Equal("Not delivered to WhatsApp: too many messages were sent to this person in a short time.", notices[0]["text"])
 	s.Len(s.meta.sent(), 4, "three sends of the message after the person's answer")
+}
+
+// Defect: the resend task id named only the Chat message id, which a message of another app can
+// have too (Chat ids are unique per app, and a client may pick them), so that app's resend took
+// the id and this one was dropped with no notice. It is still sent again.
+func (s *WhatsAppChannelSuite) TestAResendIsSentWhenAnotherAppResendsTheSameMessageID() {
+	bridge, runner := s.queuedBridge()
+	thread, _ := s.staffThread()
+	id := s.utils.uuid()
+	bound, err := s.stream.ForApp(context.Background(), thread.CustomerID, thread.StreamAppPK)
+	s.Require().NoError(err)
+	_, err = bound.Client.Chat().SendMessage(context.Background(), chatlog.ChannelType, thread.ChannelID, &getstream.SendMessageRequest{
+		Message: getstream.MessageRequest{ID: &id, Text: getstream.PtrTo("We ship it in blue."), UserID: getstream.PtrTo("staff")},
+	})
+	s.Require().NoError(err)
+	s.Require().NoError(s.handled(thread, staffMessage(&bridgev1.MessageNew{MessageId: id, Text: "We ship it in blue."})))
+	s.took(2)
+	for send := range 3 {
+		_, err := tasks.NewManager(runner).Publish(context.Background(), bridgetasks.Resend{
+			CustomerID: "another-customer", ChannelID: s.utils.uuid(), ChatMessageID: id, Send: send,
+		}, tasks.WithProcessIn(time.Hour), tasks.WithTaskID(fmt.Sprintf("channelbridge:resend:%s:%d", id, send)))
+		s.Require().NoError(err)
+	}
+
+	s.Require().NoError(bridge.Statuses(context.Background(), s.customerID(), s.statusOf(s.meta.sentID(2), "failed", 131056)))
+	s.Require().NoError(runner.Drain(context.Background()))
+	runner.Advance(2 * time.Minute)
+	s.Require().NoError(runner.Drain(context.Background()))
+
+	s.Len(s.meta.sent(), 3, "sent again")
 }
 
 // resendOf sends the staff message `request` through the bridge, lets Meta fail its send with a
@@ -400,6 +431,111 @@ func (s *WhatsAppChannelSuite) TestAResendWhoseSendsKeepFailingIsNoticed() {
 	s.Equal([]string{"Not delivered to WhatsApp: the message could not be sent. Send it again to retry."}, s.noticeTexts(thread.ChannelID))
 }
 
+const editNoticeText = "This edit was not delivered to WhatsApp. The customer still sees the original message."
+
+// Catches a resend of a long staff message sending its later parts twice: only the first part's
+// status is known, so only the first part goes out again.
+func (s *WhatsAppChannelSuite) TestAResendOfALongMessageSendsOnlyItsFirstPartAgain() {
+	bridge, runner := s.queuedBridge()
+	thread, _ := s.staffThread()
+	id := s.utils.uuid()
+	text := strings.Repeat("a", 4096) + " and the rest"
+	bound, err := s.stream.ForApp(context.Background(), thread.CustomerID, thread.StreamAppPK)
+	s.Require().NoError(err)
+	_, err = bound.Client.Chat().SendMessage(context.Background(), chatlog.ChannelType, thread.ChannelID, &getstream.SendMessageRequest{
+		Message: getstream.MessageRequest{ID: &id, Text: &text, UserID: getstream.PtrTo("staff")},
+	})
+	s.Require().NoError(err)
+	s.Require().NoError(s.handled(thread, staffMessage(&bridgev1.MessageNew{MessageId: id, Text: text})))
+	s.took(3)
+	s.Require().NoError(bridge.Statuses(context.Background(), s.customerID(), s.statusOf(s.meta.sentID(2), "failed", 131056)))
+	s.Require().NoError(runner.Drain(context.Background()))
+	runner.Advance(2 * time.Minute)
+	s.Require().NoError(runner.Drain(context.Background()))
+
+	s.Len(s.meta.sent(), 4, "the person's answer, both parts, and the first part again")
+}
+
+// The customer already got the first part of a long staff message when Meta refuses a later part.
+// The message is not marked not delivered and gets no failure notice. Catches a later part's
+// failure marking the whole message not delivered.
+func (s *WhatsAppChannelSuite) TestALongMessageWhoseLaterPartIsRefusedIsNotMarkedUndelivered() {
+	thread, _ := s.staffThread()
+	text := strings.Repeat("a", 4096) + " and the rest"
+	id := s.staffWritten(thread, text)
+	s.meta.mu.Lock()
+	s.meta.textRefusal = &metaRefusal{status: http.StatusBadRequest, body: `{"error": {"message": "synthetic refusal", "code": 131030}}`}
+	s.meta.textRefusalOf = "and the rest"
+	s.meta.mu.Unlock()
+
+	_ = s.handled(thread, staffMessage(&bridgev1.MessageNew{MessageId: id, Text: text}))
+
+	s.Len(s.meta.sent(), 2, "the person's answer and the first part")
+	s.Nil(s.bridgeDelivery(thread, id))
+	s.Empty(s.notices(thread.ChannelID))
+}
+
+// A long staff message whose second part failed for now, retried after the person's STOP, is
+// refused before its claim on the first part, which went out on the first try. It is not marked
+// not delivered. Catches a retry that looks only at the parts it sent itself.
+func (s *WhatsAppChannelSuite) TestARetryRefusedAfterTheFirstPartWentOutIsNotMarkedUndelivered() {
+	thread, _ := s.staffThread()
+	text := strings.Repeat("a", 4096) + " and the rest"
+	id := s.staffWritten(thread, text)
+	s.meta.mu.Lock()
+	s.meta.textRefusal = &metaRefusal{status: http.StatusInternalServerError, body: `{"error": {"message": "synthetic failure", "code": 1}}`}
+	s.meta.textRefusalOf = "and the rest"
+	s.meta.mu.Unlock()
+	s.Require().Error(s.handled(thread, staffMessage(&bridgev1.MessageNew{MessageId: id, Text: text})), "the second part failed for now")
+	s.Len(s.meta.sent(), 2, "the person's answer and the first part")
+	s.Require().Equal(http.StatusOK, s.deliver(s.received(s.unit, thread.ThreadKey, "STOP")))
+	s.settled()
+
+	_ = s.handled(thread, staffMessage(&bridgev1.MessageNew{MessageId: id, Text: text}))
+
+	s.Nil(s.bridgeDelivery(thread, id))
+}
+
+// A staff message whose first send failed and whose resend went out is on WhatsApp, so staff get
+// the notice for its edit. Catches the edit notice looking only at the failed first send.
+func (s *WhatsAppChannelSuite) TestAnEditOfAResentMessageIsNoticed() {
+	bridge, runner := s.queuedBridge()
+	thread, _ := s.staffThread()
+	id := s.staffWritten(thread, "We ship it in blue.")
+	s.Require().NoError(s.handled(thread, staffMessage(&bridgev1.MessageNew{MessageId: id, Text: "We ship it in blue."})))
+	s.took(2)
+	s.Require().NoError(bridge.Statuses(context.Background(), s.customerID(), s.statusOf(s.meta.sentID(2), "failed", 131056)))
+	s.Require().NoError(runner.Drain(context.Background()))
+	runner.Advance(2 * time.Minute)
+	s.Require().NoError(runner.Drain(context.Background()))
+	s.took(3)
+
+	s.Require().NoError(s.handled(thread, changed(id, false)))
+
+	s.Equal([]string{editNoticeText}, s.noticeTexts(thread.ChannelID))
+}
+
+// A staff message written while the channel was frozen, sent before the freeze reached the
+// Router, is not resent after the unfreeze when Meta reports a temporary failure. Catches a resend
+// that checks only whether the channel is closed now.
+func (s *WhatsAppChannelSuite) TestAMessageWrittenWhileFrozenIsNotResentAfterTheUnfreeze() {
+	bridge, runner := s.queuedBridge()
+	thread, _ := s.staffThread()
+	id := s.staffWritten(thread, "We ship it in blue.")
+	s.Require().NoError(s.handled(thread, staffMessage(&bridgev1.MessageNew{MessageId: id, Text: "We ship it in blue."})))
+	s.took(2)
+	now := time.Now()
+	s.Require().NoError(s.store.ChannelThreads.SetState(context.Background(), thread.ChannelID, store.ChannelFrozen, now.Add(-time.Minute)))
+	s.Require().NoError(s.store.ChannelThreads.SetState(context.Background(), thread.ChannelID, store.ChannelOpen, now.Add(time.Minute)))
+
+	s.Require().NoError(bridge.Statuses(context.Background(), s.customerID(), s.statusOf(s.meta.sentID(2), "failed", 131056)))
+	s.Require().NoError(runner.Drain(context.Background()))
+	runner.Advance(2 * time.Minute)
+	s.Require().NoError(runner.Drain(context.Background()))
+
+	s.Len(s.meta.sent(), 2, "the person's answer and the first send, not a resend")
+}
+
 // Control for the rows below: an ordinary staff message whose send failed is sent again.
 func (s *WhatsAppChannelSuite) TestAResendOfAnOrdinaryMessageSendsItAgain() {
 	s.resendOf(getstream.MessageRequest{})
@@ -438,7 +574,7 @@ func (s *WhatsAppChannelSuite) TestAResendAfterTheChannelClosedSendsNothing() {
 	s.Require().NoError(bridge.Statuses(context.Background(), s.customerID(), s.statusOf(s.meta.sentID(2), "failed", 131056)))
 	s.Require().NoError(runner.Drain(context.Background()))
 
-	s.Require().NoError(s.store.ChannelThreads.SetClosed(context.Background(), thread.ChannelID, time.Now()))
+	s.Require().NoError(s.store.ChannelThreads.SetState(context.Background(), thread.ChannelID, store.ChannelFrozen, time.Now()))
 	runner.Advance(2 * time.Minute)
 	s.Require().NoError(runner.Drain(context.Background()))
 

@@ -37,6 +37,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/streamapp"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
 )
@@ -798,6 +799,15 @@ func (w *writer) rememberHeard(line, text, messageID string) {
 	}
 }
 
+// skipBridge marks custom so Chat keeps the message from the Router when the log writes into a
+// bridge channel. Why: Chat sends every message of a bridge channel without skip_bridge to the
+// Router as a staff message, so a voiced WhatsApp thread's transcript would reach the person.
+func (l *Log) skipBridge(custom map[string]any) {
+	if l.channelType == store.BridgeChannelType {
+		custom[conversation.SkipBridgeField] = true
+	}
+}
+
 // storeArtifacts stores a card for saved artifacts, which are there even if the reply that
 // follows is interrupted. It is apart from the spoken transcript, and its id comes from the
 // tool call, so a repeated delivery is the same card rather than a second one.
@@ -807,6 +817,7 @@ func (w *writer) storeArtifacts(queued message) {
 	id := fmt.Sprintf("voice-artifact-%x", sha256.Sum256([]byte(w.log.channel+"\x00"+queued.turnID+"\x00"+queued.receiptID)))
 	custom := map[string]any{generatingField: false, aiGeneratedField: true}
 	conversation.SetSource(custom, SourceAgent)
+	w.log.skipBridge(custom)
 	_, err := w.log.client.Chat().SendMessage(ctx, w.log.channelType, w.log.channel, &getstream.SendMessageRequest{
 		Message: getstream.MessageRequest{ID: &id, UserID: &queued.author.ID, Attachments: conversation.ChatAttachments(queued.artifacts),
 			Custom: custom},
@@ -1426,6 +1437,7 @@ func (w *writer) send(ctx context.Context, author User, text string, generating,
 	if source == SourceAgent {
 		custom[aiGeneratedField] = true
 	}
+	w.log.skipBridge(custom)
 	if named.turn != "" {
 		custom[turnField] = named.turn
 	}

@@ -313,8 +313,10 @@ func (s *EpisodeReadingSuite) summarize(opened omnichannel.Opened, summary strin
 	_, err := s.store.GlobalDB().ExecContext(s.ctx, "UPDATE episodes SET status = ?, ended_at = ? WHERE id = ?",
 		store.EpisodeSummarized, s.now, opened.Episode.ID)
 	s.Require().NoError(err)
+	// As the card's author: Chat refuses a server-side partial update that names no user.
+	omni := strings.TrimPrefix(opened.Contact.ConversationID, "agent:")
 	_, err = s.chat.Client.Chat().UpdateMessagePartial(s.ctx, opened.Episode.CardMessageID, &getstream.UpdateMessagePartialRequest{
-		Set: map[string]any{"text": summary, "status": store.EpisodeSummarized},
+		UserID: &omni, Set: map[string]any{"text": summary, "status": store.EpisodeSummarized},
 	})
 	s.Require().NoError(err)
 }

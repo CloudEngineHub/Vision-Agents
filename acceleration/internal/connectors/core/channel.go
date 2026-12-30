@@ -161,6 +161,11 @@ type MessageKind struct {
 	// events get it. A build from before Requires (a rollback) ignores it and takes the
 	// message on every connection.
 	Requires string `yaml:"requires,omitempty" json:"requires,omitempty"`
+	// Placeholder is the text of a message of this kind that Text finds none for, such as
+	// «[voice message]» for a WhatsApp audio, so a person's message the bridge cannot carry still
+	// shows in the thread. Text may then be empty. A build from before Placeholder (a rollback)
+	// skips such a message as unread, as before.
+	Placeholder string `yaml:"placeholder,omitempty" json:"placeholder,omitempty"`
 }
 
 // MediaRule is where each file of a message is: URL and MIMEType are paths through the same
@@ -746,7 +751,9 @@ func (m Manifest) checkChannel(fail func(field, format string, args ...any), inp
 				fail(field+".match."+path, "is empty: an absent value is skip_if_present's")
 			}
 		}
-		checkPath(field+".text", kind.Text)
+		if kind.Text != "" || kind.Placeholder == "" {
+			checkPath(field+".text", kind.Text)
+		}
 		if media := kind.Media; media != nil {
 			if name, source, ok := checkSource(field+".media", media); ok {
 				checkPath(field+".media."+name, source)
@@ -1168,7 +1175,12 @@ func (rule MessageRule) read(root any, bound []int) (message ChannelMessage, ski
 			if other, err := mismatch(root, bound, kind.Match); err != nil || other != "" {
 				continue
 			}
-			caption, _, _ = readPath(root, kind.Text, bound)
+			if kind.Text != "" {
+				caption, _, _ = readPath(root, kind.Text, bound)
+			}
+			if caption == "" {
+				caption = kind.Placeholder
+			}
 			kindMedia, file = kind.Media, kind.Media.file(root, bound)
 			requires = kind.Requires
 			break

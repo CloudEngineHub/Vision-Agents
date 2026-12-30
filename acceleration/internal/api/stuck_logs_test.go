@@ -166,6 +166,25 @@ func (s *AppHooksSuite) TestAChannelSessionThatCannotBeOpenedIsLoggedNamingTheAp
 		settleFor, 10*time.Millisecond, "the router never logged the failure naming the app")
 }
 
+// Defect: a channel type no agent can be held in, such as a WhatsApp bridge type whose grants
+// let staff read every channel, logged an ERROR on every message, though only the app's setup
+// can change it. It is a WARN once per app and type, then debug.
+func (s *AppHooksSuite) TestAChannelTypeNoAgentCanBeHeldInWarnsOnceNotAnErrorPerMessage() {
+	s.holdsType("callouts", map[string][]string{"user": {"read-channel", "create-channel"}})
+	s.answeringIn("callouts")
+	channel := s.groupChannel("callouts", nil)
+
+	for range 2 {
+		s.Require().Equal(http.StatusOK, s.fromApp(s.appPath("/v1/chat/hooks/stream"), s.groupMessage("callouts", channel, nil)))
+	}
+
+	debug := regexp.MustCompile(`level=DEBUG msg="the Router does not answer in a channel of this type: no agent can be held in it"`)
+	s.Require().Eventually(func() bool { return debug.MatchString(s.logged.String()) },
+		settleFor, 10*time.Millisecond, "the second message never logged at debug")
+	s.Len(regexp.MustCompile(`level=WARN msg="the Router does not answer in a channel of this type`).FindAllString(s.logged.String(), -1), 1)
+	s.NotRegexp(loggedOneLine("ERROR", "could not open the conversation of a channel the Router answers in", s.customerID()), s.logged.String())
+}
+
 // Defect: a message to a session that leaves text to a worker, with no worker connected, was
 // logged without the app. The session's own line is matched, as the line of a message no
 // session takes says the same.

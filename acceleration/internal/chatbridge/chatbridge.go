@@ -29,13 +29,13 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/channelbridge"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/chatbridge/tasks"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/streamapp"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tasks"
 )
 
@@ -100,7 +100,7 @@ type Apps interface {
 // the channel (store.ChannelThreads).
 type Threads interface {
 	Get(ctx context.Context, channelID string) (store.ChannelThread, error)
-	SetClosed(ctx context.Context, channelID string, at time.Time) error
+	SetState(ctx context.Context, channelID string, state store.ChannelState, at time.Time) error
 	SetBridgeSent(ctx context.Context, channelID string, at time.Time) error
 }
 
@@ -119,14 +119,35 @@ type Sender interface {
 	SendTyping(ctx context.Context, thread store.ChannelThread) error
 	// NoticeNotSent tells staff in the thread channel that a staff message was not sent.
 	NoticeNotSent(ctx context.Context, thread store.ChannelThread, messageID string) error
+	NoticeStaffChange(ctx context.Context, thread store.ChannelThread, messageID string, deleted bool) error
+	// NoticeOpenElsewhere tells staff a channel Chat unfroze stays closed (store.ErrOpenElsewhere).
+	NoticeOpenElsewhere(ctx context.Context, thread store.ChannelThread, unfrozenAt time.Time) error
+	// MarkUndelivered marks a staff message not delivered, for reason (channelbridge.DeliveryField).
+	MarkUndelivered(ctx context.Context, thread store.ChannelThread, messageID, reason string)
 }
+
+// Outbox orders each channel's events by when Chat wrote them (store.ChatBridgeOutbox).
+type Outbox interface {
+	Add(ctx context.Context, event *store.ChatBridgeEvent) error
+	Remove(ctx context.Context, key string) error
+	Ready(ctx context.Context, event *store.ChatBridgeEvent) error
+	Drain(ctx context.Context, channelID, own string, send func(context.Context, store.ChatBridgeEvent) error) (time.Duration, error)
+}
+
+// DefaultHold is how long a channel's event waits before it is sent, so one Chat wrote earlier
+// that Chat's own queue handed over later still goes first.
+const DefaultHold = 2 * time.Second
 
 // Options are what a Server needs.
 type Options struct {
 	Apps    Apps
 	Threads Threads
 	Seen    Seen
-	// Sender sends typing indicators; nil sends none.
+	Outbox  Outbox
+	// Hold is how long a channel's event waits in Outbox before its task runs; 0 sends at once.
+	Hold time.Duration
+	// Sender sends typing indicators and tells staff an unfrozen channel stays closed; nil does
+	// neither.
 	Sender Sender
 	Tasks  tasks.Manager
 	// Callers are the SPIFFE ids of the Chat shards that may call (chat.bridge_callers). A call
@@ -316,6 +337,14 @@ func (s *Server) Deliver(ctx context.Context, req *bridgev1.DeliverRequest) (*br
 
 func (s *Server) deliver(ctx context.Context, req *bridgev1.DeliverRequest) (bridgev1.DeliverResponse_Status, error) {
 	appID, err := validDelivery(req)
+	if errors.Is(err, errUnknownEvent) {
+		// Chat never retries an INVALID_ARGUMENT, so an event of a type added to the contract
+		// after this router was built would fail for good; it is IGNORED, as a channel this
+		// router does not bridge is.
+		s.options.Logger.InfoContext(ctx, "ignored a ChatBridge delivery of an event type this router does not know",
+			"app_id", req.GetAppId(), "fields", unknownFields(req))
+		return bridgev1.DeliverResponse_STATUS_IGNORED, nil
+	}
 	if err != nil {
 		return 0, err
 	}
@@ -379,36 +408,53 @@ func (s *Server) deliver(ctx context.Context, req *bridgev1.DeliverRequest) (bri
 
 // onChannel acts on what an event says about its channel before the event is queued, and answers
 // the events that need no worker. A freeze, unfreeze or delete of the channel is recorded on its
-// thread, and after that every event but an unfreeze is IGNORED. A deleted message is remembered
-// for 3 days, on a closed thread too, and a MessageNew for it is IGNORED. done is false when the
-// event is still to queue.
+// thread. After that, an event Chat wrote while the channel was frozen, or after it was deleted, is
+// IGNORED, unless it is itself a freeze, unfreeze or delete. A deleted message is remembered for 3
+// days, on a closed thread too, and a MessageNew for it is IGNORED. On an open thread the delete is
+// queued too. done is false when the event is still to queue.
 func (s *Server) onChannel(ctx context.Context, appID int64, thread store.ChannelThread, req *bridgev1.DeliverRequest) (answer bridgev1.DeliverResponse_Status, done bool, err error) {
 	at := occurredAt(req)
 	switch event := req.GetEvent().(type) {
 	case *bridgev1.DeliverRequest_ChannelFrozen:
+		state := store.ChannelFrozen
 		if !event.ChannelFrozen.GetFrozen() {
-			at = time.Time{}
+			state = store.ChannelOpen
 		}
-		return bridgev1.DeliverResponse_STATUS_ACCEPTED, true, s.options.Threads.SetClosed(ctx, thread.ChannelID, at)
+		err := s.options.Threads.SetState(ctx, thread.ChannelID, state, at)
+		if errors.Is(err, store.ErrOpenElsewhere) {
+			s.noticeOpenElsewhere(ctx, thread, at)
+			err = nil
+		}
+		return bridgev1.DeliverResponse_STATUS_ACCEPTED, true, err
 	case *bridgev1.DeliverRequest_ChannelDeleted:
-		return bridgev1.DeliverResponse_STATUS_ACCEPTED, true, s.options.Threads.SetClosed(ctx, thread.ChannelID, at)
+		return bridgev1.DeliverResponse_STATUS_ACCEPTED, true, s.options.Threads.SetState(ctx, thread.ChannelID, store.ChannelDeleted, at)
 	}
-	if !thread.ClosedAt.IsZero() {
+	// Chat sends each event on its own, so two events can swap. An event that Chat wrote before the
+	// freeze or delete is therefore handled as on an open thread, even when it arrives after. One
+	// written while the channel was frozen is not, also after the unfreeze (store.ChannelThread.Ignores).
+	if thread.Ignores(at) {
 		// A message queued before the freeze stays queued, so its delete is still recorded: an
 		// unfreeze must not let it be sent.
 		if event, ok := req.GetEvent().(*bridgev1.DeliverRequest_MessageDeleted); ok {
 			_, err := s.options.Seen.First(ctx, store.DeliveryScopeChatBridgeDeleted, deletedKey(appID, event.MessageDeleted.GetMessageId()))
 			return bridgev1.DeliverResponse_STATUS_IGNORED, true, err
 		}
+		// Chat marks a staff message it is answered IGNORED for (bridge_delivery), so the router
+		// marks only one it ACCEPTED and then dropped (Worker).
 		return bridgev1.DeliverResponse_STATUS_IGNORED, true, nil
 	}
 	switch event := req.GetEvent().(type) {
 	case *bridgev1.DeliverRequest_MessageDeleted:
-		// WhatsApp cannot take a business message back, so a delete only keeps one not sent yet
-		// from being sent (Worker).
+		// WhatsApp cannot take a business message back, so a delete keeps one not sent yet from
+		// being sent, and the worker tells staff of one already sent (Worker).
 		_, err := s.options.Seen.First(ctx, store.DeliveryScopeChatBridgeDeleted, deletedKey(appID, event.MessageDeleted.GetMessageId()))
-		return bridgev1.DeliverResponse_STATUS_ACCEPTED, true, err
+		return 0, false, err
 	case *bridgev1.DeliverRequest_MessageNew:
+		// Why: Chat sends only staff messages, but one written as the thread's own person (an
+		// integration reusing that user) would be sent back to them as the business.
+		if sender := event.MessageNew.GetSenderUserId(); sender != "" && sender == thread.PersonUserID() {
+			return bridgev1.DeliverResponse_STATUS_IGNORED, true, nil
+		}
 		deleted, err := s.options.Seen.Seen(ctx, store.DeliveryScopeChatBridgeDeleted, deletedKey(appID, event.MessageNew.GetMessageId()))
 		if err != nil || deleted {
 			return bridgev1.DeliverResponse_STATUS_IGNORED, true, err
@@ -417,9 +463,10 @@ func (s *Server) onChannel(ctx context.Context, appID int64, thread store.Channe
 	return 0, false, nil
 }
 
-// deliveryKey is the key a delivery is deduplicated and queued under: its app, channel, event type
-// and idempotency key. The type is the one the router reads from the request, so no value that Chat
-// or a Chat user picks can make an event of one type share a key with an event of another type.
+// deliveryKey is the key a delivery is deduplicated, queued and held in Outbox under: its app,
+// channel, event type and idempotency key. The type is the one the router reads from the request,
+// so no value that Chat or a Chat user picks can make an event of one type share a key with an
+// event of another type.
 func deliveryKey(appID int64, req *bridgev1.DeliverRequest) string {
 	var eventType string
 	message := req.ProtoReflect()
@@ -443,10 +490,24 @@ func occurredAt(req *bridgev1.DeliverRequest) time.Time {
 }
 
 // queue publishes the delivery once per key: a task already queued under it is the same event.
+// A channel's event is added to Outbox first and its task held back for Hold, so the events of
+// a channel are sent in the order Chat wrote them, not the order they arrived in.
 func (s *Server) queue(ctx context.Context, app App, key string, req *bridgev1.DeliverRequest) error {
 	payload, err := proto.Marshal(req)
 	if err != nil {
 		return stack.Wrap(err)
+	}
+	options := []tasks.Option{tasks.WithTaskID("chatbridge:" + key)}
+	channel := req.GetUserDeleted() == nil
+	if channel {
+		_, channelID, _ := strings.Cut(req.GetChannelCid(), ":")
+		err := s.options.Outbox.Add(ctx, &store.ChatBridgeEvent{
+			Key: key, ChannelID: channelID, OccurredAt: occurredAt(req), StreamAppPK: app.ID, Request: payload,
+		})
+		if err != nil {
+			return err
+		}
+		options = append(options, tasks.WithProcessIn(s.options.Hold))
 	}
 	_, err = s.options.Tasks.Publish(ctx, chatbridgetasks.Deliver{
 		StreamAppPK: app.ID,
@@ -454,18 +515,25 @@ func (s *Server) queue(ctx context.Context, app App, key string, req *bridgev1.D
 		Deployment:  app.Deployment,
 		Caller:      caller(ctx),
 		Request:     payload,
-	}, tasks.WithTaskID("chatbridge:"+key))
+	}, options...)
 	if err == nil || errors.Is(err, tasks.ErrTaskIDConflict) {
 		return nil
+	}
+	// An event with no task would hold its channel back until it is taken as lost.
+	if channel {
+		if err := s.options.Outbox.Remove(context.WithoutCancel(ctx), key); err != nil {
+			s.options.Logger.ErrorContext(ctx, "could not remove a ChatBridge event whose task was not queued", "error", err)
+		}
 	}
 	return stack.Wrap(err)
 }
 
 // bridged returns the thread of a channel and whether the channel is a thread channel of app
-// that an external thread is linked to.
+// that an external thread is linked to. The channel's type must be the one the thread was linked
+// with (ChannelThread.CID): bridge, or agent for a thread from before bridge channels.
 func (s *Server) bridged(ctx context.Context, app App, cid string) (store.ChannelThread, bool, error) {
-	channelType, channelID, _ := strings.Cut(cid, ":")
-	if channelType != streamapp.AgentChannelType || channelID == "" {
+	_, channelID, _ := strings.Cut(cid, ":")
+	if channelID == "" {
 		return store.ChannelThread{}, false, nil
 	}
 	thread, err := s.options.Threads.Get(ctx, channelID)
@@ -476,11 +544,51 @@ func (s *Server) bridged(ctx context.Context, app App, cid string) (store.Channe
 		return store.ChannelThread{}, false, err
 	}
 	// A thread stored with no app is in the deployment's own.
-	return thread, thread.StreamAppPK == app.ID || (thread.StreamAppPK == 0 && app.Deployment), nil
+	return thread, thread.CID() == cid && (thread.StreamAppPK == app.ID || (thread.StreamAppPK == 0 && app.Deployment)), nil
 }
 
-// validDelivery returns the app a DeliverRequest names, or INVALID_ARGUMENT for one the proto
-// does not allow.
+// noticeOpenElsewhere tells staff, off the call (Chat waits for the answer), that the channel Chat
+// unfroze stays closed. A failure costs the notice; each message staff write there is still marked.
+func (s *Server) noticeOpenElsewhere(ctx context.Context, thread store.ChannelThread, at time.Time) {
+	if s.options.Sender == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), markTimeout)
+		defer cancel()
+		if err := s.options.Sender.NoticeOpenElsewhere(ctx, thread, at); err != nil {
+			s.options.Logger.WarnContext(ctx, "could not tell staff an unfrozen channel stays closed", "channel", thread.ChannelID, "error", err)
+		}
+	}()
+}
+
+// markTimeout bounds noticeOpenElsewhere's Chat calls.
+const markTimeout = 10 * time.Second
+
+// errUnknownEvent is a DeliverRequest with no event this router's contract knows: one added
+// after it was built arrives as an unknown field.
+var errUnknownEvent = errors.New("chatbridge: the event is of a type this router does not know")
+
+// unknownFields are the numbers of the fields of req this router's contract does not know, which
+// name the type of an event added after it was built.
+func unknownFields(req *bridgev1.DeliverRequest) []protowire.Number {
+	var numbers []protowire.Number
+	for raw := req.ProtoReflect().GetUnknown(); len(raw) > 0; {
+		number, kind, n := protowire.ConsumeTag(raw)
+		if n < 0 {
+			return numbers
+		}
+		m := protowire.ConsumeFieldValue(number, kind, raw[n:])
+		if m < 0 {
+			return numbers
+		}
+		numbers, raw = append(numbers, number), raw[n+m:]
+	}
+	return numbers
+}
+
+// validDelivery returns the app a DeliverRequest names, INVALID_ARGUMENT for one the proto does
+// not allow, or errUnknownEvent for one with no event it knows.
 func validDelivery(req *bridgev1.DeliverRequest) (int64, error) {
 	if req.GetIdempotencyKey() == "" {
 		return 0, status.Error(codes.InvalidArgument, "idempotency_key is required")
@@ -490,7 +598,12 @@ func validDelivery(req *bridgev1.DeliverRequest) (int64, error) {
 		return 0, status.Error(codes.InvalidArgument, "app_id must be a positive integer")
 	}
 	if req.GetEvent() == nil {
-		return 0, status.Error(codes.InvalidArgument, "the event is required")
+		// An event type added after this router was built arrives as an unknown field. A request
+		// with no event and no unknown field is broken, not newer.
+		if len(unknownFields(req)) == 0 {
+			return 0, status.Error(codes.InvalidArgument, "the event is required")
+		}
+		return appID, errUnknownEvent
 	}
 	if req.GetUserDeleted() != nil {
 		if req.GetChannelCid() != "" {

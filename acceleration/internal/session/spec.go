@@ -1011,7 +1011,7 @@ func joinedCallID(id string) string {
 // empty for a ConversationID that names neither, whose transcript goes into the agent id's.
 func (s Spec) ConversationChannel() (channelType, channel string) {
 	channelType, channel, _ = strings.Cut(s.ConversationID, ":")
-	if channel == "" || channelType != streamapp.AgentChannelType && !s.Dispatched {
+	if channel == "" || channelType != streamapp.AgentChannelType && !s.Dispatched && !s.Thread {
 		return "", ""
 	}
 	return channelType, channel

@@ -71,10 +71,10 @@ func (s *StoreSuite) TestAClosedThreadIsOpenAgainAfterAnUnfreeze() {
 	s.Require().NoError(err)
 	closedAt := time.Now().UTC().Truncate(time.Millisecond)
 
-	s.Require().NoError(s.store.ChannelThreads.SetClosed(s.ctx, "thread-one", closedAt))
+	s.Require().NoError(s.store.ChannelThreads.SetState(s.ctx, "thread-one", ChannelFrozen, closedAt))
 	closed, err := s.store.ChannelThreads.Get(s.ctx, "thread-one")
 	s.Require().NoError(err)
-	s.Require().NoError(s.store.ChannelThreads.SetClosed(s.ctx, "thread-one", time.Time{}))
+	s.Require().NoError(s.store.ChannelThreads.SetState(s.ctx, "thread-one", ChannelOpen, closedAt.Add(time.Millisecond)))
 	open, err := s.store.ChannelThreads.Get(s.ctx, "thread-one")
 	s.Require().NoError(err)
 

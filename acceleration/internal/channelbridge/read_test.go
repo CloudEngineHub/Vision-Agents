@@ -25,18 +25,18 @@ func (s *BridgeSuite) TestAKindTheRevisionDoesNotReadIsToldFromAMessageItReadsAn
 	misread.ThreadKey = "16505550000"
 	// A kind the revision does not read, under another thread key than its sender's: the message
 	// is not the one the event's read left unread, so it is a misread.
-	audioElsewhere := delivery("audio")
-	audioElsewhere.ThreadKey = "16505550000"
+	interactiveElsewhere := delivery("interactive")
+	interactiveElsewhere.ThreadKey = "16505550000"
 
-	_, _, unread := (&Bridge{}).read(connection, definition, delivery("audio"))
+	_, _, unread := (&Bridge{}).read(connection, definition, delivery("interactive"))
 	_, _, other := (&Bridge{}).read(connection, definition, misread)
 	_, _, read := (&Bridge{}).read(connection, definition, delivery("text"))
-	_, _, audioMisread := (&Bridge{}).read(connection, definition, audioElsewhere)
+	_, _, interactiveMisread := (&Bridge{}).read(connection, definition, interactiveElsewhere)
 
 	s.ErrorIs(unread, errUnreadKind)
 	s.ErrorIs(other, errNotRead)
 	s.NotErrorIs(other, errUnreadKind)
 	s.NoError(read)
-	s.ErrorIs(audioMisread, errNotRead)
-	s.NotErrorIs(audioMisread, errUnreadKind)
+	s.ErrorIs(interactiveMisread, errNotRead)
+	s.NotErrorIs(interactiveMisread, errUnreadKind)
 }

@@ -89,7 +89,7 @@ func (s *Server) ForkInProgress(id string) (done func()) {
 	if s.db.rewind.forking == nil {
 		s.db.rewind.forking = map[string]bool{}
 	}
-	cid := cidOf(id)
+	cid := s.db.cidOf(id)
 	s.db.rewind.forking[cid] = true
 	return func() {
 		s.db.mu.Lock()
@@ -102,7 +102,7 @@ func (s *Server) ForkInProgress(id string) (done func()) {
 func (s *Server) HiddenRanges(id string) []Range {
 	s.db.mu.Lock()
 	defer s.db.mu.Unlock()
-	return slices.Clone(s.db.rewind.ranges[cidOf(id)])
+	return slices.Clone(s.db.rewind.ranges[s.db.cidOf(id)])
 }
 
 // Visible are the ids of a channel's messages a read returns, in the order they were
@@ -111,7 +111,7 @@ func (s *Server) Visible(id string) []string {
 	s.db.mu.Lock()
 	defer s.db.mu.Unlock()
 	var ids []string
-	for _, message := range s.db.visibleIn(cidOf(id)) {
+	for _, message := range s.db.visibleIn(s.db.cidOf(id)) {
 		ids = append(ids, message["id"].(string))
 	}
 	return ids

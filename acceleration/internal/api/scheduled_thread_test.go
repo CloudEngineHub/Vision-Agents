@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/channelbridge"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/chatlog"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/scheduling"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -154,14 +153,14 @@ func (s *RouterSuite) takeThreadTurn(channel, holder string) (bool, error) {
 		return false, err
 	}
 	return s.store.ChannelTurns.Take(context.Background(), store.ChannelTurn{StreamAppPK: thread.StreamAppPK,
-		CID: chatlog.ChannelType + ":" + channel, LeasedBy: holder, Lease: time.Minute})
+		CID: thread.CID(), LeasedBy: holder, Lease: time.Minute})
 }
 
 // releaseThreadTurn lets go of the turn holder leased in the thread channel channel.
 func (s *RouterSuite) releaseThreadTurn(channel, holder string) {
 	thread, err := s.store.ChannelThreads.Get(context.Background(), channel)
 	s.Require().NoError(err)
-	s.Require().NoError(s.store.ChannelTurns.Release(context.Background(), thread.StreamAppPK, chatlog.ChannelType+":"+channel, holder))
+	s.Require().NoError(s.store.ChannelTurns.Release(context.Background(), thread.StreamAppPK, thread.CID(), holder))
 }
 
 // hasThread is whether the test's customer has a thread channel for person yet.

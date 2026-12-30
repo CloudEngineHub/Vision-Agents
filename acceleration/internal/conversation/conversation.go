@@ -536,18 +536,19 @@ func RouterOpensThread(ctx context.Context, cid string) context.Context {
 	return context.WithValue(ctx, threadOpen{}, cid)
 }
 
-// Openable is whether cid names a channel a conversation can be held on: an agent channel,
-// or a channel of another type ctx carries the Router's word for (RouterOpensDispatched), which
-// is how a channel of a type an agent config answers in opens. A thread channel is an agent
-// channel too, but opens only for the Router's word (opensThread), which is read once the
-// channel is.
+// Openable is whether cid names a channel a conversation can be held on. That is an agent
+// channel, or a channel of another type for which ctx carries the Router's word
+// (RouterOpensDispatched), which is how a channel of a type that an agent config answers in opens.
+// A thread channel is an agent channel too, but it opens only on the Router's word (opensThread),
+// which is read once the channel is. A WhatsApp thread channel has the bridge type, so it opens on
+// that word alone.
 func Openable(ctx context.Context, cid string) bool {
 	channelType, id := channelOf(cid)
 	if !validID(id) {
 		return false
 	}
 	vouched, _ := ctx.Value(dispatchedOpen{}).(string)
-	return channelType == streamapp.AgentChannelType || validChannelType.MatchString(channelType) && vouched == cid
+	return channelType == streamapp.AgentChannelType || validChannelType.MatchString(channelType) && (vouched == cid || opensThread(ctx, cid))
 }
 
 // readsAsWritten is whether a message the user author wrote in the channel cid is read as the
@@ -686,6 +687,11 @@ const SourceField = "stream_agents_source"
 // LegacySourceField is the old name of SourceField. The router still writes it with the same value, because
 // clients and Stream Chat's delivery filter still read it.
 const LegacySourceField = "source"
+
+// SkipBridgeField is the custom field that Chat's bridge client reads: a message of a bridge
+// channel that has it set to true is not sent to the Router as a staff message. It is here, not
+// in channelbridge (which re-exports it), because channelbridge imports this package.
+const SkipBridgeField = "skip_bridge"
 
 // SetSource marks fields as written by the router, under both names.
 func SetSource(fields map[string]any, source any) {
@@ -1243,7 +1249,8 @@ func (s *Service) Describe(ctx context.Context, customer, cid, title, descriptio
 	// A thread channel is named too: Describe is told only the channel of a conversation a
 	// session holds (internal/session), which OpenInApp already let through. A channel of another
 	// type is the customer's own, and keeps its name: the session renaming it holds no word for it.
-	if !Openable(ctx, cid) {
+	// A WhatsApp thread channel (bridge type) is the Router's own, so its session names it too.
+	if !Openable(ctx, cid) && (channelType != store.BridgeChannelType || !validID(id)) {
 		return stack.Wrap(invalid(errors.New(`the conversation channel must have the type "agent" and a session ID as its ID`)))
 	}
 	set := map[string]any{}
@@ -2984,6 +2991,12 @@ func (c *Conversation) sendWith(ctx context.Context, client *getstream.Stream, o
 		text = fit(custom, files)
 		custom["support_runtime"] = runtime
 		channelType, id := channelOf(c.data.CID)
+		// Why: Chat sends a bridge channel's messages without skip_bridge to the Router as staff
+		// messages. The agent's reply already goes out through OnFinishedReply, so without the mark
+		// the person gets it twice.
+		if channelType == store.BridgeChannelType {
+			custom[SkipBridgeField] = true
+		}
 		var forceModeration *bool
 		// Assistant placeholders start empty in "thinking" state and are moderated only on the
 		// final durable update; finished assistant replies created directly (Service.Post) are

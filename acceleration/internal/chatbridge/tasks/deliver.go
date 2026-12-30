@@ -20,6 +20,8 @@ const (
 	// more.
 	deliverRetries    = 12
 	deliverRetryDelay = 5 * time.Minute
+	// DeliverAttempts is how often a delivery's task is tried: once, then deliverRetries more.
+	DeliverAttempts = deliverRetries + 1
 )
 
 // Deliver is a DeliverRequest the router answered STATUS_ACCEPTED, with the app it was
@@ -54,7 +56,12 @@ type DeliverHandler struct {
 	Handler Handler
 }
 
-// Handle retries a failure at least deliverRetryDelay later (deliverRetries).
+// Handle waits at least deliverRetryDelay before it retries a failure, even when the failure asks
+// for less, as the worker's busy-channel error does. Why: asynq counts every retry, so a 5-second
+// wait would use up all 12 retries (deliverRetries) in a minute, and store.ChatBridgeGiveUpAfter
+// needs the task to still be retrying 50 minutes after the event arrived. The cost: an event that
+// a drain missed by moments waits up to 5 minutes, unless the drain that holds its channel sends
+// it first.
 func (h *DeliverHandler) Handle(ctx context.Context, task Deliver) error {
 	err := h.Handler.HandleChatBridgeDelivery(ctx, task)
 	if err == nil || tasks.IsSkipRetry(err) {

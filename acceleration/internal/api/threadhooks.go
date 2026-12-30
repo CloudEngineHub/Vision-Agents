@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -174,11 +175,11 @@ func (s *Server) answerClaimed(ctx context.Context, origin hookOrigin, thread st
 	defer func() {
 		releasing, done := context.WithTimeout(context.WithoutCancel(ctx), threadTurnPoll*20)
 		defer done()
-		if err := s.store.ChannelTurns.Release(releasing, thread.StreamAppPK, chatlog.ChannelType+":"+thread.ChannelID, holder); err != nil {
+		if err := s.store.ChannelTurns.Release(releasing, thread.StreamAppPK, thread.CID(), holder); err != nil {
 			s.logger.Error("could not let go of a thread's turn; it runs out instead", "channel", thread.ChannelID, "app_id", thread.CustomerID, "error", err)
 		}
 	}()
-	s.answerHosted(ctx, origin, chatlog.ChannelType+":"+thread.ChannelID, thread.CustomerID, event,
+	s.answerHosted(ctx, origin, thread.CID(), thread.CustomerID, event,
 		func(turn context.Context) (*session.Session, error) {
 			return s.threadSession(turn, origin, thread, event)
 		})
@@ -213,6 +214,18 @@ func (s *Server) answerHosted(ctx context.Context, origin hookOrigin, cid, custo
 			if errors.Is(err, errNoConfigBindsLine) {
 				s.logger.Warn("could not open the conversation of a thread channel: no agent config binds its line", "channel", cid,
 					"app_id", customer, "error", err)
+				return
+			}
+			// A channel type no agent can be held in, such as a bridge type whose grants let staff
+			// read every channel, is the app's setup: every message would say the same.
+			if errors.Is(err, session.ErrUnsafeAgentChannelType) || errors.Is(err, session.ErrNoAgentChannelType) {
+				channelType, _, _ := strings.Cut(cid, ":")
+				level := slog.LevelDebug
+				if s.channelTypeLogs.Due(customer+":"+channelType, time.Hour) {
+					level = slog.LevelWarn
+				}
+				s.logger.Log(ctx, level, "the Router does not answer in a channel of this type: no agent can be held in it",
+					"channel", cid, "app_id", customer, "error", err)
 				return
 			}
 			s.logger.Error("could not open the conversation of a channel the Router answers in", "channel", cid,
@@ -352,7 +365,7 @@ const (
 func (s *Server) takeThreadTurn(ctx context.Context, thread store.ChannelThread, holder string) error {
 	return takeTurn(ctx, func(ctx context.Context) (bool, error) {
 		return s.store.ChannelTurns.Take(ctx, store.ChannelTurn{StreamAppPK: thread.StreamAppPK,
-			CID: chatlog.ChannelType + ":" + thread.ChannelID, LeasedBy: holder, Lease: threadTurnLease})
+			CID: thread.CID(), LeasedBy: holder, Lease: threadTurnLease})
 	})
 }
 
@@ -520,7 +533,7 @@ func threadSpec(config store.AgentConfig, thread store.ChannelThread) session.Sp
 	spec.Text = true
 	spec.CallID, spec.STSTarget, spec.Greeting = "", "", ""
 	spec.PersistConversation = true
-	spec.ConversationID = chatlog.ChannelType + ":" + thread.ChannelID
+	spec.ConversationID = thread.CID()
 	spec.Thread = true
 	return spec
 }
@@ -535,7 +548,7 @@ func threadPerson(thread store.ChannelThread) (string, bool) {
 	if personalThreads[thread.ConnectorID] == "" || person == "" {
 		return "", false
 	}
-	return store.ChannelAuthorUserID(thread.CustomerID, thread.ConnectorID, thread.ProviderUnitID, person), true
+	return thread.AuthorUserID(person), true
 }
 
 // personalThreads are the connectors whose thread can be one person's, so its session schedules
@@ -557,13 +570,13 @@ func (s *Server) heldOnThread(ctx context.Context, found session.Found) (bool, e
 	if found.Stored == nil || s.store == nil {
 		return false, nil
 	}
-	channel, held := strings.CutPrefix(found.Stored.ConversationID, chatlog.ChannelType+":")
+	_, channel, held := strings.Cut(found.Stored.ConversationID, ":")
 	if !held || !strings.HasPrefix(channel, conversation.ThreadChannelPrefix) {
 		return false, nil
 	}
-	_, err := s.store.ChannelThreads.Get(ctx, channel)
+	thread, err := s.store.ChannelThreads.Get(ctx, channel)
 	if errors.Is(err, store.ErrNoChannelThread) {
 		return false, nil
 	}
-	return err == nil, err
+	return err == nil && thread.CID() == found.Stored.ConversationID, err
 }

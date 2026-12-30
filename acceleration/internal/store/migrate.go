@@ -442,6 +442,10 @@ var usageIndexes = []struct{ set, name, create string }{
 		"ON channel_threads (last_inbound_at)"},
 	{"global", "channel_deliveries_received_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS channel_deliveries_received_idx " +
 		"ON channel_deliveries (received_at)"},
+	// The open thread channel of an external thread: once channel_threads_thread is dropped,
+	// linking a thread (ON CONFLICT ... WHERE closed_at IS NULL) fails without it.
+	{"global", "channel_threads_open_thread", "CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS channel_threads_open_thread " +
+		"ON channel_threads (customer_id, connector_id, provider_unit_id, thread_key) WHERE closed_at IS NULL"},
 }
 
 // ensureUsageIndexes builds each usage index of the set that is missing, dropping one a failed

@@ -455,6 +455,9 @@ type Server struct {
 	// forkRecallLogs throttles the line a reopened fork whose parent's turns cannot be read
 	// logs, to once a minute per app.
 	forkRecallLogs quota.Throttle
+	// channelTypeLogs throttles the warning of a channel type no agent can be held in to once an
+	// hour per app and type; the lines between are debug.
+	channelTypeLogs quota.Throttle
 	// shardLogs throttles the lines that work meant for another shard logs, done here or refused,
 	// to once a minute per shard and work, and the line of a policy that could not be read to once a
 	// minute per app. Placement by a number's country or a user's last shard names another shard for

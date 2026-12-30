@@ -558,6 +558,10 @@ type Chat struct {
 	// ChatBridge. A call whose connection comes from anywhere else is refused, since only the
 	// load balancer sets the SPIFFE id header. Required with BridgeAddr.
 	BridgePeers []string `koanf:"bridge_peers"`
+	// BridgeHold is how long a bridged channel's event waits before it is sent, so an event Chat
+	// wrote earlier but handed over later is still sent first: Chat hands each event over on its
+	// own, which can swap two a few hundred milliseconds apart. 2s by default; 0 sends at once.
+	BridgeHold time.Duration `koanf:"bridge_hold"`
 }
 
 // Bridged is whether this deployment is bridged to Chat. Every process of it answers the same,
@@ -833,6 +837,7 @@ var variables = map[string]string{
 	"chat.bridge_addr":    "ROUTER_CHAT_BRIDGE_ADDR",
 	"chat.bridge_callers": "ROUTER_CHAT_BRIDGE_CALLERS",
 	"chat.bridge_peers":   "ROUTER_CHAT_BRIDGE_PEERS",
+	"chat.bridge_hold":    "ROUTER_CHAT_BRIDGE_HOLD",
 
 	"rate_limit.messages_per_day": "ROUTER_RATE_LIMIT_MESSAGES_PER_DAY",
 	"rate_limit.tokens_per_day":   "ROUTER_RATE_LIMIT_TOKENS_PER_DAY",
@@ -965,6 +970,7 @@ func Defaults() Config {
 		// can come to millions of tokens.
 		RateLimit: RateLimit{MessagesPerDay: 200, TokensPerDay: 5_000_000},
 		DataMove:  DataMove{Retention: 7 * 24 * time.Hour},
+		Chat:      Chat{BridgeHold: 2 * time.Second},
 		// Ten minutes and an hour are product decisions, not measurements. The Cloud KMS client
 		// retries a Decrypt that failed with Unavailable after 100 ms, then waits 1.3 times longer
 		// each try (defaultKeyManagementCallOptions, cloud.google.com/go/kms v1.26.0), so 3 s
@@ -1334,6 +1340,9 @@ func (c Config) validate() error {
 	}
 	if err := echodelay.Check(c.Phone.EchoMaxDelay); err != nil {
 		return fmt.Errorf("config: phone.echo_max_delay %s: %w", c.Phone.EchoMaxDelay, err)
+	}
+	if c.Chat.BridgeHold < 0 {
+		return fmt.Errorf("config: chat.bridge_hold cannot be negative, got %s", c.Chat.BridgeHold)
 	}
 	if c.Agent.ReplyHedge < 0 {
 		return fmt.Errorf("config: agent.reply_hedge cannot be negative, got %s", c.Agent.ReplyHedge)
@@ -1864,6 +1873,7 @@ func (c Config) export() error {
 		"chat.bridge_addr":              c.Chat.BridgeAddr,
 		"chat.bridge_callers":           strings.Join(c.Chat.BridgeCallers, ","),
 		"chat.bridge_peers":             strings.Join(c.Chat.BridgePeers, ","),
+		"chat.bridge_hold":              c.Chat.BridgeHold.String(),
 		"data_move.retention":           c.DataMove.Retention.String(),
 		"rate_limit.messages_per_day":   fmt.Sprint(c.RateLimit.MessagesPerDay),
 		"rate_limit.tokens_per_day":     fmt.Sprint(c.RateLimit.TokensPerDay),

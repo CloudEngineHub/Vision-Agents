@@ -436,22 +436,32 @@ TABLE channel_thread_waiting
 TABLE channel_threads
     bridge_sent_at timestamp with time zone
     channel_id text NOT NULL
+    channel_type text NOT NULL DEFAULT 'agent'::text
     chat_person text NOT NULL DEFAULT ''::text
     closed_at timestamp with time zone
     connection_id text NOT NULL
     connector_id text NOT NULL
     created_at timestamp with time zone NOT NULL DEFAULT now()
     customer_id text NOT NULL
+    deleted boolean NOT NULL DEFAULT false
+    frozen_at timestamp with time zone
+    last_frozen_at timestamp with time zone
     last_inbound_at timestamp with time zone NOT NULL
     notice_seq bigint NOT NULL DEFAULT 0
     notices smallint NOT NULL DEFAULT 0
+    person_salt text NOT NULL DEFAULT ''::text
+    prior_unfrozen_at timestamp with time zone
     provider_unit_id text NOT NULL
+    retired_person_salts text[] NOT NULL DEFAULT '{}'::text[]
     starter text NOT NULL DEFAULT ''::text
+    state_changed_at timestamp with time zone
     stream_app_pk bigint
     thread_key text NOT NULL
     thread_parts jsonb NOT NULL DEFAULT '{}'::jsonb
+    unfrozen_at timestamp with time zone
     CONSTRAINT channel_threads_pkey PRIMARY KEY (channel_id)
     CREATE INDEX channel_threads_last_inbound_idx ON public.channel_threads USING btree (last_inbound_at)
+    CREATE UNIQUE INDEX channel_threads_open_thread ON public.channel_threads USING btree (customer_id, connector_id, provider_unit_id, thread_key) WHERE (closed_at IS NULL)
     CREATE INDEX channel_threads_retention_idx ON public.channel_threads USING btree (customer_id, GREATEST(created_at, last_inbound_at))
     CREATE UNIQUE INDEX channel_threads_thread ON public.channel_threads USING btree (customer_id, connector_id, provider_unit_id, thread_key)
 
@@ -468,6 +478,7 @@ TABLE chat_bridge_outbox
     channel_id text NOT NULL
     done_at timestamp with time zone
     key text NOT NULL
+    lease_until timestamp with time zone
     occurred_at timestamp with time zone NOT NULL
     ready boolean NOT NULL DEFAULT false
     received_at timestamp with time zone NOT NULL DEFAULT now()

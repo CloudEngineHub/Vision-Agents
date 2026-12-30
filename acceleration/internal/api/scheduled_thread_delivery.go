@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/channelbridge"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/chatlog"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dlc"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/scheduling"
@@ -91,7 +90,7 @@ func (s *Server) deliverOnThread(ctx context.Context, delivery scheduledDelivery
 	defer func() {
 		releasing, done := context.WithTimeout(context.WithoutCancel(ctx), threadTurnPoll*20)
 		defer done()
-		if err := s.store.ChannelTurns.Release(releasing, thread.StreamAppPK, chatlog.ChannelType+":"+thread.ChannelID, holder); err != nil {
+		if err := s.store.ChannelTurns.Release(releasing, thread.StreamAppPK, thread.CID(), holder); err != nil {
 			s.logger.Error("could not let go of a thread's turn; it runs out instead", "channel", thread.ChannelID, "error", err)
 		}
 	}()
@@ -231,7 +230,7 @@ func (s *Server) threadTemplateOnly(ctx context.Context, delivery scheduledDeliv
 // no run going: session.armedByTask).
 // opened says the delivery opened it, and so closes it.
 func (s *Server) taskThreadSession(ctx context.Context, delivery scheduledDelivery, thread store.ChannelThread) (*session.Session, bool, error) {
-	cid := chatlog.ChannelType + ":" + thread.ChannelID
+	cid := thread.CID()
 	// Only the thread's customer opens a session on its channel today (session.Manager.resolveThreadChannel);
 	// the filter keeps another customer's session off the task should that ever change.
 	found, running := s.sessions.ByConversationWhere(cid, func(customer string, _ int64) bool {

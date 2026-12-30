@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	getstream "github.com/GetStream/getstream-go/v5"
 	"github.com/stretchr/testify/require"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation/chattest"
@@ -41,4 +42,34 @@ func TestARefusedRequestKeepsItsQuery(t *testing.T) {
 	requests := server.Requests(server.Key)
 	require.Len(t, requests, 1)
 	require.Equal(t, "amy", requests[0].Query.Get("user_id"))
+}
+
+// A member's partial update keeps a field Chat does not know under custom, as Chat does, sets
+// one of its own on the member, and unset removes either.
+func TestAMembersPartialUpdateKeepsCustomFieldsUnderCustom(t *testing.T) {
+	t.Parallel()
+	server := chattest.NewServer(t)
+	ctx := t.Context()
+	creator := "staff"
+	_, err := server.Client.Chat().GetOrCreateChannel(ctx, "bridge", "thread-1", &getstream.GetOrCreateChannelRequest{
+		Data: &getstream.ChannelInput{CreatedByID: &creator, Members: []getstream.ChannelMemberRequest{{UserID: "amy"}}},
+	})
+	require.NoError(t, err)
+	amy := "amy"
+
+	_, err = server.Client.Chat().UpdateMemberPartial(ctx, "bridge", "thread-1", &getstream.UpdateMemberPartialRequest{
+		UserID: &amy, Set: map[string]any{"bridge": map[string]any{"window_expires_at": "later"}, "channel_role": "channel_member"},
+	})
+	require.NoError(t, err)
+	member, found := server.Member("thread-1", "amy")
+	require.True(t, found)
+	require.Equal(t, map[string]any{"bridge": map[string]any{"window_expires_at": "later"}}, member["custom"])
+	require.Equal(t, "channel_member", member["channel_role"])
+
+	_, err = server.Client.Chat().UpdateMemberPartial(ctx, "bridge", "thread-1", &getstream.UpdateMemberPartialRequest{
+		UserID: &amy, Unset: []string{"bridge"},
+	})
+	require.NoError(t, err)
+	member, _ = server.Member("thread-1", "amy")
+	require.Equal(t, map[string]any{}, member["custom"])
 }

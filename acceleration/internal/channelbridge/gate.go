@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/GetStream/Vision-Agents/acceleration/internal/chatlog"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dlc"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -189,7 +188,7 @@ func (b *Bridge) replyTo(ctx context.Context, thread store.ChannelThread) (strin
 	if err != nil || len(configs) == 0 {
 		return "", err
 	}
-	contact, err := b.store.ContactMapEntries.GetByThread(ctx, thread.CustomerID, configs[0].ID, chatlog.ChannelType+":"+thread.ChannelID)
+	contact, err := b.store.ContactMapEntries.GetByThread(ctx, thread.CustomerID, configs[0].ID, thread.CID())
 	if errors.Is(err, store.ErrNoContact) {
 		return b.store.ChannelThreads.Starter(ctx, thread.ChannelID)
 	}

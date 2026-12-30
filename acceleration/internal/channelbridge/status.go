@@ -16,7 +16,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
 	bridgetasks "github.com/GetStream/Vision-Agents/acceleration/internal/channelbridge/tasks"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/chatlog"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tasks"
@@ -45,14 +44,27 @@ var (
 	// restricted (131031, 368), its payment method (131042), or the number's spam limit (131048).
 	// A notice in each channel would only repeat it, so they are logged and counted.
 	accountFailures = map[int]bool{131031: true, 131042: true, 368: true, 131048: true}
-	// failureTexts name, for staff, a failure of one message they can act on: a number not on
-	// WhatsApp (131026), the 24-hour window closed (131047), and an attachment WhatsApp could
-	// not take (131051 unsupported type, 131053 media upload).
+	// failureTexts say why, in staff's words, a staff message was not delivered, by Meta's code;
+	// the code itself stays on the message (DeliveryField). 131030 and 10 are not on the page
+	// above: 131030 is a test number's send to a number outside its allowed list, 10 a missing
+	// permission (200-299 on the page).
 	failureTexts = map[int]string{
-		131026: "Not delivered to WhatsApp: this number can't receive WhatsApp messages.",
-		131047: "Not delivered to WhatsApp: the 24-hour window had closed.",
-		131051: "Attachment not delivered to WhatsApp: file couldn't be sent (too large or unsupported).",
-		131053: "Attachment not delivered to WhatsApp: file couldn't be sent (too large or unsupported).",
+		131047: "the 24-hour reply window has closed",
+		131026: "this number can't receive WhatsApp messages (not on WhatsApp, an outdated app, or WhatsApp's terms not accepted)",
+		131030: "this number isn't one of the business's allowed test recipients",
+		131049: "WhatsApp held it back to limit the messages this person gets",
+		131050: "this person has stopped marketing messages from the business",
+		131051: "this kind of message isn't supported",
+		131052: "the attachment couldn't be downloaded",
+		131053: "the attachment couldn't be sent (too large or unsupported)",
+		131056: "too many messages were sent to this person in a short time",
+		130429: "the business number is sending too many messages right now",
+		131000: "something went wrong at WhatsApp",
+		368:    "the business's WhatsApp account is restricted",
+		131031: "the business's WhatsApp account is restricted",
+		10:     "the business's WhatsApp setup is missing a permission",
+		200:    "the business's WhatsApp setup is missing a permission",
+		100:    "WhatsApp refused the message as invalid",
 	}
 )
 
@@ -211,14 +223,14 @@ func (b *Bridge) mark(ctx context.Context, thread store.ChannelThread, chatMessa
 	if err != nil {
 		return err
 	}
-	person := store.ChannelAuthorUserID(thread.CustomerID, thread.ConnectorID, thread.ProviderUnitID, thread.ThreadKey)
+	person := thread.PersonUserID()
 	if status == "read" {
-		_, err = bound.Client.Chat().MarkRead(ctx, chatlog.ChannelType, thread.ChannelID, &getstream.MarkReadRequest{
+		_, err = bound.Client.Chat().MarkRead(ctx, thread.ChannelType(), thread.ChannelID, &getstream.MarkReadRequest{
 			UserID: &person, MessageID: &chatMessageID,
 		})
 		return stack.Wrap(err)
 	}
-	cid := chatlog.ChannelType + ":" + thread.ChannelID
+	cid := thread.CID()
 	_, err = bound.Client.Chat().MarkDelivered(ctx, &getstream.MarkDeliveredRequest{
 		UserID: &person, LatestDeliveredMessages: []getstream.DeliveredMessagePayload{{Cid: &cid, ID: &chatMessageID}},
 	})
@@ -232,6 +244,7 @@ func (b *Bridge) failed(ctx context.Context, thread store.ChannelThread, message
 	log := b.logger.With("app_id", thread.CustomerID, "channel", thread.ChannelID, "message", message.ChatMessageID, "code", status.ErrorCode)
 	if accountFailures[status.ErrorCode] {
 		log.Error("WhatsApp refused a staff message for a reason that fails the whole business account")
+		b.MarkUndelivered(ctx, thread, message.ChatMessageID, strconv.Itoa(status.ErrorCode))
 		count("account")
 		return nil
 	}
@@ -245,7 +258,9 @@ func (b *Bridge) failed(ctx context.Context, thread store.ChannelThread, message
 				CustomerID: thread.CustomerID, ChannelID: thread.ChannelID, ChatMessageID: message.ChatMessageID, Send: sends,
 				CallbackData: status.CallbackData,
 			}, tasks.WithProcessIn(time.Duration(sends)*resendWait),
-				tasks.WithTaskID(fmt.Sprintf("channelbridge:resend:%s:%d", message.ChatMessageID, sends)))
+				// Chat message ids are unique per app only (a client may pick them), so the id
+				// names the channel too.
+				tasks.WithTaskID(fmt.Sprintf("channelbridge:resend:%s:%s:%d", thread.ChannelID, message.ChatMessageID, sends)))
 			if err != nil && !errors.Is(err, tasks.ErrTaskIDConflict) {
 				return err
 			}
@@ -253,15 +268,13 @@ func (b *Bridge) failed(ctx context.Context, thread store.ChannelThread, message
 			return nil
 		}
 	}
-	text, named := failureTexts[status.ErrorCode]
-	if !named {
-		text = fmt.Sprintf("Not delivered to WhatsApp (error %d).", status.ErrorCode)
-	}
+	text := failureText(status.ErrorCode)
 	// Under an id of the wamid, so a write repeated after its answer was lost is written once.
 	sum := sha256.Sum256([]byte(message.WAMID))
 	if err := b.post(ctx, thread, "whatsapp-failed-"+hex.EncodeToString(sum[:16]), text, false, message.ChatMessageID); err != nil {
 		return chatOutcome(err)
 	}
+	b.MarkUndelivered(ctx, thread, message.ChatMessageID, strconv.Itoa(status.ErrorCode))
 	log.Info("posted a notice of a staff message WhatsApp did not deliver")
 	count("notice")
 	return nil
@@ -270,13 +283,47 @@ func (b *Bridge) failed(ctx context.Context, thread store.ChannelThread, message
 // NoticeNotSent tells staff, quoting a staff message, that the bridge gave up sending it to
 // WhatsApp: the last attempt of its task failed. It is written once per message, so a write
 // repeated after its answer was lost is not a second notice.
+// A long message of which a part reached the person gets partSentText instead: sending it again
+// would repeat what they have.
 func (b *Bridge) NoticeNotSent(ctx context.Context, thread store.ChannelThread, messageID string) error {
+	text := notSentText
+	// Why: both callers run this on the last attempt, so nothing retries it; a failed read costs
+	// the partial wording and the mark, not the notice.
+	partly, err := b.sentBefore(ctx, thread, messageID)
+	if err != nil {
+		b.logger.Warn("could not tell whether a staff message was partly sent", "channel", thread.ChannelID,
+			"message", messageID, "error", err)
+	} else if partly {
+		text = partSentText
+	}
 	sum := sha256.Sum256([]byte(messageID))
-	return b.post(ctx, thread, "whatsapp-not-sent-"+hex.EncodeToString(sum[:16]), notSentText, false, messageID)
+	if err := b.post(ctx, thread, "whatsapp-not-sent-"+hex.EncodeToString(sum[:16]), text, false, messageID); err != nil {
+		return err
+	}
+	// A message the person got part of is not marked: it was delivered, in part.
+	if err == nil && !partly {
+		b.MarkUndelivered(ctx, thread, messageID, "not_sent")
+	}
+	return nil
 }
 
-// notSentText is NoticeNotSent's notice.
-const notSentText = "Not delivered to WhatsApp: the message could not be sent. Send it again to retry."
+// NoticeOpenElsewhere tells staff in a thread channel Chat unfroze that it stays closed: the
+// person wrote again while it was frozen, which opened a new thread channel, and the external
+// thread has one open channel at a time (store.ErrOpenElsewhere). It is written once per unfreeze.
+func (b *Bridge) NoticeOpenElsewhere(ctx context.Context, thread store.ChannelThread, unfrozenAt time.Time) error {
+	sum := sha256.Sum256([]byte(thread.ChannelID + "\x00" + strconv.FormatInt(unfrozenAt.UnixMilli(), 10)))
+	return b.post(ctx, thread, "whatsapp-elsewhere-"+hex.EncodeToString(sum[:16]), openElsewhereText, false, "")
+}
+
+// openElsewhereText is NoticeOpenElsewhere's notice.
+const openElsewhereText = "This conversation continues in a newer channel: the customer wrote again while this one " +
+	"was frozen. Messages written here are not sent to WhatsApp."
+
+// notSentText and partSentText are NoticeNotSent's notices.
+const (
+	notSentText  = "Not delivered to WhatsApp: the message could not be sent. Send it again to retry."
+	partSentText = "Only the start of this message was delivered to WhatsApp: the rest could not be sent. Send the end of it again as a new message."
+)
 
 // Resend sends a staff message to WhatsApp again after Meta reported a temporary failure of it:
 // the channelbridge:resend task. It reads the message back from Chat, so a message deleted
@@ -315,9 +362,13 @@ func (b *Bridge) Resend(ctx context.Context, resend bridgetasks.Resend) error {
 			files = append(files, url)
 		}
 	}
+	var written time.Time
+	if message.CreatedAt.Time != nil {
+		written = *message.CreatedAt.Time
+	}
 	err = b.SendStaffMessage(ctx, thread, StaffMessage{
 		ID: message.ID, Text: message.Text, Files: files, ReplyTo: firstOf(message.QuotedMessageID),
-		StreamAppPK: thread.StreamAppPK, Send: resend.Send, CallbackData: resend.CallbackData,
+		StreamAppPK: thread.StreamAppPK, Send: resend.Send, WrittenAt: written, CallbackData: resend.CallbackData,
 	})
 	// Staff are told here when the last attempt fails, as chatbridge.Worker does for the first
 	// send. SendStaffMessage already reports the never-retried failures that staff need to know
@@ -350,4 +401,13 @@ func chatOutcome(err error) error {
 		return tasks.SkipRetry(err)
 	}
 	return err
+}
+
+// failureText is the notice of a staff message WhatsApp did not deliver, by Meta's error code.
+// Meta's message or title of it stays out: it can quote the person's text or number.
+func failureText(code int) string {
+	if reason, named := failureTexts[code]; named {
+		return "Not delivered to WhatsApp: " + reason + "."
+	}
+	return fmt.Sprintf("Not delivered to WhatsApp (error %d).", code)
 }

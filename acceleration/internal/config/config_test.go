@@ -928,6 +928,21 @@ func (s *ConfigSuite) TestAProcessWithoutCallersIsNotBridged() {
 	s.False(config.Chat.Bridged())
 }
 
+func (s *ConfigSuite) TestTheChatBridgeHoldIsTwoSecondsByDefault() {
+	config, _, err := Load("")
+
+	s.Require().NoError(err)
+	s.Equal(2*time.Second, config.Chat.BridgeHold)
+}
+
+func (s *ConfigSuite) TestANegativeChatBridgeHoldIsRefused() {
+	s.T().Setenv("ROUTER_CHAT_BRIDGE_HOLD", "-1s")
+
+	_, _, err := Load("")
+
+	s.ErrorContains(err, "chat.bridge_hold")
+}
+
 func (s *ConfigSuite) TestNoInboundKeysIsTheDefault() {
 	config, _, err := Load("")
 

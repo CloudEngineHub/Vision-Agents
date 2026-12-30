@@ -59,6 +59,7 @@ type DeliverSuite struct {
 	queue  *failingQueue
 	runner *taskstest.Runner
 	bridge bridgev1.ChatBridgeClient
+	events *sentEvents
 }
 
 func TestDeliverSuite(t *testing.T) {
@@ -69,11 +70,15 @@ func (s *DeliverSuite) SetupTest() {
 	s.Suite.SetupTest()
 	s.runner = taskstest.New(s.T(), taskstest.RecordOnly(chatbridgetasks.Deliver{}))
 	s.queue = &failingQueue{Manager: tasks.NewManager(s.runner)}
+	s.events = &sentEvents{sent: map[string][]string{}, block: map[string]chan struct{}{}}
 	_, conn := served(s.T(), chatbridge.Options{
 		Apps:    servedApps{},
 		Threads: s.Store.ChannelThreads,
 		Seen:    s.Store.DeliveriesSeen,
+		Outbox:  s.Store.ChatBridgeOutbox,
+		Hold:    chatbridge.DefaultHold,
 		Tasks:   s.queue,
+		Sender:  s.events,
 	})
 	s.bridge = bridgev1.NewChatBridgeClient(conn)
 }
@@ -86,7 +91,7 @@ func (s *DeliverSuite) linked(app int64) string {
 		ThreadKey: uuid.NewString(), ConnectionID: "connection", StreamAppPK: app,
 	})
 	s.Require().NoError(err)
-	return "agent:" + channel
+	return store.BridgeChannelType + ":" + channel
 }
 
 func messageNew(cid, messageID string) *bridgev1.DeliverRequest {
@@ -196,7 +201,7 @@ func (s *DeliverSuite) TestAnEventsKeyIsRecordedOnlyAfterItsTaskIsQueued() {
 	key := "4242:" + cid + ":message_new:m-1"
 	probe := &probingQueue{Manager: tasks.NewManager(s.runner), seen: s.Store.DeliveriesSeen, key: key}
 	_, conn := served(s.T(), chatbridge.Options{
-		Apps: servedApps{}, Threads: s.Store.ChannelThreads, Seen: s.Store.DeliveriesSeen, Tasks: probe,
+		Apps: servedApps{}, Threads: s.Store.ChannelThreads, Seen: s.Store.DeliveriesSeen, Outbox: s.Store.ChatBridgeOutbox, Tasks: probe,
 	})
 	bridge := bridgev1.NewChatBridgeClient(conn)
 
@@ -232,7 +237,7 @@ func (q *slowFailingQueue) Publish(ctx context.Context, t tasks.Task, opts ...ta
 func (s *DeliverSuite) TestARetryDuringAFailingPublishIsQueued() {
 	queue := &slowFailingQueue{Manager: s.queue.Manager, entered: make(chan struct{}), release: make(chan struct{})}
 	_, conn := served(s.T(), chatbridge.Options{
-		Apps: servedApps{}, Threads: s.Store.ChannelThreads, Seen: s.Store.DeliveriesSeen, Tasks: queue,
+		Apps: servedApps{}, Threads: s.Store.ChannelThreads, Seen: s.Store.DeliveriesSeen, Outbox: s.Store.ChatBridgeOutbox, Tasks: queue,
 	})
 	client := bridgev1.NewChatBridgeClient(conn)
 	req := messageNew(s.linked(servedApp), uuid.NewString())
@@ -265,7 +270,7 @@ func (s *DeliverSuite) TestAnEventFromTwentyFiveMinutesAgoIsAccepted() {
 }
 
 func (s *DeliverSuite) TestAChannelNoThreadIsLinkedToIsIgnored() {
-	answer, err := s.deliver(messageNew("agent:"+uuid.NewString(), "m-1"))
+	answer, err := s.deliver(messageNew(store.BridgeChannelType+":"+uuid.NewString(), "m-1"))
 
 	s.Require().NoError(err)
 	s.Equal(bridgev1.DeliverResponse_STATUS_IGNORED, answer)
@@ -283,10 +288,29 @@ func (s *DeliverSuite) TestAThreadOfAnotherAppIsIgnored() {
 func (s *DeliverSuite) TestAChannelOfAnotherTypeIsIgnored() {
 	_, id, _ := strings.Cut(s.linked(servedApp), ":")
 
-	answer, err := s.deliver(messageNew("messaging:"+id, "m-1"))
+	// agent is the type a thread channel had before WhatsApp threads moved to Chat's bridge type;
+	// this thread was linked as bridge.
+	answer, err := s.deliver(messageNew("agent:"+id, "m-1"))
 
 	s.Require().NoError(err)
 	s.Equal(bridgev1.DeliverResponse_STATUS_IGNORED, answer)
+}
+
+// Catches staff of a WhatsApp thread linked before bridge channels ignored: its channel is of the
+// agent type, as stored on its row, and its events are accepted in that channel.
+func (s *DeliverSuite) TestAnEventOfAThreadFromBeforeBridgeChannelsIsAccepted() {
+	channel := uuid.NewString()
+	_, err := s.Store.ChannelThreads.Link(s.Ctx, &store.ChannelThread{
+		ChannelID: channel, CustomerID: "customer-4242", ConnectorID: "whatsapp", ProviderUnitID: "unit",
+		ThreadKey: uuid.NewString(), ConnectionID: "connection", StreamAppPK: servedApp, Type: "agent",
+	})
+	s.Require().NoError(err)
+
+	answer, err := s.deliver(messageNew("agent:"+channel, "m-1"))
+
+	s.Require().NoError(err)
+	s.Equal(bridgev1.DeliverResponse_STATUS_ACCEPTED, answer)
+	s.Len(s.queued(), 1)
 }
 
 func (s *DeliverSuite) TestAnAppThisRouterDoesNotServeIsIgnored() {
@@ -322,6 +346,8 @@ func channelEvent(cid string, event any) *bridgev1.DeliverRequest {
 		req.Event = &bridgev1.DeliverRequest_ChannelDeleted{ChannelDeleted: event}
 	case *bridgev1.MessageDeleted:
 		req.Event = &bridgev1.DeliverRequest_MessageDeleted{MessageDeleted: event}
+	case *bridgev1.MessageNew:
+		req.Event = &bridgev1.DeliverRequest_MessageNew{MessageNew: event}
 	}
 	return req
 }
@@ -333,9 +359,13 @@ func (s *DeliverSuite) TestAfterAFreezeAMessageIsIgnoredAndAfterTheUnfreezeAccep
 	s.Require().NoError(err)
 	whileFrozen, err := s.deliver(messageNew(cid, uuid.NewString()))
 	s.Require().NoError(err)
-	unfrozen, err := s.deliver(channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: false}))
+	unfreeze := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: false})
+	unfreeze.OccurredAtMs++
+	unfrozen, err := s.deliver(unfreeze)
 	s.Require().NoError(err)
-	after, err := s.deliver(messageNew(cid, uuid.NewString()))
+	afterUnfreeze := messageNew(cid, uuid.NewString())
+	afterUnfreeze.OccurredAtMs = unfreeze.OccurredAtMs + 1
+	after, err := s.deliver(afterUnfreeze)
 	s.Require().NoError(err)
 
 	s.Equal(bridgev1.DeliverResponse_STATUS_ACCEPTED, frozen)
@@ -343,6 +373,56 @@ func (s *DeliverSuite) TestAfterAFreezeAMessageIsIgnoredAndAfterTheUnfreezeAccep
 	s.Equal(bridgev1.DeliverResponse_STATUS_ACCEPTED, unfrozen)
 	s.Equal(bridgev1.DeliverResponse_STATUS_ACCEPTED, after)
 	s.Len(s.queued(), 1, "only the message after the unfreeze is queued")
+}
+
+// Chat lets some users write in a frozen channel. An event written while the channel was frozen
+// that arrives after the unfreeze is IGNORED; one written after the unfreeze is accepted. Catches
+// an unfreeze that forgets the freeze it ends.
+func (s *DeliverSuite) TestAMessageWrittenWhileFrozenThatArrivesAfterTheUnfreezeIsIgnored() {
+	cid := s.linked(servedApp)
+	freeze := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: true})
+	whileFrozen := messageNew(cid, uuid.NewString())
+	whileFrozen.OccurredAtMs = freeze.OccurredAtMs + 500
+	unfreeze := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: false})
+	unfreeze.OccurredAtMs = freeze.OccurredAtMs + 1000
+	after := messageNew(cid, uuid.NewString())
+	after.OccurredAtMs = freeze.OccurredAtMs + 1500
+	for _, req := range []*bridgev1.DeliverRequest{freeze, unfreeze} {
+		_, err := s.deliver(req)
+		s.Require().NoError(err)
+	}
+
+	late, err := s.deliver(whileFrozen)
+	s.Require().NoError(err)
+	later, err := s.deliver(after)
+	s.Require().NoError(err)
+
+	s.Equal(bridgev1.DeliverResponse_STATUS_IGNORED, late)
+	s.Equal(bridgev1.DeliverResponse_STATUS_ACCEPTED, later)
+	s.Len(s.queued(), 1, "only the message after the unfreeze is queued")
+}
+
+// A second freeze while the channel is frozen keeps the first as the window's start, so a message
+// written between the two that arrives after the unfreeze is still IGNORED. Catches a freeze that
+// moves the window's start forward.
+func (s *DeliverSuite) TestASecondFreezeKeepsTheWindowFromTheFirst() {
+	cid := s.linked(servedApp)
+	freeze := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: true})
+	again := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: true})
+	again.OccurredAtMs = freeze.OccurredAtMs + 1000
+	unfreeze := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: false})
+	unfreeze.OccurredAtMs = freeze.OccurredAtMs + 2000
+	between := messageNew(cid, uuid.NewString())
+	between.OccurredAtMs = freeze.OccurredAtMs + 500
+	for _, req := range []*bridgev1.DeliverRequest{freeze, again, unfreeze} {
+		_, err := s.deliver(req)
+		s.Require().NoError(err)
+	}
+
+	answer, err := s.deliver(between)
+
+	s.Require().NoError(err)
+	s.Equal(bridgev1.DeliverResponse_STATUS_IGNORED, answer)
 }
 
 func (s *DeliverSuite) TestAfterTheChannelIsDeletedEveryEventIsIgnored() {
@@ -377,6 +457,227 @@ func (s *DeliverSuite) TestADeleteWhileFrozenIsStillRecorded() {
 	s.True(recorded)
 }
 
+// Defect: a freeze Chat retried after staff unfroze the channel closed the thread again, so
+// every later staff message was IGNORED. A freeze older than the unfreeze changes nothing.
+func (s *DeliverSuite) TestAFreezeRetriedAfterTheUnfreezeIsLeftOut() {
+	cid := s.linked(servedApp)
+	freeze := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: true})
+	unfreeze := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: false})
+	unfreeze.OccurredAtMs = freeze.OccurredAtMs + 1000
+	_, err := s.deliver(freeze)
+	s.Require().NoError(err)
+	_, err = s.deliver(unfreeze)
+	s.Require().NoError(err)
+
+	retried := proto.Clone(freeze).(*bridgev1.DeliverRequest)
+	retried.IdempotencyKey = uuid.NewString()
+	_, err = s.deliver(retried)
+	s.Require().NoError(err)
+	afterUnfreeze := messageNew(cid, uuid.NewString())
+	afterUnfreeze.OccurredAtMs = unfreeze.OccurredAtMs + 1
+	after, err := s.deliver(afterUnfreeze)
+
+	s.Require().NoError(err)
+	s.Equal(bridgev1.DeliverResponse_STATUS_ACCEPTED, after)
+}
+
+// An unfreeze can arrive before its freeze when Chat retries the freeze. The unfreeze is still
+// recorded, so the late freeze leaves the channel open. Catches a store that ignores an unfreeze of
+// an open channel because it counts that same channel as the thread's open one.
+func (s *DeliverSuite) TestAFreezeThatArrivesAfterItsUnfreezeIsLeftOut() {
+	cid := s.linked(servedApp)
+	freeze := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: true})
+	unfreeze := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: false})
+	unfreeze.OccurredAtMs = freeze.OccurredAtMs + 1000
+	_, err := s.deliver(unfreeze)
+	s.Require().NoError(err)
+	_, err = s.deliver(freeze)
+	s.Require().NoError(err)
+
+	afterUnfreeze := messageNew(cid, uuid.NewString())
+	afterUnfreeze.OccurredAtMs = unfreeze.OccurredAtMs + 1
+	after, err := s.deliver(afterUnfreeze)
+
+	s.Require().NoError(err)
+	s.Equal(bridgev1.DeliverResponse_STATUS_ACCEPTED, after)
+}
+
+// A freeze that arrives after its unfreeze still marks the window: a message written between the
+// two is IGNORED. Catches a late freeze refused outright because a newer change is recorded.
+func (s *DeliverSuite) TestALateFreezeStillIgnoresAMessageWrittenWhileFrozen() {
+	cid := s.linked(servedApp)
+	freeze := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: true})
+	unfreeze := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: false})
+	unfreeze.OccurredAtMs = freeze.OccurredAtMs + 1000
+	during := messageNew(cid, uuid.NewString())
+	during.OccurredAtMs = freeze.OccurredAtMs + 500
+	s.deliverInTurn(unfreeze, freeze)
+
+	answer, err := s.deliver(during)
+
+	s.Require().NoError(err)
+	s.Equal(bridgev1.DeliverResponse_STATUS_IGNORED, answer)
+}
+
+// After a first window delivered in order, a second whose unfreeze arrives before its freeze: a
+// message written between the windows is ACCEPTED and one in the second IGNORED. Catches the late
+// pair's window starting at the first freeze.
+func (s *DeliverSuite) TestALateFreezeAfterAnEarlierWindowMarksOnlyItsOwn() {
+	cid := s.linked(servedApp)
+	first := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: true})
+	open := s.at(cid, &bridgev1.ChannelFrozen{Frozen: false}, first, 1000)
+	second := s.at(cid, &bridgev1.ChannelFrozen{Frozen: true}, first, 2000)
+	last := s.at(cid, &bridgev1.ChannelFrozen{Frozen: false}, first, 3000)
+	whileOpen, whileFrozen := messageNew(cid, uuid.NewString()), messageNew(cid, uuid.NewString())
+	whileOpen.OccurredAtMs, whileFrozen.OccurredAtMs = first.OccurredAtMs+1500, first.OccurredAtMs+2500
+	s.deliverInTurn(first, open, last, second)
+
+	openAnswer, err := s.deliver(whileOpen)
+	s.Require().NoError(err)
+	frozenAnswer, err := s.deliver(whileFrozen)
+	s.Require().NoError(err)
+
+	s.Equal(bridgev1.DeliverResponse_STATUS_ACCEPTED, openAnswer)
+	s.Equal(bridgev1.DeliverResponse_STATUS_IGNORED, frozenAnswer)
+}
+
+// Two windows whose unfreezes both arrive before their freezes: a message written while open
+// between them is ACCEPTED, before the second freeze arrives and after, and one in the second
+// window IGNORED once it has. Catches the first freeze starting a window that ends at the second
+// unfreeze.
+func (s *DeliverSuite) TestTwoWindowsWhoseUnfreezesArriveFirstKeepTheOpenStretch() {
+	cid := s.linked(servedApp)
+	first := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: true})
+	open := s.at(cid, &bridgev1.ChannelFrozen{Frozen: false}, first, 1000)
+	second := s.at(cid, &bridgev1.ChannelFrozen{Frozen: true}, first, 2000)
+	last := s.at(cid, &bridgev1.ChannelFrozen{Frozen: false}, first, 3000)
+	s.deliverInTurn(open, last, first)
+
+	s.Equal(bridgev1.DeliverResponse_STATUS_ACCEPTED, s.writtenAt(cid, first, 1500), "before the second freeze arrives")
+	s.deliverInTurn(second)
+	s.Equal(bridgev1.DeliverResponse_STATUS_ACCEPTED, s.writtenAt(cid, first, 1500), "after it")
+	s.Equal(bridgev1.DeliverResponse_STATUS_IGNORED, s.writtenAt(cid, first, 2500))
+}
+
+// The same, but the second unfreeze arrives first. The router records it, so the first freeze
+// cannot start a window that covers the time the channel was open between the two freezes. Catches
+// an unfreeze that is recorded nowhere.
+func (s *DeliverSuite) TestTwoWindowsWhoseLaterUnfreezeArrivesFirstKeepTheOpenStretch() {
+	cid := s.linked(servedApp)
+	first := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: true})
+	open := s.at(cid, &bridgev1.ChannelFrozen{Frozen: false}, first, 1000)
+	second := s.at(cid, &bridgev1.ChannelFrozen{Frozen: true}, first, 2000)
+	last := s.at(cid, &bridgev1.ChannelFrozen{Frozen: false}, first, 3000)
+	s.deliverInTurn(last, open, first, second)
+
+	s.Equal(bridgev1.DeliverResponse_STATUS_ACCEPTED, s.writtenAt(cid, first, 1500))
+	s.Equal(bridgev1.DeliverResponse_STATUS_IGNORED, s.writtenAt(cid, first, 2500))
+}
+
+// writtenAt delivers a message of cid written offset ms after from and returns its answer.
+func (s *DeliverSuite) writtenAt(cid string, from *bridgev1.DeliverRequest, offset int64) bridgev1.DeliverResponse_Status {
+	message := messageNew(cid, uuid.NewString())
+	message.OccurredAtMs = from.OccurredAtMs + offset
+	answer, err := s.deliver(message)
+	s.Require().NoError(err)
+	return answer
+}
+
+// Freeze, freeze, an unfreeze between them that arrives late, unfreeze: a message written while
+// the channel was open between the two freezes is ACCEPTED. Catches a window kept from the first
+// freeze over an open stretch.
+func (s *DeliverSuite) TestALateUnfreezeBetweenTwoFreezesKeepsTheOpenStretch() {
+	cid := s.linked(servedApp)
+	first := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: true})
+	open := s.at(cid, &bridgev1.ChannelFrozen{Frozen: false}, first, 1000)
+	second := s.at(cid, &bridgev1.ChannelFrozen{Frozen: true}, first, 2000)
+	last := s.at(cid, &bridgev1.ChannelFrozen{Frozen: false}, first, 3000)
+	whileOpen := messageNew(cid, uuid.NewString())
+	whileOpen.OccurredAtMs = first.OccurredAtMs + 1500
+	s.deliverInTurn(first, second, open, last)
+
+	answer, err := s.deliver(whileOpen)
+
+	s.Require().NoError(err)
+	s.Equal(bridgev1.DeliverResponse_STATUS_ACCEPTED, answer)
+}
+
+// The same, with the late unfreeze arriving after the last one.
+func (s *DeliverSuite) TestAnUnfreezeArrivingAfterTheLastKeepsTheOpenStretch() {
+	cid := s.linked(servedApp)
+	first := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: true})
+	open := s.at(cid, &bridgev1.ChannelFrozen{Frozen: false}, first, 1000)
+	second := s.at(cid, &bridgev1.ChannelFrozen{Frozen: true}, first, 2000)
+	last := s.at(cid, &bridgev1.ChannelFrozen{Frozen: false}, first, 3000)
+	whileOpen := messageNew(cid, uuid.NewString())
+	whileOpen.OccurredAtMs = first.OccurredAtMs + 1500
+	whileFrozen := messageNew(cid, uuid.NewString())
+	whileFrozen.OccurredAtMs = first.OccurredAtMs + 2500
+	s.deliverInTurn(first, second, last, open)
+
+	answer, err := s.deliver(whileOpen)
+	frozenAnswer, frozenErr := s.deliver(whileFrozen)
+
+	s.Require().NoError(err)
+	s.Equal(bridgev1.DeliverResponse_STATUS_ACCEPTED, answer)
+	s.Require().NoError(frozenErr)
+	s.Equal(bridgev1.DeliverResponse_STATUS_IGNORED, frozenAnswer, "written in the latest freeze")
+}
+
+// Two freeze windows delivered in order, then the first freeze retried: a message written while
+// open between them is ACCEPTED. Catches a retried freeze that widens the latest window back.
+func (s *DeliverSuite) TestAFirstFreezeRetriedAfterTwoWindowsKeepsTheOpenStretch() {
+	cid := s.linked(servedApp)
+	first := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: true})
+	open := s.at(cid, &bridgev1.ChannelFrozen{Frozen: false}, first, 1000)
+	second := s.at(cid, &bridgev1.ChannelFrozen{Frozen: true}, first, 2000)
+	last := s.at(cid, &bridgev1.ChannelFrozen{Frozen: false}, first, 3000)
+	retried := proto.Clone(first).(*bridgev1.DeliverRequest)
+	retried.IdempotencyKey = uuid.NewString()
+	whileOpen := messageNew(cid, uuid.NewString())
+	whileOpen.OccurredAtMs = first.OccurredAtMs + 1500
+	s.deliverInTurn(first, open, second, last, retried)
+
+	answer, err := s.deliver(whileOpen)
+
+	s.Require().NoError(err)
+	s.Equal(bridgev1.DeliverResponse_STATUS_ACCEPTED, answer)
+}
+
+// at is a channel event of cid with body, offset ms after from.
+func (s *DeliverSuite) at(cid string, body proto.Message, from *bridgev1.DeliverRequest, offset int64) *bridgev1.DeliverRequest {
+	req := channelEvent(cid, body)
+	req.OccurredAtMs = from.OccurredAtMs + offset
+	return req
+}
+
+// deliverInTurn delivers each request in turn.
+func (s *DeliverSuite) deliverInTurn(reqs ...*bridgev1.DeliverRequest) {
+	for _, req := range reqs {
+		_, err := s.deliver(req)
+		s.Require().NoError(err)
+	}
+}
+
+// Defect: an unfreeze Chat retried after it deleted the channel reopened the deleted channel.
+// Nothing reopens a deleted one, however late in Chat the unfreeze happened.
+func (s *DeliverSuite) TestAnUnfreezeAfterTheDeleteIsLeftOut() {
+	cid := s.linked(servedApp)
+	deleted := channelEvent(cid, &bridgev1.ChannelDeleted{})
+	unfreeze := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: false})
+	unfreeze.OccurredAtMs = deleted.OccurredAtMs + 1000
+	_, err := s.deliver(deleted)
+	s.Require().NoError(err)
+	_, err = s.deliver(unfreeze)
+	s.Require().NoError(err)
+
+	after, err := s.deliver(messageNew(cid, uuid.NewString()))
+
+	s.Require().NoError(err)
+	s.Equal(bridgev1.DeliverResponse_STATUS_IGNORED, after)
+	s.Empty(s.queued())
+}
+
 // Catches a message sent although Chat deleted it first: WhatsApp cannot take it back.
 func (s *DeliverSuite) TestAMessageWhoseDeleteCameFirstIsIgnored() {
 	cid, id := s.linked(servedApp), uuid.NewString()
@@ -388,7 +689,10 @@ func (s *DeliverSuite) TestAMessageWhoseDeleteCameFirstIsIgnored() {
 
 	s.Equal(bridgev1.DeliverResponse_STATUS_ACCEPTED, deleted)
 	s.Equal(bridgev1.DeliverResponse_STATUS_IGNORED, message)
-	s.Empty(s.queued(), "a delete needs no worker")
+	s.Require().Len(s.queued(), 1, "only the delete is queued, for the worker to tell staff")
+	queued := &bridgev1.DeliverRequest{}
+	s.Require().NoError(proto.Unmarshal(s.queued()[0].Args.Request, queued))
+	s.NotNil(queued.GetMessageDeleted(), "the message itself is never queued")
 }
 
 // WhatsApp cannot take back a message the router took before its delete, so the delete is only
@@ -406,5 +710,46 @@ func (s *DeliverSuite) TestADeleteAfterItsMessageIsRecorded() {
 	recorded, err := s.Store.DeliveriesSeen.Seen(s.Ctx, store.DeliveryScopeChatBridgeDeleted, "4242:"+id)
 	s.Require().NoError(err)
 	s.True(recorded)
-	s.Len(s.queued(), 1)
+	s.Len(s.queued(), 2, "the message and its delete")
+}
+
+// Defect: a staff message ACCEPTED, then dropped by the worker because its freeze arrived during
+// the hold, got no bridge_delivery mark. It is marked. One answered IGNORED is not: Chat marks
+// that one itself.
+func (s *DeliverSuite) TestAStaffMessageWrittenWhileFrozenIsMarkedNotDelivered() {
+	cid := s.linked(servedApp)
+	_, channel, _ := strings.Cut(cid, ":")
+	freeze := channelEvent(cid, &bridgev1.ChannelFrozen{Frozen: true})
+	early, late := uuid.NewString(), uuid.NewString()
+	held := s.at(cid, &bridgev1.MessageNew{MessageId: late}, freeze, 1000)
+	answer, err := s.deliver(held)
+	s.Require().NoError(err)
+	s.Require().Equal(bridgev1.DeliverResponse_STATUS_ACCEPTED, answer, "queued before its freeze arrived")
+	s.deliverInTurn(freeze)
+	written := s.at(cid, &bridgev1.MessageNew{MessageId: early}, freeze, 500)
+
+	answer, err = s.deliver(written)
+	s.work(s.Ctx, s.worker())
+
+	s.Require().NoError(err)
+	s.Equal(bridgev1.DeliverResponse_STATUS_IGNORED, answer)
+	s.Equal([]string{"undelivered channel_closed:" + late}, s.events.of(channel), "only the held one is marked, and not sent")
+}
+
+
+// A MessageNew Chat sends as the thread's own person is not sent back to them as the business:
+// IGNORED, and nothing is queued.
+func (s *DeliverSuite) TestAMessageFromTheThreadsPersonIsIgnored() {
+	cid := s.linked(servedApp)
+	_, channel, _ := strings.Cut(cid, ":")
+	thread, err := s.Store.ChannelThreads.Get(s.Ctx, channel)
+	s.Require().NoError(err)
+	req := messageNew(cid, uuid.NewString())
+	req.GetMessageNew().SenderUserId = thread.PersonUserID()
+
+	answer, err := s.deliver(req)
+
+	s.Require().NoError(err)
+	s.Equal(bridgev1.DeliverResponse_STATUS_IGNORED, answer)
+	s.Empty(s.queued())
 }

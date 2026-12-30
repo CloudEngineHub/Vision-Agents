@@ -12,7 +12,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
 	bridgetasks "github.com/GetStream/Vision-Agents/acceleration/internal/channelbridge/tasks"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/chatlog"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dlc"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -130,12 +129,12 @@ func (b *Bridge) post(ctx context.Context, thread store.ChannelThread, id, text 
 	}
 	request := &getstream.SendMessageRequest{
 		Message: getstream.MessageRequest{ID: &id, Text: &text, UserID: &thread.ChannelID, Type: getstream.PtrTo("system"),
-			Silent: &silent, Custom: map[string]any{conversation.SourceField: noticeSource}},
+			Silent: &silent, Custom: skipBridge(thread, map[string]any{conversation.SourceField: noticeSource})},
 	}
 	if quoted != "" {
 		request.Message.QuotedMessageID = &quoted
 	}
-	_, err = bound.Client.Chat().SendMessage(ctx, chatlog.ChannelType, thread.ChannelID, request)
+	_, err = bound.Client.Chat().SendMessage(ctx, thread.ChannelType(), thread.ChannelID, request)
 	if err != nil && !conversation.AlreadyWritten(err) {
 		return stack.Wrap(err)
 	}
@@ -143,11 +142,19 @@ func (b *Bridge) post(ctx context.Context, thread store.ChannelThread, id, text 
 }
 
 // reopenWindow runs after a person's message is written into a window connector's thread: the
-// window announced closed is announced open, and the window's end is scheduled from this
-// message. A failure costs the notice, not the message, so it is logged.
-func (b *Bridge) reopenWindow(ctx context.Context, thread store.ChannelThread, log *slog.Logger) {
-	if !b.chatBridge || episodeSources[thread.ConnectorID].window == 0 {
+// window announced closed is announced open, the window's end is scheduled from this message,
+// and written on the person's member of the channel (bridge.window_expires_at) for staff to
+// see. A failure costs the notice or the field, not the message, so it is logged.
+func (b *Bridge) reopenWindow(ctx context.Context, target streamThread, thread store.ChannelThread, log *slog.Logger) {
+	window := episodeSources[thread.ConnectorID].window
+	if !b.staffed(thread) || window == 0 {
 		return
+	}
+	end := thread.LastInboundAt.Add(window).UTC().Format(time.RFC3339Nano)
+	if _, err := target.client.Chat().UpdateMemberPartial(ctx, thread.ChannelType(), thread.ChannelID, &getstream.UpdateMemberPartialRequest{
+		UserID: &target.author, Set: map[string]any{"bridge": map[string]any{"window_expires_at": end}},
+	}); err != nil {
+		log.Warn("could not write the end of a thread's window on the person's member", "error", err)
 	}
 	if thread.Notices&noticeWindow.bit != 0 {
 		if err := b.announce(ctx, thread.ChannelID, noticeWindow, false); err != nil {
@@ -195,8 +202,9 @@ func (b *Bridge) CloseWindow(ctx context.Context, channelID string) error {
 	if errors.Is(err, store.ErrNoChannelThread) {
 		return nil
 	}
-	// A thread channel Chat froze or deleted is one staff no longer write in.
-	if err != nil || !thread.ClosedAt.IsZero() {
+	// A thread channel Chat froze or deleted is one staff no longer write in, and an agent
+	// channel one they never do (staffed).
+	if err != nil || !thread.ClosedAt.IsZero() || !b.staffed(thread) {
 		return err
 	}
 	if thread.LastInboundAt.Add(episodeSources[thread.ConnectorID].window).After(time.Now()) {
@@ -228,6 +236,9 @@ func (b *Bridge) announceOptOuts(ctx context.Context, thread store.ChannelThread
 		return
 	}
 	for _, reached := range threads {
+		if !b.staffed(reached) {
+			continue
+		}
 		_, optedOut, err := b.optedOut(ctx, reached)
 		if err == nil {
 			err = b.announce(ctx, reached.ChannelID, noticeOptOut, optedOut)
@@ -238,11 +249,18 @@ func (b *Bridge) announceOptOuts(ctx context.Context, thread store.ChannelThread
 	}
 }
 
+// staffed is whether staff write in thread's channel through ChatBridge: a bridge channel where
+// ChatBridge runs. An agent channel, of an app without the bridge type or linked before ChatBridge
+// ran, holds only the agent, so it gets no staff notice or window field, as before ChatBridge.
+func (b *Bridge) staffed(thread store.ChannelThread) bool {
+	return b.chatBridge && thread.ChannelType() == store.BridgeChannelType
+}
+
 // announceRefusal announces the state a send on the shared send path (outbound: an agent's
 // reply or a staff message) was refused for, opted out or window closed, when the thread
 // channel does not show it yet. A failure costs the notice, not the refusal, so it is logged.
 func (b *Bridge) announceRefusal(ctx context.Context, thread store.ChannelThread, err error) {
-	if !b.chatBridge {
+	if !b.staffed(thread) {
 		return
 	}
 	n := noticeWindow

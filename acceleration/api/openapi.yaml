@@ -10223,7 +10223,7 @@ components:
           description: If true, the router records nothing about the session.
           type: boolean
         instructions:
-          description: 'The instructions of the agent: the instructions of the session or of its config. Only a server-side caller gets it.'
+          description: 'The instructions of the agent: the session or config instructions while running, or the recorded call prompt after it ends. Only a server-side caller gets it.'
           type: string
         last_response_at:
           description: The time of the last answer of the agent. Use it to sort conversations by recent use.
@@ -10275,7 +10275,7 @@ components:
           description: The provider and model of the subagent.
           type: string
         summary:
-          description: A summary of the conversation from a model. The router writes it a few seconds after the conversation ends. A session with no speech has no summary. Only a server-side caller gets it.
+          description: A model summary of the conversation, returned by getSession for server-side callers. If an ended session has no review summary, getSession uses description.
           type: string
         team:
           description: The team that the usage of the session counts against. It is the team of the token. If the token has no team, it is the team of the request. If the request has no team, it is the team tag of the agent config. It is absent if the session counts against no team.
@@ -20689,7 +20689,7 @@ paths:
       summary: Delete a session
       x-client-accessible: true
     get:
-      description: Returns the session, also after it ends. A server-side caller also gets the summary, the review and the usage, and the instructions of a running session. For a session of another caller, the response is a 404. A client device can call it.
+      description: Returns the session, also after it ends. A server-side caller also gets the summary, the review, the usage and the instructions. For a session of another caller, the response is a 404. A client device can call it.
       operationId: getSession
       parameters:
         - description: The ID of the session.

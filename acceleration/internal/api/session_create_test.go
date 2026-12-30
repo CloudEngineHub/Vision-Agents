@@ -497,6 +497,68 @@ func (s *SessionCreateSuite) TestAnEndedSessionTellsTheBackendWhatItSpentAndWhat
 	s.Equal("Answered it.", value(read.ReviewNotes))
 }
 
+func (s *SessionCreateSuite) TestAnEndedTextSessionKeepsInstructionsForTheBackendOnly() {
+	owner := s.data.createUser()
+	backend := s.serverClient.actingFor(owner)
+	request, brief := s.data.briefed(textSession(nil))
+	opened := backend.createSession(request)
+	s.Equal(brief, value(opened.Instructions))
+	s.Nil(owner.getSession(opened.Id).Instructions)
+
+	s.Require().Eventually(func() bool {
+		return s.sessionCall(opened.Id, nil) == http.StatusOK
+	}, settleFor, 20*time.Millisecond, "the session's call row is never written")
+	backend.stopSession(opened.Id)
+
+	var read Session
+	s.Require().Eventually(func() bool {
+		read = s.serverClient.getSession(opened.Id)
+		return read.State == Ended
+	}, settleFor, 20*time.Millisecond, "the ended session is never read back as ended")
+	var call Call
+	s.Require().Equal(http.StatusOK, s.sessionCall(opened.Id, &call))
+	s.Equal(brief, value(call.Instructions))
+	s.Equal(brief, value(read.Instructions))
+	s.Nil(owner.getSession(opened.Id).Instructions, "a device must not read instructions after the session ends")
+}
+
+func (s *SessionCreateSuite) TestAnEndedTextSessionUsesDescriptionAsSummaryUntilReviewLands() {
+	owner := s.data.createUser()
+	backend := s.serverClient.actingFor(owner)
+	request := textSession(nil)
+	request.Description = pointerTo("The user asked about shipping times.")
+	opened := backend.createSession(request)
+
+	live := backend.getSession(opened.Id)
+	s.Equal(Live, live.State)
+	s.Equal("The user asked about shipping times.", value(live.Description))
+	s.Nil(live.Summary, "a running session without a review has no summary yet")
+
+	s.Require().Eventually(func() bool {
+		return s.sessionCall(opened.Id, nil) == http.StatusOK
+	}, settleFor, 20*time.Millisecond, "the session's call row is never written")
+	backend.stopSession(opened.Id)
+
+	var ended Session
+	s.Require().Eventually(func() bool {
+		ended = s.serverClient.getSession(opened.Id)
+		return ended.State == Ended
+	}, settleFor, 20*time.Millisecond, "the ended session is never read back as ended")
+	s.Equal("The user asked about shipping times.", value(ended.Description))
+	s.Equal("The user asked about shipping times.", value(ended.Summary))
+	s.Nil(owner.getSession(opened.Id).Summary, "a device must not receive the session summary")
+
+	score := 5
+	var call Call
+	s.Require().Equal(http.StatusOK, s.sessionCall(opened.Id, &call))
+	s.Require().NoError(s.store.Calls.Review(s.T().Context(), s.customerID(), call.Id, "Explained two-day shipping.", &score, "Clear answer."))
+	reviewed := s.serverClient.getSession(opened.Id)
+	s.Equal("Explained two-day shipping.", value(reviewed.Summary))
+	s.Equal("The user asked about shipping times.", value(reviewed.Description))
+	s.Equal(5, value(reviewed.ReviewScore))
+	s.Equal("Clear answer.", value(reviewed.ReviewNotes))
+}
+
 func (s *SessionCreateSuite) TestAUsersEndedSessionTellsOnlyTheBackendWhatItSpent() {
 	opened := s.client.createSession(textSession(nil))
 	s.spent(opened, 900, 2500)

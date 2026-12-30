@@ -144,6 +144,24 @@ func (s *SessionUpdateSuite) TestOnlyTheBackendReadsTheBriefBackFromARename() {
 	s.Equal(brief, value(s.serverClient.actingFor(owner).updateSession(opened.Id, renamed).Instructions))
 }
 
+func (s *SessionUpdateSuite) TestOnlyTheBackendReadsTheBriefBackFromRenamingAnEndedSession() {
+	owner := s.data.createUser()
+	backend := s.serverClient.actingFor(owner)
+	request, brief := s.data.briefed(textSession(nil))
+	opened := backend.createSession(request)
+	s.Require().Eventually(func() bool {
+		return s.sessionCall(opened.Id, nil) == http.StatusOK
+	}, settleFor, 20*time.Millisecond, "the session's call row is never written")
+	backend.stopSession(opened.Id)
+
+	s.Require().Eventually(func() bool {
+		return s.serverClient.getSession(opened.Id).State == Ended
+	}, settleFor, 20*time.Millisecond, "the ended session is never read back as ended")
+	renamed := UpdateSessionRequest{Title: pointerTo("Practice")}
+	s.Nil(owner.updateSession(opened.Id, renamed).Instructions)
+	s.Equal(brief, value(backend.updateSession(opened.Id, renamed).Instructions))
+}
+
 func (s *SessionUpdateSuite) TestAnotherUserCannotRenameASession() {
 	opened := s.client.createSession(textSession(nil))
 

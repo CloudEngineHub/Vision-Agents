@@ -85,10 +85,45 @@ func (s *SessionGetSuite) TestAClaimedGuestsHeldSessionIsReadAndResumedAsTheAcco
 	s.Equal(opened.UserId, resumed.UserId, "resumed")
 }
 
+// A held session that ended unwatched falls back to its rendered description as summary for the
+// backend even when the stored row carries an older description, keeping summary and description
+// aligned in the same response until a review summary lands.
+func (s *SessionGetSuite) TestAHeldEndedSessionMatchesItsRenderedDescriptionAsSummary() {
+	alice := s.data.createUser()
+	request := textSession(nil)
+	request.Description = pointerTo("Live session description.")
+	opened := s.endedUnwatchedRequest(alice, request)
+
+	var call Call
+	s.Require().Eventually(func() bool {
+		_, err := s.store.Sessions.Get(s.T().Context(), s.customerID(), opened.Id)
+		return err == nil && s.sessionCall(opened.Id, &call) == http.StatusOK
+	}, settleFor, 20*time.Millisecond, "the session and its call row were never written")
+
+	// Simulate a stale description in the database row while the ended session is still held in memory.
+	s.Require().NoError(s.store.Sessions.Describe(s.T().Context(), s.customerID(), opened.Id, "", "Stale row description.", nil))
+
+	read := s.serverClient.getSession(opened.Id)
+	s.Equal(Ended, read.State)
+	s.Equal("Live session description.", value(read.Description))
+	s.Equal("Live session description.", value(read.Summary))
+	s.Nil(alice.getSession(opened.Id).Summary, "a device must not receive the session summary")
+
+	score := 4
+	s.Require().NoError(s.store.Calls.Review(s.T().Context(), s.customerID(), call.Id, "Reviewed held session.", &score, "Good."))
+	reviewed := s.serverClient.getSession(opened.Id)
+	s.Equal("Reviewed held session.", value(reviewed.Summary))
+	s.Equal("Live session description.", value(reviewed.Description))
+}
+
 // endedUnwatched is a text conversation of caller's that was watched, let go and ended by its
 // grace, and that this process still holds.
 func (s *SessionGetSuite) endedUnwatched(caller *testClient) Session {
-	opened := caller.createSession(textSession(nil))
+	return s.endedUnwatchedRequest(caller, textSession(nil))
+}
+
+func (s *SessionGetSuite) endedUnwatchedRequest(caller *testClient, request CreateSessionRequest) Session {
+	opened := caller.createSession(request)
 	s.Require().NotNil(opened.ConversationId)
 	watching := caller.opens("/v1/agents/sessions/" + opened.Id + "/events")
 	s.Require().NoError(watching.Close())

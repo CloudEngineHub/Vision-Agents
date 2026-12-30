@@ -90,6 +90,28 @@ func (s *SessionListSuite) TestOnlyTheBackendReadsTheBriefOfASessionItLists() {
 	s.Equal(brief, value(listed[0].Instructions))
 }
 
+func (s *SessionListSuite) TestOnlyTheBackendReadsTheBriefOfAnEndedSessionItLists() {
+	owner := s.data.createUser()
+	backend := s.serverClient.actingFor(owner)
+	request, brief := s.data.briefed(textSession(nil))
+	opened := backend.createSession(request)
+	s.Require().Eventually(func() bool {
+		return s.sessionCall(opened.Id, nil) == http.StatusOK
+	}, settleFor, 20*time.Millisecond, "the session's call row is never written")
+	backend.stopSession(opened.Id)
+
+	var listed []Session
+	s.Require().Eventually(func() bool {
+		listed = backend.querySessions(SessionQuery{}).Items
+		return len(listed) == 1 && listed[0].State == Ended
+	}, settleFor, 20*time.Millisecond, "the ended session is never listed as ended")
+	s.Equal(brief, value(listed[0].Instructions))
+
+	deviceListed := owner.querySessions(SessionQuery{}).Items
+	s.Require().Len(deviceListed, 1)
+	s.Nil(deviceListed[0].Instructions)
+}
+
 // query is a session query written as the JSON a caller sends.
 func query(filter map[string]any, sort ...SessionSort) SessionQuery {
 	asked := SessionQuery{Sort: sort}

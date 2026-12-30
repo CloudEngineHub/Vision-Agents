@@ -285,7 +285,7 @@ type Session struct {
 	ForkedFrom         *string                  `json:"forked_from,omitempty" doc:"The ID of the session that this session continues from. It is absent for a new session."`
 	Id                 string                   `json:"id"`
 	Incognito          *bool                    `json:"incognito,omitempty" doc:"If true, the router records nothing about the session."`
-	Instructions       *string                  `json:"instructions,omitempty" doc:"The instructions of the agent: the instructions of the session or of its config. Only a server-side caller gets it."`
+	Instructions       *string                  `json:"instructions,omitempty" doc:"The instructions of the agent: the session or config instructions while running, or the recorded call prompt after it ends. Only a server-side caller gets it."`
 	LastResponseAt     *time.Time               `json:"last_response_at,omitempty" doc:"The time of the last answer of the agent. Use it to sort conversations by recent use."`
 	Llm                *string                  `json:"llm,omitempty" doc:"The provider and model that receive each LLM request first, as provider/model. A different model can respond to a request, for example after an error."`
 	MaxDurationSeconds *int                     `json:"max_duration_seconds,omitempty" doc:"The maximum duration of a voice call on this session in seconds, or 0 for unlimited. It is absent on a text-only session when neither the session nor its agent config set one."`
@@ -302,7 +302,7 @@ type Session struct {
 	Sts                *string                  `json:"sts,omitempty" doc:"The provider and model of a speech-to-speech conversation, after routing selects one."`
 	Stt                *string                  `json:"stt,omitempty" doc:"The provider and model of the transcriber, after the agent first hears a person."`
 	Subagent           *string                  `json:"subagent,omitempty" doc:"The provider and model of the subagent."`
-	Summary            *string                  `json:"summary,omitempty" doc:"A summary of the conversation from a model. The router writes it a few seconds after the conversation ends. A session with no speech has no summary. Only a server-side caller gets it."`
+	Summary            *string                  `json:"summary,omitempty" doc:"A model summary of the conversation, returned by getSession for server-side callers. If an ended session has no review summary, getSession uses description."`
 	Team               *string                  `json:"team,omitempty" doc:"The team that the usage of the session counts against. It is the team of the token. If the token has no team, it is the team of the request. If the request has no team, it is the team tag of the agent config. It is absent if the session counts against no team."`
 	Text               *bool                    `json:"text,omitempty" doc:"If true, the conversation is in text, with no call."`
 	Title              *string                  `json:"title,omitempty"`

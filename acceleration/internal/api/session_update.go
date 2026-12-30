@@ -115,7 +115,7 @@ func (s *Server) updateSession(ctx context.Context, request *updateSessionReques
 		if err != nil {
 			return nil, err
 		}
-		return &sessionResponse{Body: renderStoredSession(row, call)}, nil
+		return &sessionResponse{Body: renderStoredSession(ctx, row, call)}, nil
 	}
 
 	live := found.Live

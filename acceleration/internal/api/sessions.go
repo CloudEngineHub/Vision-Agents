@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -238,7 +239,7 @@ func (s *Server) getSessionTokens(ctx context.Context, request *getSessionTokens
 // A user's conversation that is running is the user's to read (canReadSession). Once it has
 // ended, a backend reads it from its row whoever it names (storedOrLiveSession), so one that
 // ended and is still held here is answered too rather than as no session at all. It is rendered
-// from what is held, which says more than the row (instructions, the resolved models).
+// from what is held, which says more than the row (the resolved models).
 func (s *Server) getSession(ctx context.Context, request *getSessionRequest) (*getSessionResponse, error) {
 	found, failure := s.storedOrLiveSession(ctx, request.Id)
 	if failure == nil && found.Live != nil && !canReadSession(ctx, found.Live.Spec()) &&
@@ -249,16 +250,22 @@ func (s *Server) getSession(ctx context.Context, request *getSessionRequest) (*g
 		return nil, failure
 	}
 
-	var rendered Session
+	var (
+		rendered Session
+		call     store.Call
+		hasCall  bool
+	)
 	if found.Live != nil {
 		rendered = renderSession(ctx, found.Live)
 		rendered.PinnedAt = s.livePinnedAt(ctx, found.Live)
 	} else {
-		call, err := s.latestCall(ctx, *found.Stored)
+		var err error
+		call, err = s.latestCall(ctx, *found.Stored)
 		if err != nil {
 			return nil, err
 		}
-		rendered = renderStoredSession(*found.Stored, call)
+		hasCall = true
+		rendered = renderStoredSession(ctx, *found.Stored, call)
 	}
 	if !KindFrom(ctx).IsServer() || s.store == nil || value(rendered.Incognito) {
 		return &getSessionResponse{Body: rendered}, nil
@@ -276,13 +283,16 @@ func (s *Server) getSession(ctx context.Context, request *getSessionRequest) (*g
 	// The row's owner wins over the held spec's, as mergeStored says, and a backend has read the
 	// row by now. A device reaches a held session only as the spec's owner.
 	rendered.OwnerUserId = optional(row.UserID)
-	call, err := s.latestCall(ctx, *row)
-	if err != nil {
-		s.logger.Warn("could not read a session's latest call", "session", request.Id, "error", err)
-		return &getSessionResponse{Body: rendered}, nil
+	if !hasCall {
+		var err error
+		call, err = s.latestCall(ctx, *row)
+		if err != nil {
+			s.logger.Warn("could not read a session's latest call", "session", request.Id, "error", err)
+			return &getSessionResponse{Body: rendered}, nil
+		}
 	}
-	if call.Summary != "" {
-		rendered.Summary = &call.Summary
+	if summary := endedSessionSummary(rendered.State, call.Summary, cmp.Or(value(rendered.Description), row.Description)); summary != "" {
+		rendered.Summary = &summary
 	}
 	if call.ReviewNotes != "" {
 		rendered.ReviewNotes = &call.ReviewNotes
@@ -292,6 +302,19 @@ func (s *Server) getSession(ctx context.Context, request *getSessionRequest) (*g
 	s.attachUsage(ctx, OwnerFrom(ctx).CustomerID, sessionSpan(*row), &record)
 	rendered.Usage = record.Usage
 	return &getSessionResponse{Body: rendered}, nil
+}
+
+// endedSessionSummary picks the summary a server-side caller gets for a session, preferring the
+// review summary and falling back to the conversation description once the session has ended when
+// no review summary is present.
+func endedSessionSummary(state SessionState, callSummary, description string) string {
+	if callSummary != "" {
+		return callSummary
+	}
+	if state == Ended {
+		return description
+	}
+	return ""
 }
 
 // callOutcome is how the call placed for a session ended, nil when none was placed.
@@ -1157,7 +1180,7 @@ func renderSessions(ctx context.Context, found []session.Found, calls map[string
 			}
 			listed = append(listed, rendered)
 		case one.Stored != nil:
-			listed = append(listed, renderStoredSession(*one.Stored, calls[one.Stored.ID]))
+			listed = append(listed, renderStoredSession(ctx, *one.Stored, calls[one.Stored.ID]))
 		}
 	}
 	return listed
@@ -1186,7 +1209,7 @@ func renderSession(ctx context.Context, found *session.Session) Session {
 // The resolved models are absent rather than guessed. The row carries what the session was
 // asked to use, not what routing picked on each turn, and reporting the request as though it
 // were the answer would have a caller reading a failover that happened as a model that ran.
-func renderStoredSession(row store.AgentSession, call store.Call) Session {
+func renderStoredSession(ctx context.Context, row store.AgentSession, call store.Call) Session {
 	rendered := Session{
 		Id:        row.ID,
 		CallId:    call.CallID,
@@ -1207,6 +1230,9 @@ func renderStoredSession(row store.AgentSession, call store.Call) Session {
 	}
 	if row.ConversationID != "" {
 		rendered.ConversationId = &row.ConversationID
+	}
+	if ServerSideFrom(ctx) && call.Instructions != "" {
+		rendered.Instructions = &call.Instructions
 	}
 	mergeStored(&rendered, &row)
 	return rendered
@@ -1505,7 +1531,7 @@ func (s *Server) registerSessions(route *apirouting.Router) {
 		OperationID: "getSession",
 		Summary:     "Get a session",
 		Description: "Returns the session, also after it ends. A server-side caller also gets the summary, " +
-			"the review and the usage, and the instructions of a running session. " +
+			"the review, the usage and the instructions. " +
 			"For a session of another caller, the response is a 404. " +
 			"A client device can call it.",
 		Extensions: map[string]any{clientAccessibleExtension: true},

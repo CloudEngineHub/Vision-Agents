@@ -843,7 +843,7 @@ func (s *InboundSuite) TestAWrittenMessageIsHandedToTheAgentAsStreamChatStoredIt
 
 	s.Equal(thread.ChannelID+"-m-1", message.ID)
 	s.Equal("what is this?", message.Text)
-	s.Equal(AuthorUserID(s.customer, "fake_line", "T0000TEAM", "U0000ALICE"), message.Author)
+	s.Equal(store.ChannelAuthorUserID(s.customer, "fake_line", "T0000TEAM", "U0000ALICE"), message.Author)
 	s.Require().Len(message.Attachments, 1)
 	s.Equal("https://cdn.example/a.jpg", *message.Attachments[0].ImageUrl)
 	s.Require().Eventually(func() bool { return s.row(thread, "m-1").State == store.ChannelInboundDone }, 5*time.Second, 10*time.Millisecond)
@@ -876,7 +876,7 @@ func (s *InboundSuite) TestAMessageStreamChatAlreadyHoldsIsHandedToTheAgentFromI
 
 	s.Equal(id, message.ID)
 	s.Equal("hello", message.Text)
-	s.Equal(AuthorUserID(s.customer, "fake_line", "T0000TEAM", "U0000ALICE"), message.Author)
+	s.Equal(store.ChannelAuthorUserID(s.customer, "fake_line", "T0000TEAM", "U0000ALICE"), message.Author)
 	s.Require().Len(message.Attachments, 1, "the photo goes with it, so a photo alone is still answered")
 	s.Equal("https://cdn.example/a.jpg", *message.Attachments[0].ImageUrl)
 	s.Require().Eventually(func() bool { return s.row(thread, "m-1").State == store.ChannelInboundDone }, 5*time.Second, 10*time.Millisecond)
@@ -936,7 +936,7 @@ func (s *InboundSuite) TestAMessageStreamChatBouncesIsNotHandedToTheAgent() {
 	s.queue(thread, "m-1", "hello", nil)
 	s.answerWith("/"+thread.ChannelID+"/message", http.StatusCreated,
 		`{"message":{"id":"`+id+`","type":"error","text":"Message was blocked by moderation policies","user":{"id":"`+
-			AuthorUserID(s.customer, "fake_line", "T0000TEAM", "U0000ALICE")+`"}},"duration":"1ms"}`)
+			store.ChannelAuthorUserID(s.customer, "fake_line", "T0000TEAM", "U0000ALICE")+`"}},"duration":"1ms"}`)
 	handed := s.handedTo(nil)
 
 	s.Require().Eventually(func() bool { return s.row(thread, "m-1").State == store.ChannelInboundDone }, 5*time.Second, 10*time.Millisecond)
@@ -1100,10 +1100,10 @@ func (p *failsOnce) Enqueue(ctx context.Context, event eventforward.Event) error
 func (s *InboundSuite) newBridge(options *Options) *Bridge {
 	all := Options{
 		Store: s.store, Stream: s.stream, Transports: s.transports, Resolver: s.resolver,
-		Logger: slog.New(slog.NewTextHandler(s.logs, nil)), InboundPoll: 10 * time.Millisecond,
+		Logger: slog.New(slog.NewTextHandler(s.logs, nil)), InboundPoll: 10 * time.Millisecond, ChatBridge: true,
 	}
 	if options != nil {
-		all.InboundRetries, all.Unhandled = options.InboundRetries, options.Unhandled
+		all.InboundRetries, all.Unhandled, all.Tasks = options.InboundRetries, options.Unhandled, options.Tasks
 	}
 	bridge, err := New(all)
 	s.Require().NoError(err)
@@ -1251,7 +1251,7 @@ func (s *InboundSuite) writes(channelID string) int {
 
 // writeAhead stores a message in thread's channel under id, as an earlier attempt did.
 func (s *InboundSuite) writeAhead(thread store.ChannelThread, id, text string) {
-	author := AuthorUserID(thread.CustomerID, thread.ConnectorID, thread.ProviderUnitID, "U0000ALICE")
+	author := store.ChannelAuthorUserID(thread.CustomerID, thread.ConnectorID, thread.ProviderUnitID, "U0000ALICE")
 	_, err := s.chat.Client.UpdateUsers(s.ctx, &getstream.UpdateUsersRequest{Users: map[string]getstream.UserRequest{author: {ID: author}}})
 	s.Require().NoError(err)
 	_, err = s.chat.Client.Chat().GetOrCreateChannel(s.ctx, chatlog.ChannelType, thread.ChannelID, &getstream.GetOrCreateChannelRequest{

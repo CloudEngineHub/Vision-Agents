@@ -35,7 +35,8 @@ const defaultInboundPoll = time.Second
 const inboundInFlight = 16
 
 // pruneEvery is how often a worker deletes the rows past their keep: a day for a written
-// message, 30 days for a given-up one (store.ChannelInbounds.Prune), so an hour late is nothing.
+// message, 30 days for a given-up one (store.ChannelInbounds.Prune), 90 days for an idle thread
+// and 30 days for a line's delivery. A prune an hour late changes nothing.
 // A choice.
 const pruneEvery = time.Hour
 
@@ -161,8 +162,9 @@ func (b *Bridge) writeDue(ctx context.Context) (wait time.Duration, again bool) 
 	return min(max(time.Until(next), b.inboundPoll), inboundLease), true
 }
 
-// prune deletes the rows past their keep, once every pruneEvery. Only the worker's goroutine
-// calls it.
+// prune deletes the rows past their keep, once every pruneEvery: the inbound messages and, where
+// ChatBridge runs, the idle threads, the lines' deliveries and link code counts, and the sent
+// staff messages, which no other worker prunes. Only the worker's goroutine calls it.
 func (b *Bridge) prune(ctx context.Context) {
 	if time.Since(b.pruned) < pruneEvery {
 		return
@@ -170,6 +172,23 @@ func (b *Bridge) prune(ctx context.Context) {
 	b.pruned = time.Now()
 	if _, err := b.store.ChannelInbounds.Prune(ctx, b.pruned); err != nil && ctx.Err() == nil {
 		b.logger.Error("could not delete the inbound messages past their keep", "error", err)
+	}
+	// Why: the rows below are pruned only where ChatBridge runs, so a deployment without it keeps
+	// its threads and their episodes as it did before.
+	if !b.chatBridge {
+		return
+	}
+	if _, err := b.store.ChannelThreads.Prune(ctx, b.pruned); err != nil && ctx.Err() == nil {
+		b.logger.Error("could not delete the idle threads", "error", err)
+	}
+	if _, err := b.store.ChannelDeliveries.Prune(ctx, b.pruned); err != nil && ctx.Err() == nil {
+		b.logger.Error("could not delete the line deliveries past their keep", "error", err)
+	}
+	if _, err := b.store.ChannelLinkFailures.Prune(ctx, b.pruned); err != nil && ctx.Err() == nil {
+		b.logger.Error("could not delete the link code counts past their keep", "error", err)
+	}
+	if _, err := b.store.BridgeMessages.Prune(ctx, b.pruned); err != nil && ctx.Err() == nil {
+		b.logger.Error("could not delete the sent staff messages past their keep", "error", err)
 	}
 }
 
@@ -312,6 +331,7 @@ func (b *Bridge) writeQueued(ctx context.Context, message store.ChannelInbound) 
 		return err
 	}
 	log.Info("an inbound message is written into its thread channel", "message", id)
+	b.reopenWindow(ctx, thread, log)
 	if err := b.cards.Write(ctx, opened); err != nil && !conversation.AlreadyWritten(err) {
 		log.Error("could not write the episode card of a thread", "error", err)
 	}

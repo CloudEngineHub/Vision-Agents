@@ -91,3 +91,24 @@ func (s *StoreSuite) TestDeliverySeenQueryBudgets() {
 		s.True(first)
 	}), "First")
 }
+
+// Catches a prune that forgets a ChatBridge delivery after a day, as it does every other scope.
+func (s *StoreSuite) TestAChatBridgeDeliveryIsRememberedForThreeDaysAndNoLonger() {
+	_, err := s.store.GlobalDB().ExecContext(s.ctx, "INSERT INTO deliveries_seen (scope, key, seen_at) VALUES (?, ?, ?), (?, ?, ?), (?, ?, ?)",
+		DeliveryScopeChatBridge, "kept", time.Now().Add(-chatBridgeDeliveryKeptFor+time.Minute),
+		DeliveryScopeChatBridge, "expired", time.Now().Add(-chatBridgeDeliveryKeptFor-time.Minute),
+		DeliveryScopeHook, "two-days", time.Now().Add(-2*24*time.Hour))
+	s.Require().NoError(err)
+	s.store.DeliveriesSeen.pruned.Store(0)
+
+	kept, err := s.store.DeliveriesSeen.First(s.ctx, DeliveryScopeChatBridge, "kept")
+	s.Require().NoError(err)
+	expired, err := s.store.DeliveriesSeen.First(s.ctx, DeliveryScopeChatBridge, "expired")
+	s.Require().NoError(err)
+	hook, err := s.store.DeliveriesSeen.First(s.ctx, DeliveryScopeHook, "two-days")
+	s.Require().NoError(err)
+
+	s.False(kept)
+	s.True(expired)
+	s.True(hook)
+}

@@ -169,6 +169,9 @@ func (b *Bridge) keyword(ctx context.Context, thread store.ChannelThread, queued
 	if err != nil {
 		return false, err
 	}
+	if stop || start {
+		b.announceOptOuts(ctx, thread)
+	}
 	if group && !stop {
 		muted, err = b.silenced(ctx, thread)
 		if err != nil {

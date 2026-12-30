@@ -339,7 +339,7 @@ func (s *LinqChannelSuite) TestAStopInIMessageIsConfirmedAndKeepsTheAgentAwayUnt
 
 	s.Require().Equal(http.StatusOK, s.deliver(s.received(chat, s.line, person, "Hi, are you there?"), time.Now()))
 	s.settled()
-	s.Never(func() bool { return len(s.chat.Stored(channel)) > 0 || len(s.linq.sent()) > 1 }, dropped, 20*time.Millisecond)
+	s.Never(func() bool { return len(s.personal(channel)) > 0 || len(s.linq.sent()) > 1 }, dropped, 20*time.Millisecond)
 
 	s.Require().Equal(http.StatusOK, s.deliver(s.received(chat, s.line, person, "START"), time.Now()))
 	s.Equal(telnyxStarted, s.took(2)[1].text)
@@ -579,9 +579,9 @@ func (s *LinqChannelSuite) nothingLinked() {
 // written waits until a channel holds count messages, written off the request, and returns
 // them.
 func (s *LinqChannelSuite) written(channel string, count int) []map[string]any {
-	s.Require().Eventually(func() bool { return len(s.chat.Stored(channel)) >= count }, settleFor, 10*time.Millisecond,
-		"%s holds %d messages, not %d", channel, len(s.chat.Stored(channel)), count)
-	return s.chat.Stored(channel)
+	s.Require().Eventually(func() bool { return len(s.personal(channel)) >= count }, settleFor, 10*time.Millisecond,
+		"%s holds %d messages, not %d", channel, len(s.personal(channel)), count)
+	return s.personal(channel)
 }
 
 // streamDelivers delivers the message.new Stream Chat sends for the index-th message of a

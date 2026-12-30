@@ -13,8 +13,6 @@ package channelbridge
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -71,7 +69,7 @@ type Written struct {
 	// ID is its Stream message id, which its turn is claimed by.
 	ID   string
 	Text string
-	// Author is the Stream user the person writes as (AuthorUserID).
+	// Author is the Stream user the person writes as (store.ChannelAuthorUserID).
 	Author      string
 	Attachments []getstream.Attachment
 	// bounced is a message Stream Chat answered with type "error", as a moderation block does:
@@ -122,9 +120,9 @@ const defaultQueueTimeout = 10 * time.Second
 // none of them itself (keywords.go).
 var episodeSources = map[string]episodeSource{
 	"slack_bot": {source: store.EpisodeSlack, person: omnichannel.SlackUser},
-	"linq":      {source: store.EpisodeIMessage, person: byNumber, optOuts: dlc.IMessage, chats: true, oneToOne: LinqOneToOne},
-	"telnyx":    {source: store.EpisodeSMS, person: byNumber, optOuts: dlc.SMS, answered: telnyxAnswered},
-	"whatsapp":  {source: store.EpisodeWhatsApp, person: byWhatsAppNumber, optOuts: dlc.WhatsApp, recipient: whatsAppNumber, window: whatsAppWindow, tap: whatsAppTap},
+	"linq":      {source: store.EpisodeIMessage, label: "iMessage", person: byNumber, optOuts: dlc.IMessage, chats: true, oneToOne: LinqOneToOne},
+	"telnyx":    {source: store.EpisodeSMS, label: "SMS", person: byNumber, optOuts: dlc.SMS, answered: telnyxAnswered},
+	"whatsapp":  {source: store.EpisodeWhatsApp, label: "WhatsApp", person: byWhatsAppNumber, optOuts: dlc.WhatsApp, recipient: whatsAppNumber, window: whatsAppWindow, tap: whatsAppTap},
 }
 
 // LinqOneToOne is whether a Linq event's chat is one person's: data.chat.is_group false, as the
@@ -152,6 +150,8 @@ const whatsAppWindow = 24 * time.Hour
 // episodeSource is one connector's card source and the person its message's author is.
 type episodeSource struct {
 	source string
+	// label names the channel to staff in a notice (notice.go), such as WhatsApp.
+	label  string
 	person func(providerUnitID, authorID string) (omnichannel.Person, error)
 	// optOuts is the opt-out channel (dlc.OptOutChannels) whose carrier keywords the bridge
 	// answers before the agent and whose opted-out people it neither hands to the agent nor
@@ -252,8 +252,13 @@ type Options struct {
 	Unhandled publish.Enqueuer[eventforward.Event]
 	// Tasks enqueues outbound reply deliveries on the shared async runtime. When nil,
 	// Reply falls back to an untracked local goroutine (legacy tests).
-	Tasks  tasks.Manager
-	Logger *slog.Logger
+	Tasks tasks.Manager
+	// ChatBridge is set when the deployment is bridged to Chat (chat.bridge_callers, on every
+	// process, also one that serves no ChatBridge itself). Only then are
+	// WhatsApp statuses read, notices written into thread channels for staff, and the bridge's
+	// rows pruned. Without it the bridge behaves as it did before ChatBridge.
+	ChatBridge bool
+	Logger     *slog.Logger
 }
 
 // defaultRetryBackoff is a choice, not a vendor's figure: three more sends within about 45 s,
@@ -278,6 +283,8 @@ type Bridge struct {
 	gate    *dlc.Gate
 	tasks   tasks.Manager
 	logger  *slog.Logger
+	// chatBridge is Options.ChatBridge.
+	chatBridge bool
 
 	// inboundRetries, inboundPoll and unanswered are the worker's (Options).
 	inboundRetries []time.Duration
@@ -363,6 +370,7 @@ func New(options Options) (*Bridge, error) {
 		retries:    retries,
 		gate:       options.Gate,
 		tasks:      options.Tasks,
+		chatBridge: options.ChatBridge,
 		logger:     logger,
 		held:       map[string]chan conversation.FinishedReply{},
 
@@ -611,27 +619,17 @@ func (b *Bridge) Reply(reply conversation.FinishedReply) {
 		defer b.replying.Add(-1)
 		// A reply that is refused on purpose is not a failure to log: the person opted out
 		// (refusesReply), the window is closed, or the thread is gone.
-		if err := b.reply(context.Background(), reply); err != nil && !errors.Is(err, ErrOptedOut) && !errors.Is(err, ErrHeldBack) &&
-			!errors.Is(err, dlc.ErrUnpaid) && !errors.Is(err, store.ErrNoChannelThread) && !errors.Is(err, ErrOutsideWindow) {
+		if err := b.reply(context.Background(), reply); err != nil && !heldBack(err) {
 			b.logger.Error("could not send a reply to its external thread", "conversation", reply.CID, "error", err)
 		}
 	}()
 }
 
-// SendAsyncReply handles a channelbridge:send_reply async task. Permanent policy/thread
-// refusals are treated as terminal no-ops; provider 4xx refusals and non-retryable failures
-// are marked SkipRetry so they are never repeated.
+// SendAsyncReply handles the channelbridge:send_reply task. A reply held back on purpose ends the
+// task without an error, and one the provider refused or one whose claim is still held is never
+// retried (taskOutcome).
 func (b *Bridge) SendAsyncReply(ctx context.Context, reply conversation.FinishedReply) error {
-	err := b.reply(ctx, reply)
-	if err == nil || errors.Is(err, ErrOptedOut) || errors.Is(err, ErrHeldBack) ||
-		errors.Is(err, dlc.ErrUnpaid) || errors.Is(err, store.ErrNoChannelThread) || errors.Is(err, ErrOutsideWindow) {
-		return nil
-	}
-	var again retryable
-	if !errors.As(err, &again) {
-		return tasks.SkipRetry(err)
-	}
-	return err
+	return taskOutcome(b.reply(ctx, reply))
 }
 
 // Replying is how many replies Reply is still sending. A test waits until it is zero, so no
@@ -677,9 +675,31 @@ func (b *Bridge) reply(parent context.Context, reply conversation.FinishedReply)
 	if thread.CustomerID != reply.Customer {
 		return stack.Wrap(fmt.Errorf("channelbridge: %s is another customer's thread channel", reply.CID))
 	}
+	text := withFiles(reply.Text, reply.Files)
+	return b.outbound(parent, thread, reply.MessageID, func(ctx context.Context, out outlet) error {
+		return b.send(ctx, thread, out, text)
+	})
+}
+
+// outbound sends one message to a thread's external thread with send, which posts it through out.
+// It holds the message back when the person opted out (refusesReply) or the reply window is closed.
+// It claims the message by its Stream Chat id, so a message handed over again is sent once, and it
+// sends again after a failure that a later send can get past. A message that was not sent is
+// unclaimed again. A message the provider answered with a 2xx the bridge cannot read keeps the
+// claim, since the provider may have posted it.
+func (b *Bridge) outbound(parent context.Context, thread store.ChannelThread, messageID string, send func(context.Context, outlet) error) error {
+	ctx, cancel := context.WithTimeout(parent, sendTimeout)
+	defer cancel()
 	// Nothing follows an opt-out's confirmation (keywords.go), not even a reply the agent
 	// was writing when the person texted STOP; nor a reply past the sandbox's daily limit.
 	if err := b.refusesReply(ctx, thread); err != nil {
+		refusedReply(err)
+		b.announceRefusal(ctx, thread, err)
+		// The gate logs the other refusals where it finds them.
+		if errors.Is(err, ErrOptedOut) {
+			b.logger.Info("dropped a reply to a thread whose person opted out", "connector", thread.ConnectorID,
+				"app_id", thread.CustomerID, "connection", thread.ConnectionID, "channel", thread.ChannelID)
+		}
 		return err
 	}
 	out, err := b.connectionOf(ctx, thread)
@@ -692,30 +712,31 @@ func (b *Bridge) reply(parent context.Context, reply conversation.FinishedReply)
 	if windowClosed(thread, out.resolved) {
 		b.logger.Info("dropped a reply past the reply window of its thread", "connector", thread.ConnectorID,
 			"app_id", thread.CustomerID, "connection", thread.ConnectionID, "channel", thread.ChannelID)
+		refusedReply(ErrOutsideWindow)
+		b.announceRefusal(ctx, thread, ErrOutsideWindow)
 		return stack.Wrap(ErrOutsideWindow)
 	}
-	text := withFiles(reply.Text, reply.Files)
-	fresh, err := b.store.ChannelThreadMessages.Claim(ctx, thread.ChannelID, store.ClaimReply, reply.MessageID)
+	fresh, err := b.store.ChannelThreadMessages.Claim(ctx, thread.ChannelID, store.ClaimReply, messageID)
 	if err != nil || !fresh {
 		return err
 	}
 	for attempt := 0; ; attempt++ {
 		sending, done := context.WithTimeout(parent, sendTimeout)
-		err = b.send(sending, thread, out, text)
+		err = send(sending, out)
 		done()
 		if err == nil {
 			b.sent(thread)
 			return nil
 		}
+		var unread unreadAnswer
+		if errors.As(err, &unread) {
+			// The provider may have posted it, so the claim stays and no later hand-off posts it
+			// twice. Reply logs it.
+			return claimKept{err: err, posted: true}
+		}
 		var again retryable
 		if !errors.As(err, &again) {
-			var refused refusal
-			if !errors.As(err, &refused) {
-				// Neither refused nor failed in a way a later send gets past, such as a 2xx
-				// answer the bridge cannot read: the provider may have posted it, so the claim
-				// stays and no later hand-off posts it twice. Reply logs it.
-				return err
-			}
+			// Refused, or failed before its request left: nothing was posted.
 			break
 		}
 		if attempt == len(b.retries) {
@@ -742,11 +763,29 @@ func (b *Bridge) reply(parent context.Context, reply conversation.FinishedReply)
 	// Not sent, so not claimed: whoever hands it over next sends it.
 	releasing, done := context.WithTimeout(context.WithoutCancel(parent), sendTimeout)
 	defer done()
-	if released := b.store.ChannelThreadMessages.ReleaseReply(releasing, thread.ChannelID, reply.MessageID); released != nil {
-		return errors.Join(err, released)
+	if released := b.store.ChannelThreadMessages.ReleaseReply(releasing, thread.ChannelID, messageID); released != nil {
+		return claimKept{err: errors.Join(err, released)}
 	}
 	return err
 }
+
+// claimKept is a failed send that still holds its claim, so a retry would skip the message and
+// count it sent. posted is true when the provider may have posted the message, and false when
+// releasing the claim failed.
+type claimKept struct {
+	err    error
+	posted bool
+}
+
+func (k claimKept) Error() string { return k.err.Error() }
+func (k claimKept) Unwrap() error { return k.err }
+
+// unreadAnswer is a send the provider answered with a 2xx the bridge cannot read: it may have
+// posted the message.
+type unreadAnswer struct{ err error }
+
+func (u unreadAnswer) Error() string { return u.err.Error() }
+func (u unreadAnswer) Unwrap() error { return u.err }
 
 // refusal is a send the provider answered and did not take: a non-2xx answer other than a 5xx
 // or a 429, or a 2xx whose body says it refused the reply (ReplyRule.Accepted). It posted
@@ -1057,7 +1096,7 @@ func (b *Bridge) openThread(ctx context.Context, thread store.ChannelThread, con
 	if err != nil {
 		return streamThread{}, err
 	}
-	author := AuthorUserID(thread.CustomerID, thread.ConnectorID, thread.ProviderUnitID, message.AuthorID)
+	author := store.ChannelAuthorUserID(thread.CustomerID, thread.ConnectorID, thread.ProviderUnitID, message.AuthorID)
 	name, agentName := message.AuthorID, config.Name
 	// The agent of a thread channel writes as a user of the channel's own id: the
 	// conversation held on the channel writes as support_agent_id. The message hook finds
@@ -1249,7 +1288,7 @@ func (b *Bridge) send(ctx context.Context, thread store.ChannelThread, out outle
 	}
 	sent, err := resolved.Channel.Reply.Accepts(answer)
 	if err != nil {
-		return stack.Wrap(fmt.Errorf("channelbridge: %s answered a reply with a body it does not read: %w", connection.ConnectorID, err))
+		return unreadAnswer{stack.Wrap(fmt.Errorf("channelbridge: %s answered a reply with a body it does not read: %w", connection.ConnectorID, err))}
 	}
 	if !sent {
 		refused := stack.Wrap(fmt.Errorf("channelbridge: %s refused a reply in a %d answer%s", connection.ConnectorID, response.StatusCode, refusalCode(answer)))
@@ -1336,14 +1375,4 @@ func (b *Bridge) refused(ctx context.Context, ref core.ConnectionRef, scheme cor
 		b.logger.Error("could not mark a connection whose reply was refused", "connection", ref.ConnectionID, "error", err)
 	}
 	return outcome.Kind
-}
-
-// AuthorUserID is the Stream Chat user an external author writes as in a thread channel: one
-// for each customer, connector, provider unit and author id. It is a digest so that any
-// provider's ids fit the characters every Stream id here keeps to ([A-Za-z0-9_-]), and so
-// that one person in two customers' workspaces is two users, never one that two customers
-// write as. Who the person is across channels is the contact map's (T43), not this.
-func AuthorUserID(customerID, connectorID, providerUnitID, authorID string) string {
-	sum := sha256.Sum256([]byte(customerID + "\x00" + connectorID + "\x00" + providerUnitID + "\x00" + authorID))
-	return connectorID + "-" + hex.EncodeToString(sum[:16])
 }

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -54,25 +53,6 @@ func (s *BridgeSuite) TestOnlyAMessageLeftWithNothingIsNotWritten() {
 	} {
 		s.Equal(tc.nothing, nothingToWrite(tc.message, len(tc.files), tc.named), tc.name)
 	}
-}
-
-func (s *BridgeSuite) TestAnAuthorIsTheSameUserOnEveryMessage() {
-	s.Equal(AuthorUserID("acme", "slack_bot", "T0000TEAM", "U0000ALICE"), AuthorUserID("acme", "slack_bot", "T0000TEAM", "U0000ALICE"))
-}
-
-// One Slack workspace can install two customers' apps; its person is a user of each, never
-// one user both customers write as.
-func (s *BridgeSuite) TestTheSamePersonForAnotherCustomerIsAnotherUser() {
-	s.NotEqual(AuthorUserID("acme", "slack_bot", "T0000TEAM", "U0000ALICE"), AuthorUserID("globex", "slack_bot", "T0000TEAM", "U0000ALICE"))
-}
-
-func (s *BridgeSuite) TestPartsThatJoinAlikeAreStillTwoUsers() {
-	s.NotEqual(AuthorUserID("acme", "slack_bot", "T0", "0U"), AuthorUserID("acme", "slack_bot", "T00", "U"))
-}
-
-// A phone number's "+" or any provider's id stays out of the user id.
-func (s *BridgeSuite) TestAnAuthorUserIDKeepsToLettersDigitsUnderscoreAndHyphen() {
-	s.Regexp(regexp.MustCompile(`^[A-Za-z0-9_-]+$`), AuthorUserID("acme", "linq", "+12025550100", "+12025550199"))
 }
 
 // A Linq chat is one person's when its event says is_group false, as the 2026-02-03 payload

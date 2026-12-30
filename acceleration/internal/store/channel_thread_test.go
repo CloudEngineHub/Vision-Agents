@@ -201,3 +201,63 @@ func (s *StoreSuite) TestChannelThreadQueryBudgets() {
 		s.Equal("U0000ADA", starter)
 	}), "Starter")
 }
+
+func (s *StoreSuite) TestAThreadIsFoundByItsKey() {
+	_, err := s.store.ChannelThreads.Link(s.ctx, thread("thread-one", "C0000CHAN:1"))
+	s.Require().NoError(err)
+
+	found, err := s.store.ChannelThreads.GetByKey(s.ctx, "acme-app", ChannelThreadKey{ConnectorID: "acme", ProviderUnitID: "T0000TEAM", ThreadKey: "C0000CHAN:1"})
+	s.Require().NoError(err)
+	s.Equal("thread-one", found.ChannelID)
+	_, err = s.store.ChannelThreads.GetByKey(s.ctx, "other-app", ChannelThreadKey{ConnectorID: "acme", ProviderUnitID: "T0000TEAM", ThreadKey: "C0000CHAN:1"})
+	s.ErrorIs(err, ErrNoChannelThread, "another customer's thread")
+}
+
+// Notices are set only on the count they were read at, so of two writers that read the same
+// count, the second learns another announced first.
+func (s *StoreSuite) TestNoticesAreSetOnlyOnTheCountTheyWereReadAt() {
+	_, err := s.store.ChannelThreads.Link(s.ctx, thread("thread-one", "C0000CHAN:1"))
+	s.Require().NoError(err)
+
+	set, err := s.store.ChannelThreads.SetNotices(s.ctx, "thread-one", 0, 1)
+	s.Require().NoError(err)
+	s.True(set)
+	set, err = s.store.ChannelThreads.SetNotices(s.ctx, "thread-one", 0, 3)
+	s.Require().NoError(err)
+	s.False(set, "the count moved on")
+
+	found, err := s.store.ChannelThreads.Get(s.ctx, "thread-one")
+	s.Require().NoError(err)
+	s.Equal(int16(1), found.Notices)
+	s.Equal(int64(1), found.NoticeSeq)
+}
+
+// A person's threads are those with their thread key on every line of the connector, not
+// another connector's or another customer's.
+func (s *StoreSuite) TestThreadsByThreadKeyCoverEveryLine() {
+	first := thread("thread-one", "15550001")
+	second := thread("thread-two", "15550001")
+	second.ProviderUnitID = "T0000OTHER"
+	other := thread("thread-three", "15550001")
+	other.ConnectorID = "another"
+	elsewhere := thread("thread-four", "15550001")
+	elsewhere.CustomerID = "other-app"
+	for _, linked := range []*ChannelThread{first, second, other, elsewhere} {
+		_, err := s.store.ChannelThreads.Link(s.ctx, linked)
+		s.Require().NoError(err)
+	}
+
+	var threads []ChannelThread
+	queries := s.countQueries(func() {
+		var err error
+		threads, err = s.store.ChannelThreads.ByThreadKey(s.ctx, "acme-app", "acme", "15550001")
+		s.Require().NoError(err)
+	})
+
+	s.Equal(1, queries)
+	var channels []string
+	for _, found := range threads {
+		channels = append(channels, found.ChannelID)
+	}
+	s.ElementsMatch([]string{"thread-one", "thread-two"}, channels)
+}

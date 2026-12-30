@@ -183,3 +183,23 @@ func (s *SlackChannelSuite) turns(channel string) int {
 		"SELECT count(*) FROM channel_thread_messages WHERE channel_id = ? AND kind = ?", channel, store.ClaimTurn).Scan(&count))
 	return count
 }
+
+// Defect: a reply whose send failed before any request left the router, here on the read of the
+// connector's latest revision, kept its claim as one the provider may have posted, so no later
+// hand-off sent it. Its claim is released.
+func (s *SlackChannelSuite) TestAReplyThatFailedBeforeItsRequestLeftKeepsNoClaim() {
+	handOver := s.holdHandOffs()
+	channel := s.messaged("U0000ALICE", "is the build green?", "1759740000.000100", "")
+	// The turn reads the latest revision once before the send does.
+	s.failQueriesAfter(`ORDER BY "revision" DESC`, 1, 1)
+	handOver()
+
+	s.Require().Eventually(func() bool { return len(s.chat.Stored(channel)) == 2 }, settleFor, 10*time.Millisecond, "the reply is written")
+	s.settled()
+	s.turnsEnded() // the send runs off the turn; its claim and release are done
+	s.Empty(s.slack.Posts())
+	stored := s.chat.Stored(channel)
+	fresh, err := s.store.ChannelThreadMessages.Claim(context.Background(), channel, store.ClaimReply, stored[1]["id"].(string))
+	s.Require().NoError(err)
+	s.True(fresh, "the reply is not claimed")
+}

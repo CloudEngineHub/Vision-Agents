@@ -225,7 +225,7 @@ func (s *TelnyxChannelSuite) TestStopKeepsTheAgentAwayUntilStart() {
 	s.Require().Equal(http.StatusOK, s.deliver(s.received(s.line, person, "Hi, are you there?"), time.Now()))
 
 	s.settled()
-	s.Never(func() bool { return len(s.chat.Stored(channel)) > 0 || len(s.telnyx().sent()) > 1 }, dropped, 20*time.Millisecond)
+	s.Never(func() bool { return len(s.personal(channel)) > 0 || len(s.telnyx().sent()) > 1 }, dropped, 20*time.Millisecond)
 	s.Zero(s.episodes(), "a keyword opens no card")
 
 	s.Require().Equal(http.StatusOK, s.deliver(s.received(s.line, person, "start"), time.Now()))
@@ -246,7 +246,7 @@ func (s *TelnyxChannelSuite) TestHelpIsAnsweredWithoutTheAgent() {
 
 	s.Equal(telnyxMessage{from: s.line, to: person, text: telnyxHelp}, s.took(1)[0].withoutAuthorization())
 	channel := s.threadChannel(person)
-	s.Never(func() bool { return len(s.chat.Stored(channel)) > 0 || len(s.telnyx().sent()) > 1 }, dropped, 20*time.Millisecond)
+	s.Never(func() bool { return len(s.personal(channel)) > 0 || len(s.telnyx().sent()) > 1 }, dropped, 20*time.Millisecond)
 	s.Zero(s.liveOptOuts(person))
 }
 
@@ -507,7 +507,7 @@ func (s *TelnyxChannelSuite) TestKeywordsTelnyxAnsweredAreRecordedAndNotAnswered
 	s.Zero(s.liveOptOuts(person))
 
 	channel := s.threadChannel(person)
-	s.Never(func() bool { return len(s.chat.Stored(channel)) > 0 || len(s.telnyx().sent()) > 0 }, dropped, 20*time.Millisecond)
+	s.Never(func() bool { return len(s.personal(channel)) > 0 || len(s.telnyx().sent()) > 0 }, dropped, 20*time.Millisecond)
 	s.Zero(s.episodes(), "a keyword opens no card")
 }
 
@@ -668,9 +668,9 @@ func (s *telnyxLine) nothingLinked() {
 // written waits until a channel holds count messages, written off the request, and returns
 // them.
 func (s *telnyxLine) written(channel string, count int) []map[string]any {
-	s.Require().Eventually(func() bool { return len(s.chat.Stored(channel)) >= count }, settleFor, 10*time.Millisecond,
-		"%s holds %d messages, not %d", channel, len(s.chat.Stored(channel)), count)
-	return s.chat.Stored(channel)
+	s.Require().Eventually(func() bool { return len(s.personal(channel)) >= count }, settleFor, 10*time.Millisecond,
+		"%s holds %d messages, not %d", channel, len(s.personal(channel)), count)
+	return s.personal(channel)
 }
 
 // streamDelivers delivers the message.new Stream Chat sends for the index-th message of a

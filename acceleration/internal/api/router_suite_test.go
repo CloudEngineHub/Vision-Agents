@@ -1145,6 +1145,18 @@ func (s *RouterSuite) bridged(channel string) []map[string]any {
 	return written
 }
 
+// personal are a channel's stored messages but the system messages the bridge announces a
+// thread's state with (channelbridge notice.go): what people and the agent wrote.
+func (s *RouterSuite) personal(channel string) []map[string]any {
+	var written []map[string]any
+	for _, message := range s.chat.Stored(channel) {
+		if message["type"] != "system" {
+			written = append(written, message)
+		}
+	}
+	return written
+}
+
 // settled waits until the inbound worker is done with every message the test's customer
 // queued: none of its rows is queued any more. Deliver queues a message before it answers, so
 // what the worker records when it admits one (opt-outs, a chat's person and members) can be
@@ -1306,7 +1318,7 @@ func (s *RouterSuite) channelBridgeOptions(logger *slog.Logger) channelbridge.Op
 	s.Require().NoError(err)
 	options := channelbridge.Options{
 		Store: s.store, Stream: s.stream, Schemes: s.connectors.Schemes, Transports: transports, Resolver: s.resolver,
-		Gate: s.gate, Logger: logger,
+		Gate: s.gate, Logger: logger, ChatBridge: true,
 		// A reply sent again waits milliseconds here, not the production seconds; so does a
 		// queued inbound message written again, but for the last wait: a test that breaks the
 		// store and mends it once an attempt failed has half a second before the row is given up.

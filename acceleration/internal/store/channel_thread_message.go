@@ -72,6 +72,44 @@ func (r *ChannelThreadMessages) ReleaseReply(ctx context.Context, channelID, mes
 	return nil
 }
 
+// LatestInbound returns the provider's id of the newest inbound message of a thread channel
+// still claimed, or "" when none is.
+func (r *ChannelThreadMessages) LatestInbound(ctx context.Context, channelID string) (string, error) {
+	var ids []string
+	err := r.store.global.NewSelect().Model((*channelThreadMessage)(nil)).
+		Column("message_id").
+		Where("channel_id = ? AND kind = ?", channelID, ClaimInbound).
+		OrderExpr("created_at DESC").
+		Limit(1).
+		Scan(ctx, &ids)
+	if err != nil {
+		return "", stack.Wrap(fmt.Errorf("store: latest inbound channel thread message: %w", err))
+	}
+	if len(ids) == 0 {
+		return "", nil
+	}
+	return ids[0], nil
+}
+
+// InboundByDigest returns the provider's id of an inbound message of a thread channel still
+// claimed whose SHA-256, in hex, is digest, or "" when none is.
+func (r *ChannelThreadMessages) InboundByDigest(ctx context.Context, channelID, digest string) (string, error) {
+	var ids []string
+	err := r.store.global.NewSelect().Model((*channelThreadMessage)(nil)).
+		Column("message_id").
+		Where("channel_id = ? AND kind = ?", channelID, ClaimInbound).
+		Where("encode(sha256(convert_to(message_id, 'UTF8')), 'hex') = ?", digest).
+		Limit(1).
+		Scan(ctx, &ids)
+	if err != nil {
+		return "", stack.Wrap(fmt.Errorf("store: inbound channel thread message by digest: %w", err))
+	}
+	if len(ids) == 0 {
+		return "", nil
+	}
+	return ids[0], nil
+}
+
 // claimChannelThreadMessage is ChannelThreadMessages.Claim on db, the store's or a
 // transaction's.
 func claimChannelThreadMessage(ctx context.Context, db bun.IDB, channelID, kind, messageID string) (bool, error) {

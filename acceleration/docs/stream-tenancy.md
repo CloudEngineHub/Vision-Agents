@@ -20,6 +20,9 @@ The router holds no customer's secret. The gateway in front (`stream-accelerate`
 | `stream.mint_url` | `ROUTER_STREAM_MINT_URL` | empty | App mode only. The gateway's internal mint endpoint |
 | `stream.mint_token` | `ROUTER_STREAM_MINT_TOKEN` | empty | App mode only. The bearer that endpoint expects |
 | `chat.inbound_keys` | `ROUTER_CHAT_INBOUND_KEYS` | empty | The ed25519 public keys (standard base64 of 32 bytes, comma-separated, at most two while Stream rotates) that Stream Chat signs its delivery of agent-channel messages to `POST /v1/chat/internal/messages` with. Empty answers that endpoint 404. It queues each message in Postgres; without Postgres it answers 503 |
+| `chat.bridge_addr` | `ROUTER_CHAT_BRIDGE_ADDR` | empty | Where ChatBridge (protocol `bridge/v1`) is served as h2c, behind the mTLS load balancer. Empty serves none. Needs Postgres, Redis, `async.backend=asynq`, connectors, `chat.bridge_callers` and `chat.bridge_peers` |
+| `chat.bridge_callers` | `ROUTER_CHAT_BRIDGE_CALLERS` | empty | The SPIFFE ids of the Chat shards that may call ChatBridge (comma-separated). Set on every process of a bridged deployment, workers included: it is what turns the bridge's statuses, notices and prunes on |
+| `chat.bridge_peers` | `ROUTER_CHAT_BRIDGE_PEERS` | empty | The CIDR ranges (or addresses) of the load balancer in front of ChatBridge. A connection from anywhere else is refused, since only the load balancer sets the SPIFFE id header |
 | `auth.signing_keys` | `ROUTER_AUTH_SIGNING_KEYS` | empty | Proxy mode: HS256 signing keys (`kid:secret`, comma-separated) the proxy signs caller JWTs with |
 
 App mode needs Postgres, a keyring (`ROUTER_AUTH_KEK_V<n>_WRAPPED` with `ROUTER_AUTH_KMS_KEY` and `ROUTER_AUTH_KEK_VERSION`, or `ROUTER_DEV_KEK` on a laptop), `auth.mode=proxy` with `ROUTER_AUTH_SIGNING_KEYS`, and the mint endpoint. It refuses `STREAM_USER_TOKEN`. The deployment's own customer keeps the env pair's identity in both modes.

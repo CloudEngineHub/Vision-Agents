@@ -19,6 +19,8 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/channelbridge/tasks"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/channels"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/channels/tasks"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/chatbridge"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/chatbridge/tasks"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/chatinbound/tasks"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/config"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dlc"
@@ -179,6 +181,12 @@ type asyncTaskDeps struct {
 }
 
 func registerAsyncTasks(reg *tasks.Registry, deps asyncTaskDeps) {
+	if deps.bridge != nil && deps.pgStore != nil {
+		chatbridgetasks.Register(reg, chatbridgetasks.Deps{Handler: chatbridge.Worker{
+			Threads: deps.pgStore.ChannelThreads, Seen: deps.pgStore.DeliveriesSeen, Sender: deps.bridge, Forgetter: deps.pgStore,
+			Logger: deps.logger,
+		}})
+	}
 	if deps.server != nil {
 		chatinboundtasks.Register(reg, chatinboundtasks.Deps{Dispatcher: deps.server})
 		deps.server.RegisterCallSiteTasks(reg)
@@ -193,7 +201,7 @@ func registerAsyncTasks(reg *tasks.Registry, deps asyncTaskDeps) {
 		filestasks.Register(reg, filestasks.Deps{Reader: deps.uploads})
 	}
 	if deps.bridge != nil {
-		bridgetasks.Register(reg, bridgetasks.Deps{Sender: deps.bridge})
+		bridgetasks.Register(reg, bridgetasks.Deps{Sender: deps.bridge, Statuses: deps.bridge, Windows: deps.bridge})
 	}
 	if deps.mcpEvents != nil {
 		mcptasks.Register(reg, mcptasks.Deps{Runner: deps.mcpEvents})

@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/GetStream/Vision-Agents/acceleration/internal/channelbridge"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/scheduling"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -41,7 +40,7 @@ func (s *ScheduledTasksSuite) TestARunByHandThatPanicsIsRecordedFailed() {
 	// The task's thread is its user's, so the delivery goes as far as the bridge, which it asks
 	// before it reads the task's config.
 	task.ChannelThread, task.ConfigID = thread.ChannelID, ""
-	task.UserID = channelbridge.AuthorUserID(thread.CustomerID, thread.ConnectorID, thread.ProviderUnitID, thread.ThreadKey)
+	task.UserID = store.ChannelAuthorUserID(thread.CustomerID, thread.ConnectorID, thread.ProviderUnitID, thread.ThreadKey)
 	now := time.Now().UTC()
 	run := store.ScheduledTaskRun{
 		TaskID: task.ID, CustomerID: task.CustomerID, ScheduledFor: now, Trigger: store.ScheduledTaskTriggerManual,

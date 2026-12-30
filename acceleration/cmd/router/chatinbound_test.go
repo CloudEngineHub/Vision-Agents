@@ -58,6 +58,22 @@ func (s *ChatInboundStartupSuite) TestAKeyThatDoesNotReadStopsTheRouter() {
 	}
 }
 
+// ChatBridge answers an event accepted once it is queued, so a router with no queue a restart
+// keeps (here no database or Redis) stops rather than serve it.
+func (s *ChatInboundStartupSuite) TestAChatBridgeWithoutADurableQueueStopsTheRouter() {
+	s.settings.Addr = "127.0.0.1:0"
+	s.settings.Chat.BridgeAddr = "127.0.0.1:0"
+
+	s.start()
+
+	select {
+	case <-s.stopped:
+		s.ErrorContains(s.err, "chat.bridge_addr needs postgres, redis and async.backend asynq")
+	case <-time.After(10 * time.Second):
+		s.Fail("the router served ChatBridge with no durable queue")
+	}
+}
+
 // With a key the route is served: an unsigned delivery is refused 401, where a router with
 // no key answers 404.
 func (s *ChatInboundStartupSuite) TestWithAKeyAnUnsignedDeliveryIsRefused() {

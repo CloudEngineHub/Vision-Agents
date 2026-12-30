@@ -537,6 +537,8 @@ func (s *ForgetUserSuite) TestTheAuditRowNeverNamesTheUser() {
 		"requests": 1, "call_legs": 0, "branch_messages": 1, "agent_logs": 0, "events": 1, "windows": 4, "redis_keys": 1,
 		"policies_deleted": 1, "limits_deleted": 1, "resets": 1, "grants": 1, "campaigns": 1, "tasks_deleted": 1, "task_changes_redacted": 0,
 		"phones_unlinked": 0, "contacts_unlinked": 0, "channel_links_deleted": 0, "profiles_deleted": 0, "claims": 0,
+		"channel_threads_deleted": 0, "channel_thread_members_deleted": 0, "episodes_deleted": 0, "channel_deliveries_deleted": 0,
+		"channel_link_failures_deleted": 0,
 	}, counts)
 	var audits []ledger.ManageAudit
 	s.Require().NoError(s.service.Ledger.DB().NewSelect().Model(&audits).Where("action = ?", ledger.ActionForgetUser).Scan(s.ctx))
@@ -556,7 +558,8 @@ func (s *ForgetUserSuite) TestADryRunChangesNothing() {
 	s.Equal("dry run, nothing is changed\nscheduled tasks: 1 to delete, 0 recorded changes to redact\nrequests: 2 rows\ncall legs: 0 rows\n"+
 		"branch snapshots: 0 messages to delete\nagent logs: 0 to delete\nusage service: 2 events, 4 windows\nredis: 12 keys\n"+
 		"shared database: 1 policies and 1 limits to delete; 1 resets, 1 grants and 1 campaigns to rewrite\n"+
-		"links: 0 phone links, 0 channel link codes and 0 profiles to delete; 0 contacts to unlink; 0 claimed guests to rewrite\n", out)
+		"links: 0 phone links, 0 channel link codes and 0 profiles to delete; 0 contacts to unlink; 0 claimed guests to rewrite\n"+
+		"channels: 0 threads, 0 chat memberships, 0 episodes, 0 line deliveries and 0 link code counts to delete\n", out)
 	s.Equal(person, s.requests()[id].UserID)
 	s.Equal(person, s.events()[id].UserID)
 	s.Equal(len(usageservice.Intervals), s.windows(s.app, person))

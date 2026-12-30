@@ -76,7 +76,7 @@ jobs:
               ./internal/channelbridge ./internal/tts/voices ./internal/llmrouter
               ./internal/stsrouter ./internal/sandbox/egress ./internal/knowledge/urls
               ./internal/metered ./internal/quota ./internal/scheduling ./internal/limitnotice
-              ./internal/decisionrouter ./internal/eventforward
+              ./internal/decisionrouter ./internal/eventforward ./internal/chatbridge
               ./internal/chatinbound ./internal/connectors/resolver
               ./internal/connectors/credentialstores/pgsealed ./internal/usage/ledger
               ./internal/usage/server

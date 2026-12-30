@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -25,6 +26,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/channelbridge"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
@@ -384,7 +387,7 @@ func (s *WhatsAppChannelSuite) TestStopKeepsTheAgentAwayUntilStart() {
 	s.Require().Equal(http.StatusOK, s.deliver(s.received(s.unit, person, "Hi, are you there?")))
 
 	s.settled()
-	s.Never(func() bool { return len(s.chat.Stored(channel)) > 0 || len(s.meta.sent()) > 1 }, dropped, 20*time.Millisecond)
+	s.Never(func() bool { return len(s.personal(channel)) > 0 || len(s.meta.sent()) > 1 }, dropped, 20*time.Millisecond)
 	s.Zero(s.episodes(), "a keyword opens no card")
 
 	s.Require().Equal(http.StatusOK, s.deliver(s.received(s.unit, person, "START")))
@@ -430,7 +433,7 @@ func (s *WhatsAppChannelSuite) TestAnOptOutOfTheNumberInE164KeepsTheAgentAway() 
 
 	channel := s.threadChannel(person)
 	s.settled()
-	s.Never(func() bool { return len(s.chat.Stored(channel)) > 0 || len(s.meta.sent()) > 0 }, dropped, 20*time.Millisecond)
+	s.Never(func() bool { return len(s.personal(channel)) > 0 || len(s.meta.sent()) > 0 }, dropped, 20*time.Millisecond)
 }
 
 // A delivery signed with another app's secret is refused before the bridge runs.
@@ -459,7 +462,7 @@ func (s *WhatsAppChannelSuite) TestAPhotoWithACaptionReachesTheModelWithItsCapti
 	s.writtenByTheInboundWorker(channel)
 	uploads := s.chat.Uploads()[uploaded:]
 	s.Require().Len(uploads, 1)
-	s.Equal(chattest.Upload{Type: "agent", Channel: channel, Endpoint: "image", Name: "photo-1.jpeg", User: `{"id":"` + channelbridge.AuthorUserID(s.customerID(), "whatsapp", s.unit, person) + `"}`,
+	s.Equal(chattest.Upload{Type: "agent", Channel: channel, Endpoint: "image", Name: "photo-1.jpeg", User: `{"id":"` + store.ChannelAuthorUserID(s.customerID(), "whatsapp", s.unit, person) + `"}`,
 		Data: s.photoBytes(photo)}, uploads[0])
 	s.Equal([]string{"https://cdn.fake/image/photo-1.jpeg"}, photoURLs(stored[0]))
 	sent := s.took(1)[0]
@@ -575,7 +578,7 @@ func (s *WhatsAppChannelSuite) TestAPhotoAloneThatCannotBeDownloadedIsNotWritten
 	channel := s.threadChannel(person)
 	s.settled()
 	s.Equal(1, s.inboundRows(store.ChannelInboundDone))
-	s.Never(func() bool { return len(s.chat.Stored(channel)) > 0 || len(s.meta.sent()) > 0 }, dropped, 20*time.Millisecond)
+	s.Never(func() bool { return len(s.personal(channel)) > 0 || len(s.meta.sent()) > 0 }, dropped, 20*time.Millisecond)
 	s.Zero(s.episodes())
 	s.Contains(s.logged.String(), `level=WARN msg="an inbound message that is only files none of which could be downloaded is not written or answered" connector=whatsapp`)
 }
@@ -768,7 +771,7 @@ func (s *WhatsAppChannelSuite) TestAPhotoAloneStreamChatWillNotStoreIsNotWritten
 	channel := s.threadChannel(person)
 	s.settled()
 	s.Equal(1, s.inboundRows(store.ChannelInboundDone))
-	s.Never(func() bool { return len(s.chat.Stored(channel)) > 0 || len(s.meta.sent()) > 0 }, dropped, 20*time.Millisecond)
+	s.Never(func() bool { return len(s.personal(channel)) > 0 || len(s.meta.sent()) > 0 }, dropped, 20*time.Millisecond)
 	s.Zero(s.episodes())
 	s.Contains(s.logged.String(), `level=WARN msg="an inbound message that is only files none of which could be stored is not written or answered" connector=whatsapp`)
 }
@@ -792,7 +795,7 @@ func (s *WhatsAppChannelSuite) TestAPhotoStreamChatAlreadyHoldsReachesTheModelFr
 	channel := s.threadChannel(person)
 	// The id the worker writes the message under (channelbridge.inboundMessageID): an earlier
 	// attempt wrote it, and its answer was lost.
-	id, author, empty := channel+"-"+photo["id"].(string), channelbridge.AuthorUserID(s.customerID(), "whatsapp", s.unit, person), ""
+	id, author, empty := channel+"-"+photo["id"].(string), store.ChannelAuthorUserID(s.customerID(), "whatsapp", s.unit, person), ""
 	_, err := s.chat.Client.Chat().SendMessage(context.Background(), "agent", channel, &getstream.SendMessageRequest{
 		Message: getstream.MessageRequest{ID: &id, Text: &empty, UserID: &author},
 	})
@@ -861,7 +864,7 @@ func (s *WhatsAppChannelSuite) TestAPhotoCaptionedStopIsTheKeyword() {
 	s.Equal(1, s.liveOptOuts("+"+person))
 	channel := s.threadChannel(person)
 	s.settled()
-	s.Never(func() bool { return len(s.chat.Stored(channel)) > 0 || len(s.meta.sent()) > 1 }, dropped, 20*time.Millisecond)
+	s.Never(func() bool { return len(s.personal(channel)) > 0 || len(s.meta.sent()) > 1 }, dropped, 20*time.Millisecond)
 	s.Zero(s.episodes(), "a keyword opens no card")
 }
 
@@ -902,7 +905,7 @@ func (s *WhatsAppChannelSuite) TestATapOnAnUnsubscribeButtonOptsThePersonOut() {
 			s.Equal(1, s.liveOptOuts("+"+person))
 			channel := s.threadChannel(person)
 			s.settled()
-			s.Never(func() bool { return len(s.chat.Stored(channel)) > 0 || len(s.meta.sent()) > sent+1 }, dropped, 20*time.Millisecond)
+			s.Never(func() bool { return len(s.personal(channel)) > 0 || len(s.meta.sent()) > sent+1 }, dropped, 20*time.Millisecond)
 		})
 	}
 	s.Zero(s.episodes(), "a keyword opens no card")
@@ -1389,8 +1392,9 @@ func (s *WhatsAppChannelSuite) wroteADayAgo(unit string) (person, channel string
 // Nothing else is read (payload, the webhook reference pages beside image): an image with no
 // file and no caption, a reaction, a sticker, a voice note, a location, a tap with no label,
 // an interactive reply, a video or a document with no caption, an unsupported message, and a
-// delivery report of the agent's own reply, in value.statuses, reach no agent and write
-// nothing to Stream Chat.
+// delivery report of a message the bridge did not send, in value.statuses, reach no agent and
+// write nothing to Stream Chat. The statuses of a staff message's send are written
+// (whatsapp_status_test.go).
 func (s *WhatsAppChannelSuite) TestAPhotoWithoutACaptionAndOtherKindsAreNotWritten() {
 	person := "16505551234"
 	kind := func(kind string, body map[string]any) map[string]any {
@@ -1789,9 +1793,9 @@ func (s *WhatsAppChannelSuite) nothingLinked() {
 // written waits until a channel holds count messages, written off the request, and returns
 // them.
 func (s *WhatsAppChannelSuite) written(channel string, count int) []map[string]any {
-	s.Require().Eventually(func() bool { return len(s.chat.Stored(channel)) >= count }, settleFor, 10*time.Millisecond,
-		"%s holds %d messages, not %d", channel, len(s.chat.Stored(channel)), count)
-	return s.chat.Stored(channel)
+	s.Require().Eventually(func() bool { return len(s.personal(channel)) >= count }, settleFor, 10*time.Millisecond,
+		"%s holds %d messages, not %d", channel, len(s.personal(channel)), count)
+	return s.personal(channel)
 }
 
 // streamDelivers delivers the message.new Stream Chat sends for the index-th message of a
@@ -1865,6 +1869,9 @@ type fakeMeta struct {
 	// heldTexts is the same for each text send: its answer waits until it is closed, or the sender gives up, as a Graph that
 	// does not answer a confirmation.
 	heldTexts chan struct{}
+	// tag makes the ids this fake gives messages other than templates its own (sentID), since
+	// the router keeps them in one table for every test.
+	tag string
 }
 
 // metaRefusal is an answer in which Meta refuses a send: its status and body, and its
@@ -1979,11 +1986,13 @@ type metaMessage struct {
 	template string
 	// authorization is the header it was sent with. Compare it with ==, never print it.
 	authorization string
+	// body is the JSON the fake was sent.
+	body string
 }
 
-// withoutAuthorization is the message without its header, to compare and print.
+// withoutAuthorization is the message without its header and its body, to compare and print.
 func (m metaMessage) withoutAuthorization() metaMessage {
-	m.authorization = ""
+	m.authorization, m.body = "", ""
 	return m
 }
 
@@ -1996,7 +2005,7 @@ const confirmTimeout = time.Second
 const metaTokenPrefix = "synthetic-meta-token-"
 
 func newFakeMeta(t *testing.T) *fakeMeta {
-	meta := &fakeMeta{t: t, media: map[string]metaMedia{}, templates: map[string][][]map[string]any{}}
+	meta := &fakeMeta{t: t, media: map[string]metaMedia{}, templates: map[string][][]map[string]any{}, tag: uuid.NewString()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v25.0/{unit}/messages", meta.send)
 	mux.HandleFunc("GET /v25.0/{waba}/message_templates", meta.listTemplates)
@@ -2019,12 +2028,19 @@ func (f *fakeMeta) send(w http.ResponseWriter, r *http.Request) {
 			Body string `json:"body"`
 		} `json:"text"`
 		Template json.RawMessage `json:"template"`
+		// Status is "read" on a read receipt, which names a message and no recipient
+		// (https://developers.facebook.com/documentation/business-messaging/whatsapp/typing-indicators).
+		Status string `json:"status"`
 	}
+	body, err := io.ReadAll(r.Body)
 	// [send] posts the body with «-H 'Content-Type: application/json'».
-	if err := json.NewDecoder(r.Body).Decode(&sent); err != nil || sent.MessagingProduct != "whatsapp" ||
-		sent.RecipientType != "individual" || sent.To == "" || r.Header.Get("Content-Type") != "application/json" {
+	if err != nil || json.Unmarshal(body, &sent) != nil || sent.MessagingProduct != "whatsapp" ||
+		(sent.Status != "read" && (sent.RecipientType != "individual" || sent.To == "")) || r.Header.Get("Content-Type") != "application/json" {
 		w.WriteHeader(http.StatusBadRequest)
 		return
+	}
+	if sent.Status == "read" {
+		sent.Type = "read"
 	}
 	f.mu.Lock()
 	header := r.Header.Get("Authorization")
@@ -2048,7 +2064,13 @@ func (f *fakeMeta) send(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.messages = append(f.messages, metaMessage{unit: r.PathValue("unit"), to: sent.To, kind: sent.Type, text: sent.Text.Body,
-		template: string(sent.Template), authorization: header})
+		template: string(sent.Template), authorization: header, body: string(body)})
+	// A template's id is the same each time; any other message's is its own, so a staff message
+	// is found by its id.
+	id := "wamid.sent"
+	if sent.Type != "template" {
+		id = f.sentID(len(f.messages))
+	}
 	lost := sent.Type == "template" && f.lostAnswers > 0
 	if lost {
 		f.lostAnswers--
@@ -2086,8 +2108,14 @@ func (f *fakeMeta) send(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"messaging_product": "whatsapp",
 		"contacts":          []map[string]any{{"input": sent.To, "wa_id": sent.To}},
-		"messages":          []map[string]any{{"id": "wamid.sent"}},
+		"messages":          []map[string]any{{"id": id}},
 	})
+}
+
+// sentID is the id the fake gives the count-th message it took, counted from 1, when it is not
+// a template.
+func (f *fakeMeta) sentID(count int) string {
+	return fmt.Sprintf("wamid.%s-%d", f.tag, count)
 }
 
 // listTemplates answers GET /v25.0/{waba}/message_templates as Graph does

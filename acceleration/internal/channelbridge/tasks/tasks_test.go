@@ -42,3 +42,23 @@ func TestSendReplyWithAsynctest(t *testing.T) {
 	assert.Equal(t, tasks.QueueWebhooks, recs[0].Queue)
 	assert.Equal(t, tasks.ScopeGlobal, recs[0].Scope)
 }
+
+type fakeCloser struct {
+	closed []string
+}
+
+func (f *fakeCloser) CloseWindow(_ context.Context, channelID string) error {
+	f.closed = append(f.closed, channelID)
+	return nil
+}
+
+func TestWindowCloseRunsTheCloserOfItsChannel(t *testing.T) {
+	tr := taskstest.New(t)
+	fake := &fakeCloser{}
+	bridgetasks.Register(tr.Registry(), bridgetasks.Deps{Windows: fake})
+
+	_, err := tasks.Enqueue(context.Background(), tr, bridgetasks.WindowClose{ChannelID: "thread-1"})
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"thread-1"}, fake.closed)
+}

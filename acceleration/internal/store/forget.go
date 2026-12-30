@@ -17,7 +17,8 @@ import (
 // policy, their user-level limits, their phone links, their channel link codes and their
 // profile, which forgetting them deletes; the contact map rows linked to them or naming them,
 // which it unlinks; and their resets, grants, the campaigns they scheduled and the guests they
-// claimed, whose id it replaces.
+// claimed, whose id it replaces; and the channel bridge's and the lines' rows of their numbers
+// and chats, which it deletes.
 type UserSettings struct {
 	Policies     int64 `bun:"policies"`
 	Limits       int64 `bun:"limits"`
@@ -29,6 +30,13 @@ type UserSettings struct {
 	ChannelLinks int64 `bun:"channel_links"`
 	Profiles     int64 `bun:"profiles"`
 	Claims       int64 `bun:"claims"`
+	// The channel bridge's and the lines' rows of the user's numbers and chats it deletes
+	// (forgetUserBridge).
+	Threads       int64 `bun:"-"`
+	ThreadMembers int64 `bun:"-"`
+	Episodes      int64 `bun:"-"`
+	Deliveries    int64 `bun:"-"`
+	LinkFailures  int64 `bun:"-"`
 }
 
 // Changes are the counts as an audit entry records them.
@@ -39,6 +47,9 @@ func (u UserSettings) Changes() []AuditChange {
 		{Field: "phones_unlinked", After: u.Phones}, {Field: "contacts_unlinked", After: u.Contacts},
 		{Field: "channel_links_deleted", After: u.ChannelLinks}, {Field: "profiles_deleted", After: u.Profiles},
 		{Field: "claims", After: u.Claims},
+		{Field: "channel_threads_deleted", After: u.Threads}, {Field: "channel_thread_members_deleted", After: u.ThreadMembers},
+		{Field: "episodes_deleted", After: u.Episodes}, {Field: "channel_deliveries_deleted", After: u.Deliveries},
+		{Field: "channel_link_failures_deleted", After: u.LinkFailures},
 	}
 }
 
@@ -177,6 +188,9 @@ func (s *Store) CountUserSettings(ctx context.Context, appID, userID string) (Us
 	if err != nil {
 		return UserSettings{}, stack.Wrap(fmt.Errorf("store: count user settings: %w", err))
 	}
+	if err := countUserBridge(ctx, s.global, appID, userID, &counts); err != nil {
+		return UserSettings{}, stack.Wrap(fmt.Errorf("store: count user settings: %w", err))
+	}
 	return counts, nil
 }
 
@@ -226,6 +240,12 @@ var forgottenTables = []string{"users", "agent_logs", "agent_branch_messages", "
 // key, all but its deletes, which a follower needs to delete its copy; those of the guests name
 // the replacement.
 //
+// First in the same transaction it deletes what the channel bridge and the lines keep of the
+// user's numbers and chats: their thread channels' links with their members, queued messages,
+// claimed messages and episodes, their membership of other chats, and the deliveries and link
+// failures of their numbers on the app's lines (forgetUserBridge). The opt-outs of their numbers
+// stay (forgetKeepsOptOuts). A second run finds none of them and deletes nothing.
+//
 // It also gives the replacement the hourly spend and people the shards shipped of the user. It
 // runs after every shard renamed its requests (ForgetUserOnShards), so a ship from then on
 // carries the replacement.
@@ -245,6 +265,14 @@ func (s *Store) ForgetUserSettings(ctx context.Context, appID, userID, replaceme
 			if err := lockUntilCommit(ctx, tx, userLinkLockSeed, link.lockParts()...); err != nil {
 				return err
 			}
+		}
+		// We read the user's numbers after taking the link locks, so a number that a concurrent
+		// Link moved is included. We read them before deleting the links and the contact map rows,
+		// since those rows name the numbers.
+		if err := forgetUserBridge(ctx, tx, appID, nil, userID, &counts); err != nil {
+			return err
+		}
+		for _, link := range links {
 			var had []string
 			if _, err := tx.NewDelete().Model((*UserPhone)(nil)).
 				Where("customer_id = ? AND stream_app_pk = ? AND user_id = ?", link.CustomerID, link.StreamAppPK, link.UserID).

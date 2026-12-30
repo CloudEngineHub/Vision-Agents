@@ -610,10 +610,12 @@ func (f forgetting) count(ctx context.Context) error {
 		"requests: %d rows\ncall legs: %d rows\nbranch snapshots: %d messages to delete\nagent logs: %d to delete\n"+
 		"usage service: %d events, %d windows\nredis: %d keys\n"+
 		"shared database: %d policies and %d limits to delete; %d resets, %d grants and %d campaigns to rewrite\n"+
-		"links: %d phone links, %d channel link codes and %d profiles to delete; %d contacts to unlink; %d claimed guests to rewrite\n",
+		"links: %d phone links, %d channel link codes and %d profiles to delete; %d contacts to unlink; %d claimed guests to rewrite\n"+
+		"channels: %d threads, %d chat memberships, %d episodes, %d line deliveries and %d link code counts to delete\n",
 		tasks.Tasks, tasks.Changes, shards.Requests, shards.CallLegs, shards.BranchMessages, shards.AgentLogs, service.Events, service.Windows, keys,
 		settings.Policies, settings.Limits, settings.Resets, settings.Grants, settings.Campaigns,
-		settings.Phones, settings.ChannelLinks, settings.Profiles, settings.Contacts, settings.Claims)
+		settings.Phones, settings.ChannelLinks, settings.Profiles, settings.Contacts, settings.Claims,
+		settings.Threads, settings.ThreadMembers, settings.Episodes, settings.Deliveries, settings.LinkFailures)
 	return err
 }
 
@@ -737,9 +739,11 @@ func (f forgetting) forget(ctx context.Context, settle time.Duration) error {
 		return err
 	}
 	_, err = fmt.Fprintf(f.out, "shared database: %d policies and %d limits deleted; %d resets, %d grants and %d campaigns rewritten\n"+
-		"links: %d phone links, %d channel link codes and %d profiles deleted; %d contacts unlinked; %d claimed guests rewritten\naudit: %s\n",
+		"links: %d phone links, %d channel link codes and %d profiles deleted; %d contacts unlinked; %d claimed guests rewritten\n"+
+		"channels: %d threads, %d chat memberships, %d episodes, %d line deliveries and %d link code counts deleted\naudit: %s\n",
 		settings.Policies, settings.Limits, settings.Resets, settings.Grants, settings.Campaigns,
-		settings.Phones, settings.ChannelLinks, settings.Profiles, settings.Contacts, settings.Claims, entry.ID)
+		settings.Phones, settings.ChannelLinks, settings.Profiles, settings.Contacts, settings.Claims,
+		settings.Threads, settings.ThreadMembers, settings.Episodes, settings.Deliveries, settings.LinkFailures, entry.ID)
 	return err
 }
 

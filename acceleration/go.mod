@@ -7,7 +7,7 @@ require (
 	github.com/GetStream/getstream-go-webrtc v0.0.0-20261215115920-d2cef0c5e8b6
 	github.com/GetStream/getstream-go/v5 v5.2.0
 	github.com/GetStream/goaec3 v0.1.2-0.20261125164414-bf6899528c7d
-	github.com/GetStream/protocol v1.50.0-3rtt.2
+	github.com/GetStream/protocol v1.50.0-3rtt.3
 	github.com/anthropics/anthropic-sdk-go v1.79.0
 	github.com/danielgtaylor/huma/v2 v2.39.1
 	github.com/daytona/clients/sdk-go v0.211.2

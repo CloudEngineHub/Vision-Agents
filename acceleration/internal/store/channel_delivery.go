@@ -123,3 +123,17 @@ func (r *ChannelDeliveries) LastAt(ctx context.Context, accountID, from string) 
 	}
 	return received, nil
 }
+
+// channelDeliveryKeep is how long a delivery is kept: far past a provider's retries of a slow
+// delivery, which Claim drops, and the 24 hours WhatsApp's window is counted over (LastAt). A
+// choice, not a measurement.
+const channelDeliveryKeep = 30 * 24 * time.Hour
+
+// Prune deletes the deliveries received channelDeliveryKeep before now, and returns how many.
+func (r *ChannelDeliveries) Prune(ctx context.Context, now time.Time) (int64, error) {
+	pruned, err := r.store.deleteInBatches(ctx, r.store.global, "channel_deliveries", "received_at < ?", now.Add(-channelDeliveryKeep).UTC())
+	if err != nil {
+		return pruned, stack.Wrap(fmt.Errorf("store: prune channel deliveries: %w", err))
+	}
+	return pruned, nil
+}

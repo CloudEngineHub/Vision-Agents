@@ -91,3 +91,16 @@ func (r *ChannelLinkFailures) Release(ctx context.Context, accountID, from strin
 	}
 	return nil
 }
+
+// channelLinkFailureKeep is how long a window's count is kept when no code is texted to delete
+// it (Reserve): far past any window a cap counts over. A choice, not a measurement.
+const channelLinkFailureKeep = 30 * 24 * time.Hour
+
+// Prune deletes the windows started channelLinkFailureKeep before now, and returns how many.
+func (r *ChannelLinkFailures) Prune(ctx context.Context, now time.Time) (int64, error) {
+	pruned, err := r.store.deleteInBatches(ctx, r.store.global, "channel_link_failures", "window_start < ?", now.Add(-channelLinkFailureKeep).UTC())
+	if err != nil {
+		return pruned, stack.Wrap(fmt.Errorf("store: prune channel link failures: %w", err))
+	}
+	return pruned, nil
+}

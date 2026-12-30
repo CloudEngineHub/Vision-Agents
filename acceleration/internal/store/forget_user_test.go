@@ -446,7 +446,8 @@ func (s *StoreSuite) TestForgettingAUserKeepsTheChangesOfOtherTablesThatNameThem
 	}), "the session stays, and so does its change")
 }
 
-// forgottenUserColumns are the columns naming an end user that forgetting a user reaches: the
+// forgottenUserColumns are the columns naming an end user, or the number or chat that is them,
+// that forgetting a user reaches: the
 // requests and call legs of every shard (Requests.RenameUser, CallLegs.RenameUser), the tasks
 // ForgetUserTasks deletes, the logs AgentLogs.DeleteUser deletes and the rows ForgetUserSettings
 // deletes or rewrites, the hourly spend and people the shards shipped among them.
@@ -456,6 +457,11 @@ var forgottenUserColumns = []string{
 	"user_phones.user_id", "user_phone_history.user_id", "contact_map.user_id", "channel_links.user_id",
 	"users.id", "users.claimed_by", "shard_spend_hourly.user_id", "shard_people_hourly.user_id",
 	"guest_memory_moves.user_id",
+	// The channel bridge's and the lines' rows of the user's numbers and chats (forgetUserBridge);
+	// a thread's queued messages go with it by cascade.
+	"channel_threads.chat_person", "channel_threads.starter", "channel_threads.thread_key",
+	"channel_thread_inbound.thread_key", "channel_thread_members.member",
+	"channel_deliveries.from_address", "channel_link_failures.from_address", "bridge_messages.recipient",
 }
 
 // keptUserColumns are the columns naming an end user that forgetting a user leaves as they are,
@@ -473,6 +479,12 @@ var keptUserColumns = map[string]string{
 		"kept until written or for channelInboundFailedKeep",
 	"channel_thread_waiting.author_id": "the provider's sender of a message waiting for its thread to link, not an end user id, " +
 		"kept for channelWaitingKeep",
+	"channel_thread_waiting.thread_key": "the thread of a message waiting for it to link, kept for channelWaitingKeep",
+	"contact_map.address": "a number's or a handle's row, which the forget unlinks from the user and which episodes keep " +
+		"their key to with no cascade; a Stream user's row takes the replacement's id",
+	"opt_outs.recipient": "a number that said STOP, which names no user; kept so no one who opted out is messaged again " +
+		"(forgetKeepsOptOuts, a decision still open)",
+	"sandbox_recipients.recipient": "a number the app itself lists as reachable before approval, the app's setting, not the user's",
 }
 
 func (s *StoreSuite) TestEveryColumnNamingAUserIsForgottenOrKeptForAReason() {
@@ -481,7 +493,7 @@ func (s *StoreSuite) TestEveryColumnNamingAUserIsForgottenOrKeptForAReason() {
 		var columns []string
 		s.Require().NoError(db.NewRaw(`SELECT c.relname || '.' || a.attname FROM pg_attribute AS a
 JOIN pg_class AS c ON c.oid = a.attrelid
-WHERE (a.attname IN ('user_id', 'owner_user_id', 'owner_id', 'claimed_by', 'author_id') OR c.relname = 'users' AND a.attname = 'id')
+WHERE (a.attname IN ('user_id', 'owner_user_id', 'owner_id', 'claimed_by', 'author_id', 'chat_person', 'member', 'starter', 'thread_key', 'from_address', 'address', 'recipient') OR c.relname = 'users' AND a.attname = 'id')
 	AND NOT a.attisdropped AND c.relkind IN ('r', 'p') AND NOT c.relispartition
 	AND c.relnamespace = current_schema()::regnamespace`).Scan(s.ctx, &columns))
 		found = append(found, columns...)

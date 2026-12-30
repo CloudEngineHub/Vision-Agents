@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -37,7 +39,17 @@ type ChannelThread struct {
 	// episode their message opens has; empty until recorded (SetStarter).
 	Starter       string    `bun:"starter,notnull"`
 	LastInboundAt time.Time `bun:"last_inbound_at,notnull"`
-	CreatedAt     time.Time `bun:"created_at,notnull"`
+	// ClosedAt is when Chat froze or deleted the thread channel, zero while it is open
+	// (SetClosed).
+	ClosedAt time.Time `bun:"closed_at,nullzero"`
+	// BridgeSentAt is when, in Chat, the newest staff message sent to the external thread was
+	// written, zero before the first (SetBridgeSent).
+	BridgeSentAt time.Time `bun:"bridge_sent_at,nullzero"`
+	CreatedAt    time.Time `bun:"created_at,notnull"`
+	// Notices are the states the channel bridge last announced in the thread channel, one bit
+	// each, and NoticeSeq how many announcements it made (SetNotices).
+	Notices   int16 `bun:"notices,notnull"`
+	NoticeSeq int64 `bun:"notice_seq,notnull"`
 }
 
 // Validate refuses a link a reply could not be sent back on.
@@ -125,6 +137,23 @@ func (r *ChannelThreads) Get(ctx context.Context, channelID string) (ChannelThre
 	return thread, nil
 }
 
+// GetByKey returns a customer's external thread by its connector, provider unit and thread key,
+// or ErrNoChannelThread.
+func (r *ChannelThreads) GetByKey(ctx context.Context, customerID string, key ChannelThreadKey) (ChannelThread, error) {
+	var thread ChannelThread
+	err := r.store.global.NewSelect().Model(&thread).
+		Where("ct.customer_id = ? AND ct.connector_id = ? AND ct.provider_unit_id = ? AND ct.thread_key = ?",
+			customerID, key.ConnectorID, key.ProviderUnitID, key.ThreadKey).
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ChannelThread{}, stack.Wrap(fmt.Errorf("%w: %s %s", ErrNoChannelThread, key.ConnectorID, key.ProviderUnitID))
+	}
+	if err != nil {
+		return ChannelThread{}, stack.Wrap(fmt.Errorf("store: channel thread: %w", err))
+	}
+	return thread, nil
+}
+
 // Linked is whether an external thread of a customer's provider unit is linked to a thread
 // channel already.
 func (r *ChannelThreads) Linked(ctx context.Context, customerID, connectorID, providerUnitID, threadKey string) (bool, error) {
@@ -188,4 +217,127 @@ func (r *ChannelThreads) Starter(ctx context.Context, channelID string) (string,
 		return "", nil
 	}
 	return starter[0], nil
+}
+
+// SetClosed records that Chat froze or deleted a thread channel at, or, with a zero at, that it
+// unfroze it.
+func (r *ChannelThreads) SetClosed(ctx context.Context, channelID string, at time.Time) error {
+	if channelID == "" {
+		return stack.Wrap(errors.New("store: a channel id is required"))
+	}
+	closedAt := sql.NullTime{Time: at.UTC(), Valid: !at.IsZero()}
+	_, err := r.store.global.NewUpdate().Model((*ChannelThread)(nil)).
+		Set("closed_at = ?", closedAt).
+		Where("channel_id = ?", channelID).
+		Exec(ctx)
+	if err != nil {
+		return stack.Wrap(fmt.Errorf("store: set channel thread closed: %w", err))
+	}
+	return nil
+}
+
+// SetBridgeSent records at, when a staff message sent to the external thread was written in
+// Chat, unless a later one is recorded already.
+func (r *ChannelThreads) SetBridgeSent(ctx context.Context, channelID string, at time.Time) error {
+	if channelID == "" {
+		return stack.Wrap(errors.New("store: a channel id is required"))
+	}
+	_, err := r.store.global.NewUpdate().Model((*ChannelThread)(nil)).
+		Set("bridge_sent_at = GREATEST(bridge_sent_at, ?)", at.UTC()).
+		Where("channel_id = ?", channelID).
+		Exec(ctx)
+	if err != nil {
+		return stack.Wrap(fmt.Errorf("store: set channel thread bridge sent: %w", err))
+	}
+	return nil
+}
+
+// ChannelAuthorUserID is the Stream Chat user an external author writes as in a thread channel: one
+// for each customer, connector, provider unit and author id. It is a digest, so that any provider's
+// ids fit the characters a Stream id allows ([A-Za-z0-9_-]), and so that one person in two
+// customers' workspaces is two users, never one user that both customers write as. Who the person
+// is across channels is the job of the contact map, not of this function.
+func ChannelAuthorUserID(customerID, connectorID, providerUnitID, authorID string) string {
+	sum := sha256.Sum256([]byte(customerID + "\x00" + connectorID + "\x00" + providerUnitID + "\x00" + authorID))
+	return connectorID + "-" + hex.EncodeToString(sum[:16])
+}
+
+// channelThreadIdleKeep is how long a thread is kept after its last inbound message: far past
+// the 24 hours WhatsApp takes free text in, and a message after it links the thread again, to a
+// new thread channel. A choice, not a measurement.
+const channelThreadIdleKeep = 90 * 24 * time.Hour
+
+// Prune deletes the threads with no inbound message in the channelThreadIdleKeep before now,
+// with their claimed messages and episodes, and their members and queued messages by cascade,
+// a batch to a transaction, and returns how many threads it deleted.
+func (r *ChannelThreads) Prune(ctx context.Context, now time.Time) (int64, error) {
+	cutoff := now.Add(-channelThreadIdleKeep).UTC()
+	var pruned int64
+	for {
+		limit := r.store.currentWriteBatch()
+		var threads []ChannelThread
+		err := r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+			// A message arriving for a thread as it is pruned (Link) waits for its lock and links
+			// the thread afresh, rather than marking a thread this then deletes; one already
+			// locked by a message is skipped, as it is no longer idle.
+			if err := tx.NewSelect().Model(&threads).Column("channel_id", "customer_id").
+				Where("last_inbound_at < ?", cutoff).Order("channel_id").Limit(limit).
+				For("UPDATE SKIP LOCKED").Scan(ctx); err != nil {
+				return err
+			}
+			if len(threads) == 0 {
+				return nil
+			}
+			ids, customers := make([]string, len(threads)), make([]string, len(threads))
+			for i, thread := range threads {
+				ids[i], customers[i] = thread.ChannelID, thread.CustomerID
+			}
+			for _, set := range (userBridge{threads: ids}).threadRows(customers, &UserSettings{}) {
+				if _, err := tx.NewDelete().Model(set.model).ApplyQueryBuilder(set.where).Exec(ctx); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return pruned, stack.Wrap(fmt.Errorf("store: prune channel threads: %w", err))
+		}
+		pruned += int64(len(threads))
+		if len(threads) < limit {
+			return pruned, nil
+		}
+	}
+}
+
+// SetNotices records notices as a thread channel's announced states and counts one more
+// announcement, only while the thread's count is still seq. set is false when another writer
+// announced something since seq was read.
+func (r *ChannelThreads) SetNotices(ctx context.Context, channelID string, seq int64, notices int16) (set bool, err error) {
+	result, err := r.store.global.NewUpdate().Model((*ChannelThread)(nil)).
+		Set("notices = ?", notices).
+		Set("notice_seq = ?", seq+1).
+		Where("channel_id = ? AND notice_seq = ?", channelID, seq).
+		Exec(ctx)
+	if err != nil {
+		return false, stack.Wrap(fmt.Errorf("store: set channel thread notices: %w", err))
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return false, stack.Wrap(err)
+	}
+	return updated == 1, nil
+}
+
+// ByThreadKey returns a customer's threads on a connector with threadKey, on every provider
+// unit: on WhatsApp and SMS a thread key is the person's number, so these are every line's
+// threads with them.
+func (r *ChannelThreads) ByThreadKey(ctx context.Context, customerID, connectorID, threadKey string) ([]ChannelThread, error) {
+	var threads []ChannelThread
+	err := r.store.global.NewSelect().Model(&threads).
+		Where("ct.customer_id = ? AND ct.connector_id = ? AND ct.thread_key = ?", customerID, connectorID, threadKey).
+		Scan(ctx)
+	if err != nil {
+		return nil, stack.Wrap(fmt.Errorf("store: channel threads by thread key: %w", err))
+	}
+	return threads, nil
 }

@@ -158,6 +158,23 @@ TABLE audit_log
     CREATE INDEX audit_log_customer_idx ON public.audit_log USING btree (customer_id, created_at DESC, id DESC)
     CREATE INDEX audit_log_resource_idx ON public.audit_log USING btree (customer_id, resource_type, created_at DESC, id DESC)
 
+TABLE bridge_messages
+    chat_message_id text NOT NULL
+    created_at timestamp with time zone NOT NULL DEFAULT now()
+    customer_id text NOT NULL
+    error_code integer
+    error_title text
+    phone_number_id text NOT NULL
+    recipient text NOT NULL
+    status text
+    status_at timestamp with time zone
+    stream_app_pk bigint
+    wamid text NOT NULL
+    CONSTRAINT bridge_messages_pkey PRIMARY KEY (wamid)
+    CREATE INDEX bridge_messages_chat_message ON public.bridge_messages USING btree (customer_id, chat_message_id)
+    CREATE INDEX bridge_messages_created ON public.bridge_messages USING btree (created_at)
+    CREATE INDEX bridge_messages_recipient ON public.bridge_messages USING btree (customer_id, phone_number_id, recipient, created_at)
+
 TABLE business_profiles
     authorized_contact_email text NOT NULL DEFAULT ''::text
     authorized_contact_first_name text NOT NULL DEFAULT ''::text
@@ -339,6 +356,7 @@ TABLE channel_deliveries
     received_at timestamp with time zone NOT NULL
     CONSTRAINT channel_deliveries_pkey PRIMARY KEY (account_id, message_id)
     CREATE INDEX channel_deliveries_from_idx ON public.channel_deliveries USING btree (account_id, from_address, received_at DESC)
+    CREATE INDEX channel_deliveries_received_idx ON public.channel_deliveries USING btree (received_at)
 
 TABLE channel_link_failures
     account_id text NOT NULL
@@ -416,19 +434,24 @@ TABLE channel_thread_waiting
     CREATE INDEX channel_thread_waiting_created ON public.channel_thread_waiting USING btree (created_at)
 
 TABLE channel_threads
+    bridge_sent_at timestamp with time zone
     channel_id text NOT NULL
     chat_person text NOT NULL DEFAULT ''::text
+    closed_at timestamp with time zone
     connection_id text NOT NULL
     connector_id text NOT NULL
     created_at timestamp with time zone NOT NULL DEFAULT now()
     customer_id text NOT NULL
     last_inbound_at timestamp with time zone NOT NULL
+    notice_seq bigint NOT NULL DEFAULT 0
+    notices smallint NOT NULL DEFAULT 0
     provider_unit_id text NOT NULL
     starter text NOT NULL DEFAULT ''::text
     stream_app_pk bigint
     thread_key text NOT NULL
     thread_parts jsonb NOT NULL DEFAULT '{}'::jsonb
     CONSTRAINT channel_threads_pkey PRIMARY KEY (channel_id)
+    CREATE INDEX channel_threads_last_inbound_idx ON public.channel_threads USING btree (last_inbound_at)
     CREATE INDEX channel_threads_retention_idx ON public.channel_threads USING btree (customer_id, GREATEST(created_at, last_inbound_at))
     CREATE UNIQUE INDEX channel_threads_thread ON public.channel_threads USING btree (customer_id, connector_id, provider_unit_id, thread_key)
 
@@ -439,6 +462,22 @@ TABLE channel_turns
     stream_app_pk bigint NOT NULL
     CONSTRAINT channel_turns_pkey PRIMARY KEY (stream_app_pk, cid)
     CREATE INDEX channel_turns_lease_idx ON public.channel_turns USING btree (lease_until)
+
+TABLE chat_bridge_outbox
+    attempts integer NOT NULL DEFAULT 0
+    channel_id text NOT NULL
+    done_at timestamp with time zone
+    key text NOT NULL
+    occurred_at timestamp with time zone NOT NULL
+    ready boolean NOT NULL DEFAULT false
+    received_at timestamp with time zone NOT NULL DEFAULT now()
+    request bytea
+    seq bigint NOT NULL DEFAULT nextval('chat_bridge_outbox_seq_seq'::regclass)
+    stream_app_pk bigint NOT NULL
+    CONSTRAINT chat_bridge_outbox_key_check CHECK ((key <> ''::text))
+    CONSTRAINT chat_bridge_outbox_pkey PRIMARY KEY (key)
+    CREATE INDEX chat_bridge_outbox_done ON public.chat_bridge_outbox USING btree (done_at) WHERE (done_at IS NOT NULL)
+    CREATE INDEX chat_bridge_outbox_pending ON public.chat_bridge_outbox USING btree (channel_id, occurred_at, seq) WHERE (done_at IS NULL)
 
 TABLE chat_inbound
     api_key text NOT NULL DEFAULT ''::text

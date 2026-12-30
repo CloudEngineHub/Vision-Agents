@@ -437,6 +437,11 @@ var usageIndexes = []struct{ set, name, create string }{
 		"ON channel_turns (lease_until)"},
 	{"global", "scheduled_tasks_channel_thread_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS scheduled_tasks_channel_thread_idx " +
 		"ON scheduled_tasks (customer_id, channel_thread) WHERE channel_thread <> '' AND state IN ('active', 'paused')"},
+	// The idle threads and the old deliveries their prunes delete.
+	{"global", "channel_threads_last_inbound_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS channel_threads_last_inbound_idx " +
+		"ON channel_threads (last_inbound_at)"},
+	{"global", "channel_deliveries_received_idx", "CREATE INDEX CONCURRENTLY IF NOT EXISTS channel_deliveries_received_idx " +
+		"ON channel_deliveries (received_at)"},
 }
 
 // ensureUsageIndexes builds each usage index of the set that is missing, dropping one a failed

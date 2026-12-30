@@ -867,6 +867,67 @@ func (s *ConfigSuite) TestTheInboundKeysAreASequenceInAFile() {
 	s.Equal("current-key=,previous-key=", os.Getenv("ROUTER_CHAT_INBOUND_KEYS"), "what a file sets reaches the environment")
 }
 
+// Catches a ChatBridge that serves with no callers listed, which would take a call from anyone who
+// reaches its port.
+func (s *ConfigSuite) TestAChatBridgeWithoutCallersIsRefused() {
+	s.T().Setenv("ROUTER_CHAT_BRIDGE_ADDR", ":9443")
+
+	_, _, err := Load("")
+
+	s.ErrorContains(err, "chat.bridge_callers (ROUTER_CHAT_BRIDGE_CALLERS) is not")
+}
+
+func (s *ConfigSuite) TestTheChatBridgeCallersAndPeersAreCommaSeparatedLists() {
+	s.T().Setenv("ROUTER_CHAT_BRIDGE_ADDR", ":9443")
+	s.T().Setenv("ROUTER_CHAT_BRIDGE_CALLERS", "spiffe://chat/c1, spiffe://chat/c2,")
+	s.T().Setenv("ROUTER_CHAT_BRIDGE_PEERS", "35.191.0.0/16, 10.1.2.3,")
+
+	config, _, err := Load("")
+
+	s.Require().NoError(err)
+	s.Equal([]string{"spiffe://chat/c1", "spiffe://chat/c2"}, config.Chat.BridgeCallers)
+	s.Equal([]string{"35.191.0.0/16", "10.1.2.3"}, config.Chat.BridgePeers)
+}
+
+// Catches a ChatBridge that trusts the SPIFFE id header from any address: a pod that reaches the
+// port directly could send a listed id.
+func (s *ConfigSuite) TestAChatBridgeWithoutPeersIsRefused() {
+	s.T().Setenv("ROUTER_CHAT_BRIDGE_ADDR", ":9443")
+	s.T().Setenv("ROUTER_CHAT_BRIDGE_CALLERS", "spiffe://chat/c1")
+
+	_, _, err := Load("")
+
+	s.ErrorContains(err, "chat.bridge_peers (ROUTER_CHAT_BRIDGE_PEERS) is not")
+}
+
+func (s *ConfigSuite) TestAChatBridgePeerThatIsNoRangeIsRefused() {
+	s.T().Setenv("ROUTER_CHAT_BRIDGE_ADDR", ":9443")
+	s.T().Setenv("ROUTER_CHAT_BRIDGE_CALLERS", "spiffe://chat/c1")
+	s.T().Setenv("ROUTER_CHAT_BRIDGE_PEERS", "the-load-balancer")
+
+	_, _, err := Load("")
+
+	s.ErrorContains(err, `chat.bridge_peers (ROUTER_CHAT_BRIDGE_PEERS) holds "the-load-balancer"`)
+}
+
+// Catches a worker-only process, which serves no ChatBridge, taken as not bridged: its queued
+// status, window and resend tasks would do nothing.
+func (s *ConfigSuite) TestAProcessWithCallersAndNoBridgeAddrIsBridged() {
+	s.T().Setenv("ROUTER_CHAT_BRIDGE_CALLERS", "spiffe://chat/c1")
+
+	config, _, err := Load("")
+
+	s.Require().NoError(err)
+	s.True(config.Chat.Bridged())
+}
+
+func (s *ConfigSuite) TestAProcessWithoutCallersIsNotBridged() {
+	config, _, err := Load("")
+
+	s.Require().NoError(err)
+	s.False(config.Chat.Bridged())
+}
+
 func (s *ConfigSuite) TestNoInboundKeysIsTheDefault() {
 	config, _, err := Load("")
 

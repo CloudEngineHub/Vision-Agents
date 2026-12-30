@@ -5,7 +5,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/GetStream/Vision-Agents/acceleration/internal/channelbridge"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
@@ -20,6 +19,6 @@ func TestALinqChatIsOnePersonsOnlyWhileItHasAChatPerson(t *testing.T) {
 	chat.ChatPerson = "+12025550199"
 	person, personal = threadPerson(chat)
 	require.True(t, personal)
-	require.Equal(t, channelbridge.AuthorUserID("acme", "linq", "+12025550100", "+12025550199"), person,
+	require.Equal(t, store.ChannelAuthorUserID("acme", "linq", "+12025550100", "+12025550199"), person,
 		"the user the bridge writes the sender as, not the chat")
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/activity"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routes"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/chatbridge"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/chatinbound"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/chatinbound/tasks"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/node"
@@ -356,25 +357,55 @@ func (s *Server) saveAsyncHeard(ctx context.Context, app int64, messageID, heard
 // deployment's app or a customer's own. It answers the request itself when the app is not
 // one to act on.
 func (s *Server) chatInboundOrigin(w http.ResponseWriter, app int64) (hookOrigin, bool) {
+	origin, served, waiting := s.chatAppOrigin(app)
+	switch {
+	case waiting:
+		// Stream retries, and by then the deployment will know which app is its own.
+		writeStreamWaiting(w)
+	case !served:
+		writeError(w, notConfigured("chat_deliveries", fmt.Sprintf("this deployment does not serve the Stream app with ID %q", strconv.FormatInt(app, 10))))
+	default:
+		return origin, true
+	}
+	return hookOrigin{}, false
+}
+
+// chatAppOrigin finds the app that Stream Chat names on a delivery (chatInboundOrigin) or on a
+// ChatBridge call (ChatBridgeApp). served is false when this router does not act in that app.
+// waiting is true while the deployment does not know its own app yet.
+func (s *Server) chatAppOrigin(app int64) (origin hookOrigin, served, waiting bool) {
 	var own int64
 	if s.stream != nil {
 		own = s.stream.DeploymentApp()
 	}
 	if own == 0 && s.stream != nil && s.stream.DeploymentAppKnowable() {
-		// Stream retries, and by then the deployment will know which app is its own.
-		writeStreamWaiting(w)
-		return hookOrigin{}, false
+		return hookOrigin{}, false, true
 	}
 	if app == own {
-		return hookOrigin{app: own, deployment: true}, true
+		return hookOrigin{app: own, deployment: true}, true, false
 	}
 	if s.stream == nil || !s.stream.PerApp() {
 		// Deployment mode acts in its own app alone, so another app's message is not this
 		// router's to answer.
-		writeError(w, notConfigured("chat_deliveries", fmt.Sprintf("this deployment does not serve the Stream app with ID %q", strconv.FormatInt(app, 10))))
-		return hookOrigin{}, false
+		return hookOrigin{}, false, false
 	}
-	return hookOrigin{customer: streamapp.CustomerOf(app), app: app}, true
+	return hookOrigin{customer: streamapp.CustomerOf(app), app: app}, true, false
+}
+
+// errChatBridgeWaiting is a ChatBridge call that came before the deployment knew its own app:
+// Chat retries it.
+var errChatBridgeWaiting = errors.New("api: the deployment does not know its own Stream app yet")
+
+// ChatBridgeApp is the app a ChatBridge call names, as for a Stream Chat delivery.
+func (s *Server) ChatBridgeApp(app int64) (chatbridge.App, error) {
+	origin, served, waiting := s.chatAppOrigin(app)
+	switch {
+	case waiting:
+		return chatbridge.App{}, stack.Wrap(errChatBridgeWaiting)
+	case !served:
+		return chatbridge.App{}, chatbridge.ErrAppNotServed
+	}
+	return chatbridge.App{ID: origin.app, Customer: origin.customer, Deployment: origin.deployment}, nil
 }
 
 // queuedChatInbound is a queued delivery as one router hands it to another: the origin the

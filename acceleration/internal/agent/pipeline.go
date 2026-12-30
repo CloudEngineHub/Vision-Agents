@@ -346,6 +346,9 @@ func (a *Agent) prepare(current, next Settings, native, restart bool) (*prepared
 		// Checked before anything opens, so a move onto an stt or a tts that does not exist sends
 		// nothing.
 		if !a.options.Text && next.STTTarget != current.STTTarget {
+			if next.STTTarget == "" {
+				return fail(cannotStart(ModelSTT, routing.Refused(errors.New("the target must not be empty"))))
+			}
 			if err := CheckSTT(a.options.STT, next.STTTarget); err != nil {
 				return fail(err)
 			}
@@ -710,6 +713,11 @@ func (a *Agent) openCascade(s Settings) (*prepared, error) {
 	// The stt and the tts are refused before anything opens. A missing or batch-only stt would fail on every
 	// frame. A missing tts would fail only after the model and the harness had opened.
 	if !a.options.Text {
+		// An empty stt target passes CheckSTTStart because config and spec checks leave it to the
+		// router's default, so openCascade refuses it here rather than leaving the agent deaf.
+		if s.STTTarget == "" {
+			return nil, stack.Wrap(cannotStart(ModelSTT, routing.Refused(errors.New("the target must not be empty"))))
+		}
 		if err := CheckSTTStart(a.options.STT, s.STTTarget); err != nil {
 			return nil, err
 		}

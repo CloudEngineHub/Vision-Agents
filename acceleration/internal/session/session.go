@@ -1773,8 +1773,23 @@ func (s *Session) SetSettings(ctx context.Context, settings Settings) error {
 	if next.Native() && s.carded {
 		return stack.Wrap(ErrCardedToNative)
 	}
-	if next.ControllerTarget == "" && !next.Native() {
-		next.ControllerTarget = next.controllerTarget()
+	// A cascade fills any empty target with its default here, since a speech-to-speech session
+	// starts with none and an empty field asks the router to pick one, as Normalize does.
+	if !next.Native() {
+		if next.LLMTarget == "" {
+			next.LLMTarget = defaultLLMTarget
+		}
+		if next.ControllerTarget == "" {
+			next.ControllerTarget = next.controllerTarget()
+		}
+		if !next.Text {
+			if next.STTTarget == "" {
+				next.STTTarget = defaultSTTTarget
+			}
+			if next.TTSTarget == "" {
+				next.TTSTarget = defaultTTSTarget
+			}
+		}
 	}
 
 	if err := s.current().SetSettings(ctx, agent.Settings{

@@ -114,3 +114,85 @@ func (s *SessionSuite) TestCheckVoiceModelsPassesASpecThatOpensNoTranscriber() {
 	}
 	s.NoError(s.manager.CheckVoiceModels(native), "speech to speech")
 }
+
+func (s *SessionSuite) TestMovingOffSpeechToSpeechWithAnEmptySTTFillsTheDefaultAndHearsTheCaller() {
+	s.speech = func() (sts.STS, error) { return &openSpeech{emitter: sts.NewEmitter(sts.EmitterBuffer)}, nil }
+	s.manages()
+	created, err := s.manager.Create(s.ctx, Spec{
+		Origin: OriginBackend, CallID: "call-1", CustomerID: "acme", STSTarget: "en-low-latency",
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = created.Close() })
+
+	none, cascade := "", "en-low-latency"
+	s.Require().NoError(created.SetSettings(s.ctx, Settings{
+		STS: &none, STT: &none, LLM: &cascade, TTS: &cascade,
+	}))
+
+	s.Equal("cascade", created.Mode())
+	s.Equal(defaultSTTTarget, created.Spec().STTTarget)
+	s.hears(created)
+}
+
+func (s *SessionSuite) TestMovingOffSpeechToSpeechWithoutSendingSTTFillsTheDefaultAndHearsTheCaller() {
+	s.speech = func() (sts.STS, error) { return &openSpeech{emitter: sts.NewEmitter(sts.EmitterBuffer)}, nil }
+	s.manages()
+	created, err := s.manager.Create(s.ctx, Spec{
+		Origin: OriginBackend, CallID: "call-1", CustomerID: "acme", STSTarget: "en-low-latency",
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = created.Close() })
+
+	none, cascade := "", "en-low-latency"
+	s.Require().NoError(created.SetSettings(s.ctx, Settings{
+		STS: &none, LLM: &cascade, TTS: &cascade,
+	}))
+
+	s.Equal("cascade", created.Mode())
+	s.Equal(defaultSTTTarget, created.Spec().STTTarget)
+	s.hears(created)
+}
+
+func (s *SessionSuite) TestMovingOffSpeechToSpeechWithEmptySTTAndTTSFillsBothDefaults() {
+	s.speech = func() (sts.STS, error) { return &openSpeech{emitter: sts.NewEmitter(sts.EmitterBuffer)}, nil }
+	s.manages()
+	created, err := s.manager.Create(s.ctx, Spec{
+		Origin: OriginBackend, CallID: "call-1", CustomerID: "acme", STSTarget: "en-low-latency",
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = created.Close() })
+
+	none, cascade := "", "en-low-latency"
+	s.Require().NoError(created.SetSettings(s.ctx, Settings{
+		STS: &none, STT: &none, TTS: &none, LLM: &cascade,
+	}))
+
+	s.Equal("cascade", created.Mode())
+	s.Equal(defaultSTTTarget, created.Spec().STTTarget)
+	s.Equal(defaultTTSTarget, created.Spec().TTSTarget)
+	s.hears(created)
+}
+
+func (s *SessionSuite) TestMovingOffSpeechToSpeechWithAnEmptySTTIsRefusedWhenTheDeploymentHasNoDefault() {
+	s.speech = func() (sts.STS, error) { return &openSpeech{emitter: sts.NewEmitter(sts.EmitterBuffer)}, nil }
+	s.hearsNoDefault = true
+	s.manages()
+	created, err := s.manager.Create(s.ctx, Spec{
+		Origin: OriginBackend, CallID: "call-1", CustomerID: "acme", STSTarget: "en-low-latency",
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = created.Close() })
+
+	none, cascade := "", "en-low-latency"
+	err = created.SetSettings(s.ctx, Settings{
+		STS: &none, STT: &none, LLM: &cascade, TTS: &cascade,
+	})
+
+	unknownModel, ok := errors.AsType[*agent.UnknownModelError](err)
+	s.Require().True(ok, "%v", err)
+	s.Equal(agent.ModelSTT, unknownModel.Model)
+	unknownTarget, ok := errors.AsType[*routing.UnknownTargetError](err)
+	s.Require().True(ok, "%v", err)
+	s.Equal(defaultSTTTarget, unknownTarget.Target)
+	s.Equal("native", created.Mode(), "the session stays on its speech-to-speech model")
+}

@@ -90,3 +90,49 @@ func (s *AgentSuite) TestASessionInWritingMayMoveOntoATranscriberThatDoesNotExis
 
 	s.NoError(s.agent.SetSettings(s.ctx, moved))
 }
+
+func (s *AgentSuite) TestAnAgentWithAnEmptyTranscriberIsRefusedOnceWhenItJoins() {
+	agent, built := s.buildTranscribing("")
+
+	err := agent.Join(s.ctx)
+
+	s.Require().ErrorIs(err, routing.ErrRequest, "the caller's to change")
+	s.EqualError(err, "the stt model of the session cannot start: the target must not be empty")
+	s.Zero(built.Load(), "nothing was built, so no vendor was dialled")
+	s.False(s.edge.joined, "the call was never joined, so no frame is heard and refused")
+}
+
+func (s *AgentSuite) TestAMoveOffSpeechToSpeechOntoAnEmptyTranscriberIsRefused() {
+	s.onFakeClock(func() {
+		w := s.joinSwappable()
+		native := cascadeOnStub
+		native.STSTarget = "openai/gpt-realtime-2"
+		s.Require().NoError(s.agent.SetSettings(s.ctx, native))
+		cascade := Settings{LLMTarget: otherTarget, STTTarget: "", TTSTarget: otherTarget}
+
+		err := s.agent.SetSettings(s.ctx, cascade)
+
+		s.Require().ErrorIs(err, routing.ErrRequest, "the caller's to change")
+		s.EqualError(err, "the stt model of the session cannot start: the target must not be empty")
+		s.True(s.agent.Native(), "the session stays on the speech-to-speech model")
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		s.Zero(w.opens["other"], "no conversation model or flow controller was opened")
+		s.Empty(w.voices["other"], "and no voice was opened")
+	})
+}
+
+func (s *AgentSuite) TestAMoveOntoAnEmptyTranscriberOpensNoOtherModel() {
+	w := s.joinSwappable()
+	moved := Settings{LLMTarget: otherTarget, STTTarget: "", TTSTarget: otherTarget}
+
+	err := s.agent.SetSettings(s.ctx, moved)
+
+	s.Require().ErrorIs(err, routing.ErrRequest, "the caller's to change")
+	s.EqualError(err, "the stt model of the session cannot start: the target must not be empty")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	s.Zero(w.opens["other"], "no conversation model or flow controller was opened")
+	s.Empty(w.models["other"], "so no request was sent to one")
+	s.Empty(w.voices["other"], "and no voice was opened")
+}

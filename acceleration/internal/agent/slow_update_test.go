@@ -30,7 +30,7 @@ func (s *AgentSuite) waitsForASlowUpdate(work, written time.Duration) time.Time 
 }
 
 func (s *AgentSuite) waitsForAnUpdateRequest() {
-	s.Require().Eventually(func() bool { return len(s.model.composeRequests()) == 1 }, 20*time.Second, 10*time.Millisecond,
+	s.eventuallyWithin(func() bool { return len(s.model.composeRequests()) == 1 }, 20*time.Second, 10*time.Millisecond,
 		"no update was asked for")
 }
 

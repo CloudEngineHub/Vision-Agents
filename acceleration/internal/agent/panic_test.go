@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"sync"
+
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
 )
@@ -53,6 +55,8 @@ func (s *AgentSuite) TestAPanicInATranscriberGoroutineStopsItsCall() {
 func (s *AgentSuite) TestActingWithAnotherTranscriberAPanicInTheFloorStopsItsCall() {
 	decided := s.floorRules(endsAtOnce)
 	release := make(chan struct{})
+	releaseOnce := sync.OnceFunc(func() { close(release) })
+	defer releaseOnce()
 	s.earsSettlePanics = release
 	s.join(true)
 	caller := stt.Participant{ID: "alice"}
@@ -60,8 +64,11 @@ func (s *AgentSuite) TestActingWithAnotherTranscriberAPanicInTheFloorStopsItsCal
 	line.say(300, false)
 	line.say(1200, true)
 	s.transcriberWrites(caller, 1, stt.ModeReplacement, "a table at seven thirty")
+	// The floor must have the open run before silence starts, since a pause check that runs
+	// before consumeSTT delivers these words settles without calling Finalize.
+	s.eventually(func() bool { return countOf[Hearing](s.reported()) > 0 }, "the floor never heard the words")
 	line.say(600, false)
-	close(release)
+	releaseOnce()
 	s.eventually(func() bool { return decided.Load() > 0 }, "chorus-asr was never asked about the pause")
 
 	s.eventually(func() bool { return hasEnded(s.events) }, "the call with the panic did not stop")

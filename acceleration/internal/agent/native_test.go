@@ -1063,7 +1063,7 @@ func (s *AgentSuite) TestLosingTheLiveSocketRecoversTheConversationAndAudio() {
 	s.Require().NoError(err)
 	s.nativeSend(oldPeer, `{"type":"session.output_audio.delta","delta":"6APQBw=="}`)
 	s.nativeSend(oldPeer, `{"type":"session.output_transcript.delta","delta":"Your order is on its way."}`)
-	s.Require().Eventually(func() bool {
+	s.eventuallyWithin(func() bool {
 		return len(s.edge.heard()) == 1 && countOf[ResponseDelta](s.events.seen()) == 1
 	}, settleFor, time.Millisecond)
 	oldReply, _ := firstOf[Responding](s.events.seen())
@@ -1103,7 +1103,7 @@ func (s *AgentSuite) TestLosingTheLiveSocketRecoversTheConversationAndAudio() {
 
 	before := len(s.events.seen())
 	s.nativeSend(newPeer, `{"type":"session.output_audio.delta","delta":"uAugDw=="}`)
-	s.Require().Eventually(func() bool {
+	s.eventuallyWithin(func() bool {
 		return len(s.edge.heard()) == 1 && countOf[Responding](s.events.seen()[before:]) == 1
 	}, settleFor, time.Millisecond)
 	newReply, ok := firstOf[Responding](s.events.seen()[before:])
@@ -1178,7 +1178,7 @@ func (s *AgentSuite) TestANativeWriteFailureRecoversWithoutAReadError() {
 
 	peer := s.nextNativePeer(fixture.peers)
 	s.Equal(int32(2), fixture.attempts.Load())
-	s.Require().Eventually(func() bool { return !s.agent.switching.Load() }, settleFor, time.Millisecond)
+	s.eventuallyWithin(func() bool { return !s.agent.switching.Load() }, settleFor, time.Millisecond)
 	s.edge.inbound <- InboundAudio{Audio: pcm, Participant: stt.Participant{ID: "caller"}}
 	frame := s.nativeFrame(peer, "session.input_audio.append")
 	encoded := strings.Trim(string(frame["audio"]), `"`)
@@ -1252,7 +1252,7 @@ func (s *AgentSuite) TestNativeRetryWaitsForAndReplaysACompletedTool() {
 func (s *AgentSuite) TestCloseCancelsAWithheldNativeReplacementHandshake() {
 	fixture := s.newLiveRetryFixture(liveRetryMode{withholdAt: 2}, harness.Tools{}, nil)
 	_ = s.nextNativePeer(fixture.peers).conn.Close()
-	s.Require().Eventually(func() bool { return fixture.attempts.Load() == 2 }, settleFor, time.Millisecond)
+	s.eventuallyWithin(func() bool { return fixture.attempts.Load() == 2 }, settleFor, time.Millisecond)
 	done := make(chan error, 1)
 	go func() { done <- s.agent.Close() }()
 	select {
@@ -1329,7 +1329,7 @@ func (s *AgentSuite) TestGeminiResumesInsideItsAdapterWithoutLeavingTheCall() {
 	s.Equal("resume-handle", setup.SessionResumption.Handle)
 
 	s.nativeSend(second, `{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"AQACAA=="}}]}}}`)
-	s.Require().Eventually(func() bool { return len(s.edge.heard()) == 1 }, settleFor, time.Millisecond)
+	s.eventuallyWithin(func() bool { return len(s.edge.heard()) == 1 }, settleFor, time.Millisecond)
 	s.Equal([]int16{1, 2}, s.edge.heard()[0].Samples)
 	pcm := audio.PcmData{Samples: []int16{11, 12, 13}, SampleRate: sts.InputSampleRate, Channels: 1}
 	s.edge.inbound <- InboundAudio{Audio: pcm, Participant: stt.Participant{ID: "caller"}}
@@ -1597,7 +1597,7 @@ func (s *AgentSuite) TestANativeGoodbyeLostToASessionSwapStillEndsTheCall() {
 	s.nativeSend(oldPeer, `{"type":"response.event","delegation_id":"reply","event":{"type":"response.output_item.done","item":{"type":"function_call","call_id":"bye-call","name":"end_call","arguments":"{}"}}}`)
 	s.Eventually(func() bool { return countOf[ToolRan](s.events.seen()) == 1 }, settleFor, time.Millisecond)
 	s.nativeSend(oldPeer, `{"type":"session.output_audio.delta","delta":"6APQBw=="}`)
-	s.Require().Eventually(func() bool { return len(s.edge.heard()) == 1 }, settleFor, time.Millisecond)
+	s.eventuallyWithin(func() bool { return len(s.edge.heard()) == 1 }, settleFor, time.Millisecond)
 	s.never(func() bool { return s.ender.ends() > 0 }, "the call ended before the goodbye was heard")
 
 	_ = oldPeer.conn.Close()

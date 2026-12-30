@@ -121,7 +121,7 @@ func (s *AgentSuite) TestAWarmTransferNobodyAnswersKeepsTheAgentOnTheCall() {
 		s.ringsWarm(warmTransfer)
 		dialled := time.Now()
 
-		s.Require().Eventually(func() bool { return len(toolsRanIn(s.reported())) == 1 }, 2*time.Minute, 100*time.Millisecond,
+		s.eventuallyWithin(func() bool { return len(toolsRanIn(s.reported())) == 1 }, 2*time.Minute, 100*time.Millisecond,
 			"the transfer never gave up")
 		gaveUp := time.Since(dialled)
 
@@ -398,7 +398,7 @@ func (s *AgentSuite) inAToolsReply(arguments string) string {
 	s.model.callsOn = asked + 2
 	s.model.mu.Unlock()
 
-	s.Require().Eventually(func() bool { return s.spokenText("There is no person to talk to yet.") }, 2*arrivalTimeout, 50*time.Millisecond,
+	s.eventuallyWithin(func() bool { return s.spokenText("There is no person to talk to yet.") }, 2*arrivalTimeout, 50*time.Millisecond,
 		"the caller was left in silence")
 	results := resultsOf(s.reported())
 	s.Require().Len(results, ran+2)

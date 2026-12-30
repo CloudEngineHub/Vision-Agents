@@ -1950,10 +1950,121 @@ func (s *AgentSuite) saysInVoice(participant stt.Participant, text, voice string
 	})
 }
 
+// pollWait evaluates condition on the caller's goroutine until it returns true or waitFor
+// elapses, so a timed-out wait never leaves a goroutine reading suite fields after the worker
+// returns to the parallel pool.
+func pollWait(condition func() bool, waitFor, tick time.Duration) bool {
+	if tick <= 0 {
+		tick = time.Millisecond
+	}
+	deadline := time.Now().Add(waitFor)
+	for {
+		if condition() {
+			return true
+		}
+		rem := time.Until(deadline)
+		if rem <= 0 {
+			return false
+		}
+		time.Sleep(min(tick, rem))
+	}
+}
+
+// pollNever evaluates condition on the caller's goroutine for waitFor and reports whether it
+// stayed false throughout, so the last check finishes before the test moves on.
+func pollNever(condition func() bool, waitFor, tick time.Duration) bool {
+	if tick <= 0 {
+		tick = time.Millisecond
+	}
+	deadline := time.Now().Add(waitFor)
+	for {
+		if condition() {
+			return false
+		}
+		rem := time.Until(deadline)
+		if rem <= 0 {
+			return true
+		}
+		time.Sleep(min(tick, rem))
+	}
+}
+
+// Eventually shadows suite.Suite's testify helper to run on the test goroutine, since
+// assert.Eventually spawns a goroutine per tick and returns on timeout without joining it.
+func (s *AgentSuite) Eventually(condition func() bool, waitFor time.Duration, tick time.Duration, msgAndArgs ...any) bool {
+	s.T().Helper()
+	if pollWait(condition, waitFor, tick) {
+		return true
+	}
+	return s.Fail("Condition never satisfied", msgAndArgs...)
+}
+
+// Never shadows suite.Suite's testify helper to run on the test goroutine, since assert.Never
+// returns when its timer fires without waiting for the in-flight check goroutine.
+func (s *AgentSuite) Never(condition func() bool, waitFor time.Duration, tick time.Duration, msgAndArgs ...any) bool {
+	s.T().Helper()
+	if pollNever(condition, waitFor, tick) {
+		return true
+	}
+	return s.Fail("Condition satisfied", msgAndArgs...)
+}
+
 // eventually waits for a condition, which is how a test asserts on a flow that crosses
 // goroutines without sleeping for a fixed time.
 func (s *AgentSuite) eventually(condition func() bool, message string) {
-	s.Require().Eventually(condition, settleFor, 5*time.Millisecond, message)
+	s.T().Helper()
+	s.eventuallyWithin(condition, settleFor, 5*time.Millisecond, message)
+}
+
+// eventuallyWithin fails the test immediately if condition does not become true within waitFor,
+// polling on the test goroutine so no check can outlive the test.
+func (s *AgentSuite) eventuallyWithin(condition func() bool, waitFor, tick time.Duration, msgAndArgs ...any) {
+	s.T().Helper()
+	if !pollWait(condition, waitFor, tick) {
+		s.FailNow("Condition never satisfied", msgAndArgs...)
+	}
+}
+
+// neverWithin fails the test immediately if condition becomes true within waitFor, polling on
+// the test goroutine so no check can outlive the test.
+func (s *AgentSuite) neverWithin(condition func() bool, waitFor, tick time.Duration, msgAndArgs ...any) {
+	s.T().Helper()
+	if !pollNever(condition, waitFor, tick) {
+		s.FailNow("Condition satisfied", msgAndArgs...)
+	}
+}
+
+func (s *AgentSuite) TestAPositiveAssertionWaitsForItsLastCheck() {
+	synctest.Test(s.T(), func(t *testing.T) {
+		finished := make(chan struct{})
+		ok := pollWait(func() bool {
+			time.Sleep(time.Second) // Longer than waitFor, on the fake clock.
+			close(finished)
+			return false
+		}, 100*time.Millisecond, 5*time.Millisecond)
+		require.False(t, ok)
+		select {
+		case <-finished:
+		default:
+			t.Error("the assertion returned while its condition was still using test fixtures")
+			<-finished
+		}
+
+		checks := new(AgentSuite)
+		checks.SetT(t)
+		done := make(chan struct{})
+		require.True(t, checks.Eventually(func() bool {
+			time.Sleep(time.Second) // Longer than waitFor, on the fake clock.
+			close(done)
+			return true
+		}, 100*time.Millisecond, 5*time.Millisecond))
+		select {
+		case <-done:
+		default:
+			t.Error("Eventually returned while its condition was still running")
+			<-done
+		}
+	})
 }
 
 // onFakeClock runs body on a fake clock. When all goroutines of the test wait, the clock goes to
@@ -4824,7 +4935,7 @@ func (s *AgentSuite) TestAnAnswerComingBackWaitsForWordsStillBeingRuledOn() {
 		s.subagent.finishes(taskID)
 		s.eventually(func() bool { return countOf[TaskSettled](s.reported()) == 1 }, "the task never settled")
 		model := s.model
-		s.Require().Never(func() bool { return len(model.requests()) > 1 },
+		s.neverWithin(func() bool { return len(model.requests()) > 1 },
 			callerHold+presenceTick+200*time.Millisecond, 20*time.Millisecond,
 			"an answer must not be passed on over words still being ruled on")
 
@@ -4869,7 +4980,7 @@ func (s *AgentSuite) TestAToolResultWaitsForWordsStillBeingRuledOn() {
 
 		release()
 		model := s.model
-		s.Require().Never(func() bool { return len(model.requests()) > 1 },
+		s.neverWithin(func() bool { return len(model.requests()) > 1 },
 			presenceTick+200*time.Millisecond, 20*time.Millisecond,
 			"a tool's result must not be said over words still being ruled on")
 
@@ -4934,7 +5045,7 @@ func (s *AgentSuite) TestAnAnswerComingBackWaitsForSpeechToGoOut() {
 				countOf[Spoke](s.reported()) >= 1
 		}, "the first reply never finished")
 		model := s.model
-		s.Require().Never(func() bool { return len(model.requests()) > 1 },
+		s.neverWithin(func() bool { return len(model.requests()) > 1 },
 			presenceTick+100*time.Millisecond, 10*time.Millisecond,
 			"a follow-up must not start while speech is still going out")
 
@@ -4965,7 +5076,7 @@ func (s *AgentSuite) TestAStuckPlayoutSignalDoesNotStrandAFollowUp() {
 				countOf[Spoke](s.reported()) >= 1
 		}, "the first reply never finished")
 		model := s.model
-		s.Require().Never(func() bool { return len(model.requests()) > 1 },
+		s.neverWithin(func() bool { return len(model.requests()) > 1 },
 			presenceTick+100*time.Millisecond, 10*time.Millisecond,
 			"a fresh tail still gets time to drain")
 
@@ -6873,12 +6984,12 @@ func (s *AgentSuite) TestBargeInDropsQueuedSpeechBeforeTheVoiceInterruptReturns(
 		s.False(s.edge.SpeechPending(), "queued speech must be dropped before a blocking voice interruption returns")
 		s.Empty(s.edge.heard(), "audio queued before the interruption must be removed")
 		model := s.model
-		s.Require().Never(func() bool { return len(model.requests()) > 1 },
+		s.neverWithin(func() bool { return len(model.requests()) > 1 },
 			100*time.Millisecond, 5*time.Millisecond, "the replacement reply must wait for the voice interruption")
 
 		s.synthesises(turnID)
 		edge := s.edge
-		s.Require().Never(func() bool { return len(edge.heard()) > 0 },
+		s.neverWithin(func() bool { return len(edge.heard()) > 0 },
 			100*time.Millisecond, 5*time.Millisecond, "late audio from the abandoned reply must stay unheard")
 
 		openVoice()

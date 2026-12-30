@@ -58,7 +58,7 @@ func documentHandWritten(api huma.API) {
 			"`tool_started`, `tool_ran`, `tool_call.started`, `tool_call.progress`, `tool_call.finished`, " +
 			"`tool_approval_ignored`, `tool_result_ignored`, `transferred`, `pressed`, `looked_up`, `backchannel`, " +
 			"`interrupted`, `overlap_decided`, `conversation_compacted`, `models_changed`, `connector_unavailable`, " +
-			"`connector_scope_required`, `consent_confirmed`, `conversation_updated`, `command_accepted`, `command_stopped`, `error` and " +
+			"`connector_scope_required`, `consent_confirmed`, `conversation_updated`, `moderation_blocked`, `command_accepted`, `command_stopped`, `error` and " +
 			"`left`. A resumable socket also gets `resumed`. A socket with `healthcheck=true` also gets `healthcheck`.\n" +
 			"`joined` has `on_call`: true if the agent is on the call of the session, false if the conversation is in " +
 			"text. The router sends it again each time voice starts or stops. `speech_started` and `speech_stopped` " +
@@ -135,6 +135,10 @@ func documentHandWritten(api huma.API) {
 			"\"failed\", \"cancelled\", \"interrupted\". Each tool_calling attachment has `tool_call_id`, `name`, `title`, `status`, " +
 			"`phase`, `summary`, `started_at` (it does not change), `execution_started_at`, `finished_at` and " +
 			"`duration_ms`.\n" +
+			"A persistent text session also sends `moderation_blocked` when Stream Moderation blocks a message " +
+			"written for the conversation (either the user's message or the agent's final reply). It has " +
+			"`conversation_id`, `message_id`, `role` (\"user\" or \"assistant\"), and optional `request_id`, " +
+			"`action` (for example \"bounce\" or \"remove\"), and `labels` (triggered harm or blocklist labels).\n" +
 			"A connector_authorization attachment shows that the person must connect a connector binding that the " +
 			"reply needs, with their own account. It has `name` (the alias of the binding), `connector_id`, " +
 			"`connection_id`, `authorization_id`, `title`, `launch_url`, `handoff_token` and `expires_at`. A page " +

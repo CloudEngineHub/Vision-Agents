@@ -1881,7 +1881,7 @@ func (s *ChatLogSuite) TestEveryWriteOfTheAgentsTextAsksForNoLinkPreview() {
 		}},
 		"a reply written over one stored under its id": {writes: 3, run: func(w *writer) {
 			for range 2 {
-				_, err := w.send(s.T().Context(), agentUser, "See "+link, false, false, SourceAgent, identity{id: "reply-1"})
+				_, _, err := w.send(s.T().Context(), agentUser, "See "+link, false, false, SourceAgent, identity{id: "reply-1"})
 				s.Require().NoError(err)
 			}
 		}},

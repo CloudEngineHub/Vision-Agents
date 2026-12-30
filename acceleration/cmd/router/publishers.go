@@ -95,6 +95,7 @@ func transcriptFor(timings bool) session.TranscriptFactory {
 			Agent:        chatlog.User{ID: spec.UserID, Name: spec.UserName},
 			VisibleTools: spec.VisibleTools,
 			Timings:      timings,
+			Moderation:   spec.Moderation,
 			Client:       stream.Client,
 			Logger:       logger,
 		})

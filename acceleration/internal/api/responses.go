@@ -227,13 +227,18 @@ func (s *Server) createResponse(ctx context.Context, request *createResponseRequ
 		return nil, failure
 	}
 
-	var responseID string
+	var (
+		responseID string
+		blocked    bool
+	)
 	if commandID != "" && found.Durable() {
 		var file *sandbox.File
 		if document != nil {
 			file = &document.file
 		}
-		_, responseID, err = found.RespondCommandWithAction(ctx, commandID, text, "", parts, asked, action, file, notes...)
+		var receipt conversation.CommandReceipt
+		receipt, responseID, err = found.RespondCommandWithAction(ctx, commandID, text, "", parts, asked, action, file, notes...)
+		blocked = receipt.Blocked
 	} else {
 		told := text
 		// A session not kept in Stream Chat has no reply to read the words of.
@@ -241,6 +246,10 @@ func (s *Server) createResponse(ctx context.Context, request *createResponseRequ
 			told += "\n\n" + note
 		}
 		responseID, err = found.Respond(ctx, told, parts, asked, parts[:len(images)]...)
+		if errors.Is(err, session.ErrModerationBlocked) {
+			blocked = true
+			err = nil
+		}
 	}
 	if err != nil {
 		return nil, refusedResponse(err)
@@ -250,6 +259,10 @@ func (s *Server) createResponse(ctx context.Context, request *createResponseRequ
 	}
 	if document != nil {
 		s.keepDocument(ctx, found, responseID, *document)
+	}
+	if blocked {
+		return &createResponseResponse{Body: AgentResponse{SessionId: found.ID(), Status: AgentResponseStatusFailed,
+			CreatedAt: time.Now().UTC()}}, nil
 	}
 	if responseID == "" {
 		// The turn is being answered, it just has no name. A session that records nothing
@@ -297,6 +310,10 @@ func (s *Server) branchResponse(ctx context.Context, id string, body CreateRespo
 			return nil, refused
 		}
 		return nil, refusedResponse(err)
+	}
+	if branched.Blocked {
+		return &createResponseResponse{Body: AgentResponse{SessionId: found.ID(), Status: AgentResponseStatusFailed,
+			CreatedAt: time.Now().UTC()}}, nil
 	}
 	if branched.ResponseID == "" {
 		// A retry of a request already taken, or a turn with no name: answered as a duplicate

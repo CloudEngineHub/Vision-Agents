@@ -374,7 +374,7 @@ func (s *Server) respondSession(ctx context.Context, request *respondSessionRequ
 			AssistantMessageId: receipt.AssistantMessageID, State: receipt.State, Duplicate: receipt.Duplicate,
 		}}, nil
 	}
-	if _, err := found.Respond(ctx, text, images, options.LLM{}, images...); err != nil {
+	if _, err := found.Respond(ctx, text, images, options.LLM{}, images...); err != nil && !errors.Is(err, session.ErrModerationBlocked) {
 		return nil, refusedResponse(err)
 	}
 	return &respondSessionResponse{Status: http.StatusNoContent}, nil

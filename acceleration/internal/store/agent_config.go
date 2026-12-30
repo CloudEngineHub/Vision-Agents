@@ -54,6 +54,9 @@ type AgentConfig struct {
 	// associate agreement with: every model of every modality its sessions run. What only a
 	// vendor without one can do, the agent does not do.
 	HIPAA bool `bun:"hipaa,notnull"`
+	// Moderation sends server-side user messages and final assistant replies through Stream
+	// Moderation with force_moderation enabled.
+	Moderation bool `bun:"moderation,notnull"`
 	// Models are what the agent's sessions run on, one column each.
 	Models AgentModels `bun:"embed:"`
 	// Video is what the agent sees, in the video_ columns.
@@ -357,7 +360,7 @@ type AgentConfigs struct {
 // A field added to AgentConfig and forgotten here is stored on create and silently
 // dropped on every update after, which reads as a setting that will not save.
 var configColumns = []string{
-	"name", "role", "mode", "region", "routing_policy", "hipaa", "stt", "tts", "sts", "voice", "llm", "llm_fallbacks", "llm_data_policy", "agents", "subagent",
+	"name", "role", "mode", "region", "routing_policy", "hipaa", "moderation", "stt", "tts", "sts", "voice", "llm", "llm_fallbacks", "llm_data_policy", "agents", "subagent",
 	"video_source", "video_max_frames", "search", "image", "instructions", "greeting", "greeting_mode", "guardrail", "review_instructions", "ui_instructions",
 	"skills", "connectors", "left_out_connectors", "channels_lines", "channels_chat", "scheduling", "calls", "keyterms", "visible_tools", "knowledge_namespace", "prompt_cache_ttl", "sandbox_provider", "sandbox_options", "harness", "tags",
 	"dispatch_incoming_call", "dispatch_text", "identity_agent_id", "identity_user_id", "identity_user_name", "episode_cards_on", "episode_cards_record", "tool_groups", "resume_history", "floor_control", "limits", "sync_hash", "updated_at",
@@ -873,9 +876,9 @@ func unknownAgentConfig(id string) error {
 }
 
 func agentConfigKey(customerID, id string) string {
-	return cacheKey("agent-config", customerID, id)
+	return cacheKey("agent-config", "v2", customerID, id)
 }
 
 func agentConfigNameKey(customerID, name string) string {
-	return cacheKey("agent-config-name", customerID, name)
+	return cacheKey("agent-config-name", "v2", customerID, name)
 }

@@ -830,6 +830,9 @@ func (s *Service) run(parent context.Context, config store.AgentConfig, declared
 	s.logger.Info("an MCP event opened a conversation", "connection", sub.ConnectionID,
 		"event", delivered.Name, "config", config.ID, "session", created.ID())
 	if _, err := created.Respond(ctx, said(sub.Binding, delivered), nil, options.LLM{}); err != nil {
+		if errors.Is(err, session.ErrModerationBlocked) {
+			return
+		}
 		s.logger.Error("the agent could not take an MCP event", "session", created.ID(), "error", err)
 		return
 	}

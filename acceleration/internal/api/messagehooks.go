@@ -880,8 +880,11 @@ func (s *Server) dispatchText(ctx context.Context, found *session.Session, messa
 	var receipt conversation.CommandReceipt
 	if message.CommandID != "" {
 		accepted, err := found.AwaitCommand(ctx, message.CommandID, message.Text, clientID)
-		if err != nil || accepted.Duplicate {
+		if err != nil || accepted.Duplicate || accepted.Blocked {
 			return accepted, err
+		}
+		if accepted.ModeratedText != "" {
+			message.Text = accepted.ModeratedText
 		}
 		receipt = accepted
 	}

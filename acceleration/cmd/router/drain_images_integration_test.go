@@ -49,7 +49,7 @@ func (p *postedTexts) UploadTo(context.Context, string, int64, string, string, s
 	return sandbox.Attachment{Name: "picture.png", MIME: "image/png", URL: "https://cdn.example/picture.png", Size: 3}, nil
 }
 
-func (p *postedTexts) Post(_ context.Context, _ string, _ int64, _, _, _ string, _ time.Time, text string, _ []sandbox.Attachment) error {
+func (p *postedTexts) Post(_ context.Context, _ string, _ int64, _, _, _ string, _ time.Time, text string, _ []sandbox.Attachment, _ bool) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.texts = append(p.texts, text)

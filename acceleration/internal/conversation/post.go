@@ -18,7 +18,7 @@ import (
 // (sendWith). A thread channel's reply leaves for its external thread as any finished reply does
 // (OnFinishedReply), whose receiver drops one it has seen.
 func (s *Service) Post(ctx context.Context, customer string, app int64, cid, agent, id string, startedAt time.Time,
-	text string, files []sandbox.Attachment) error {
+	text string, files []sandbox.Attachment, moderate bool) error {
 	client, err := s.chats.ForApp(ctx, customer, app)
 	if err != nil {
 		return err
@@ -28,9 +28,18 @@ func (s *Service) Post(ctx context.Context, customer string, app int64, cid, age
 		ID: id, Role: "assistant", TextLayout: 1, Text: text, State: "completed",
 		StartedAt: at, StateStartedAt: at, FinishedAt: &at, Sequence: 1, Tools: []Tool{}, Files: files,
 	}
-	c := &Conversation{service: s, data: ledger{CID: cid, Customer: customer, Agent: agent, StreamApp: app}}
-	if err := c.sendWith(ctx, client, operation{Message: message, Create: true}, false, nil); err != nil {
+	c := &Conversation{service: s, data: ledger{CID: cid, Customer: customer, Agent: agent, StreamApp: app}, moderation: moderate}
+	writtenText, blocked, err := c.sendWith(ctx, client, operation{Message: message, Create: true}, false, nil)
+	if err != nil {
 		return err
+	}
+	if blocked != nil {
+		s.logger.Warn("Stream Moderation blocked a posted agent reply",
+			"app_id", customer, "cid", cid, "message", id, "action", blocked.Action)
+		return nil
+	}
+	if writtenText != "" {
+		text = writtenText
 	}
 	if _, channel := channelOf(cid); strings.HasPrefix(channel, ThreadChannelPrefix) {
 		if fn := s.finished.Load(); fn != nil {

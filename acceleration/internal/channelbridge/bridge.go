@@ -1131,22 +1131,38 @@ func uploads(media []core.Media) []getstream.Attachment {
 // refuses the write as already done (conversation.AlreadyWritten), that refusal carries no message, so the
 // message is rebuilt as written and returned with the error: with the row's uploads,
 // never a provider's URL that needs the connection's credential.
-func (b *Bridge) writeInto(ctx context.Context, target streamThread, thread store.ChannelThread, message core.InboundMessage, id string, uploaded []getstream.Attachment) (Written, error) {
+func (b *Bridge) writeInto(ctx context.Context, target streamThread, thread store.ChannelThread, message core.InboundMessage, id string, uploaded []getstream.Attachment, moderate bool) (Written, error) {
 	attachments := append(photos(message.Media), uploaded...)
 	// No router's mark: the conversation reads a message without one as the person's
 	// (conversation.messageFromThread). Bridged: the message hook leaves it to the worker.
 	request := getstream.MessageRequest{ID: &id, Text: &message.Text, UserID: &target.author, Attachments: attachments,
 		Custom: map[string]any{BridgedField: true}}
-	sent, err := target.client.Chat().SendMessage(ctx, chatlog.ChannelType, thread.ChannelID, &getstream.SendMessageRequest{Message: request})
+	sendReq := &getstream.SendMessageRequest{Message: request}
+	if moderate {
+		sendReq.ForceModeration = new(true)
+	}
+	sent, err := target.client.Chat().SendMessage(ctx, chatlog.ChannelType, thread.ChannelID, sendReq)
 	if conversation.AlreadyWritten(err) {
-		return Written{ID: id, Text: message.Text, Author: target.author, Attachments: attachments}, err
+		written := Written{ID: id, Text: message.Text, Author: target.author, Attachments: attachments}
+		if moderate {
+			existing, readErr := target.client.Chat().GetMessage(ctx, id, &getstream.GetMessageRequest{})
+			if readErr != nil {
+				return Written{}, stack.Wrap(readErr)
+			}
+			stored := existing.Data.Message
+			written.bounced = stored.Type == "error" || conversation.ModerationBlocks(stored.Moderation)
+			if stored.Text != "" {
+				written.Text = stored.Text
+			}
+		}
+		return written, err
 	}
 	if err != nil {
 		return Written{}, stack.Wrap(err)
 	}
 	stored := sent.Data.Message
 	return Written{ID: stored.ID, Text: stored.Text, Author: stored.User.ID, Attachments: stored.Attachments,
-		bounced: stored.Type == "error"}, nil
+		bounced: stored.Type == "error" || conversation.ModerationBlocks(stored.Moderation)}, nil
 }
 
 // photos are a message's image files as Stream Chat image attachments, the shape the message

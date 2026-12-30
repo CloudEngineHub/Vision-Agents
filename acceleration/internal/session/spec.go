@@ -304,6 +304,9 @@ type Spec struct {
 	// config's hipaa. Attributed carries it onto every request the session makes, and Create
 	// refuses the features no such vendor provides (uncovered).
 	HIPAA bool
+	// Moderation sends server-side user messages and final assistant replies through Stream
+	// Moderation with force_moderation enabled, from the config's moderation.
+	Moderation bool
 
 	LLMTarget string
 	// LLMFallbacks are tried in order when LLMTarget fails a turn, from the config's
@@ -573,8 +576,9 @@ func FromConfig(config store.AgentConfig) Spec {
 		Role:       config.Role,
 		AgentName:  config.Name,
 		// Never empty, so the session's knowledge is never reached in another region than its own.
-		Region: cmp.Or(config.Region, pricing.DefaultRegion),
-		HIPAA:  config.HIPAA,
+		Region:     cmp.Or(config.Region, pricing.DefaultRegion),
+		HIPAA:      config.HIPAA,
+		Moderation: config.Moderation,
 		// A text agent holds its conversation in writing, so a session created from one
 		// joins no call unless the request asks for a voice session explicitly.
 		Text:           config.Mode == store.AgentModeText,

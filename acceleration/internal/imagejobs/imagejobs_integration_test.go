@@ -121,8 +121,8 @@ type losingPoster struct {
 }
 
 func (p *losingPoster) Post(ctx context.Context, customer string, app int64, cid, agent, id string, at time.Time,
-	text string, files []sandbox.Attachment) error {
-	if err := p.Poster.Post(ctx, customer, app, cid, agent, id, at, text, files); err != nil {
+	text string, files []sandbox.Attachment, moderate bool) error {
+	if err := p.Poster.Post(ctx, customer, app, cid, agent, id, at, text, files, moderate); err != nil {
 		return err
 	}
 	p.mu.Lock()

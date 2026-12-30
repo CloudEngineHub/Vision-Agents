@@ -928,8 +928,15 @@ func (s *Session) Respond(ctx context.Context, text string, images []llm.ImagePa
 			return "", stack.Wrap(errPersonalNeedsCommand)
 		}
 		turn = s.nextTurn(ctx)
-		if _, err := s.persisted.BeginCommandWithTurn(turn, uuid.NewString(), text, "", nil, shown...); err != nil {
+		receipt, err := s.persisted.BeginCommandWithTurnCtx(ctx, turn, uuid.NewString(), text, "", nil, shown...)
+		if err != nil {
 			return "", stack.Wrap(err)
+		}
+		if receipt.Blocked {
+			return "", ErrModerationBlocked
+		}
+		if receipt.ModeratedText != "" {
+			text = receipt.ModeratedText
 		}
 	}
 	s.claim(turn)
@@ -964,6 +971,10 @@ var errNothingToAnswer = invalid(errors.New("the request has no question to answ
 func nothingToAnswer(text string, images []llm.ImagePart) bool {
 	return strings.TrimSpace(text) == "" && len(images) == 0
 }
+
+// ErrModerationBlocked is returned by Session.Respond when Stream Moderation blocks a user
+// message on an unkeyed turn so callers can report a failed response instead of running.
+var ErrModerationBlocked = errors.New("session: message blocked by Stream Moderation")
 
 // errPersonalNeedsCommand is a question to a personal conversation sent without a command ID.
 var errPersonalNeedsCommand = invalid(errors.New("request_id must be set for a conversation of an end user"))
@@ -1101,11 +1112,21 @@ func (s *Session) RespondCommandWithAction(ctx context.Context, id, text, client
 		return s.followUp(ctx, id, told, images, asked, true)
 	}
 	turn := s.nextTurn(ctx)
-	receipt, err := s.persisted.BeginCommandWithTurn(turn, id, text, clientID, action, photos...)
+	receipt, err := s.persisted.BeginCommandWithTurnCtx(ctx, turn, id, text, clientID, action, photos...)
 	if err != nil {
 		return receipt, "", stack.Wrap(err)
 	}
 	s.events.Publish(receipt)
+	if receipt.Blocked {
+		return receipt, "", nil
+	}
+	if receipt.ModeratedText != "" && receipt.ModeratedText != text {
+		text = receipt.ModeratedText
+		told = text
+		if note := persistent.DescribeUIAction(action, s.persisted.ActedOn(ctx, action)); note != "" {
+			told += "\n\n" + note
+		}
+	}
 	if receipt.Duplicate {
 		// A command handed to a dispatch worker was accepted without being answered, so
 		// the server asking about it again is the one time a repeat reaches the model.
@@ -1392,12 +1413,12 @@ func (s *Session) AwaitCommand(ctx context.Context, id, text, clientID string) (
 	if err := s.persisted.CheckCaller(ctx, s.spec.Caller.UserID); err != nil {
 		return persistent.CommandReceipt{}, err
 	}
-	receipt, err := s.persisted.BeginCommand(id, text, clientID)
+	receipt, err := s.persisted.BeginCommandWithTurnCtx(ctx, persistent.Turn{}, id, text, clientID, nil)
 	if err != nil {
 		return receipt, err
 	}
 	s.events.Publish(receipt)
-	if !receipt.Duplicate {
+	if !receipt.Duplicate && !receipt.Blocked {
 		if s.awaiting == nil {
 			s.awaiting = map[string]struct{}{}
 		}

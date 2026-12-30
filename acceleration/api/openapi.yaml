@@ -686,6 +686,9 @@ components:
           type: array
         mode:
           $ref: '#/components/schemas/AgentMode'
+        moderation:
+          description: Whether the router sends user messages and final assistant replies to Stream Moderation with force_moderation enabled.
+          type: boolean
         name:
           type: string
         prompt_cache_ttl:
@@ -756,6 +759,7 @@ components:
       required:
         - created_at
         - hipaa
+        - moderation
         - id
         - mode
         - name
@@ -843,6 +847,9 @@ components:
           type: array
         mode:
           $ref: '#/components/schemas/AgentMode'
+        moderation:
+          description: If true, the router sends user messages and final assistant replies to Stream Moderation with force_moderation enabled.
+          type: boolean
         name:
           description: The name of the agent config. It must be unique among your agent configs.
           minLength: 1
@@ -1014,6 +1021,9 @@ components:
           type: array
         mode:
           $ref: '#/components/schemas/AgentMode'
+        moderation:
+          description: If true, the router sends user messages and final assistant replies to Stream Moderation with force_moderation enabled. If you do not set it in an update, the stored value does not change. Defaults to false.
+          type: boolean
         name:
           description: The name of the agent config. It must be unique among your agent configs.
           type: string
@@ -1330,6 +1340,43 @@ components:
         - voice
         - text
       type: string
+    AgentModerationStatus:
+      properties:
+        active:
+          description: Whether Stream Moderation actively evaluates text messages for this agent.
+          type: boolean
+        async:
+          description: Whether the matched policy evaluates messages asynchronously.
+          type: boolean
+        enabled:
+          description: Whether moderation is enabled on the agent config.
+          type: boolean
+        engines:
+          description: The active text moderation engines on the matched policy.
+          items:
+            type: string
+          nullable: true
+          type: array
+        policy_key:
+          description: The Stream Moderation policy key that applies to this agent, such as chat:agent or chat.
+          type: string
+        reason:
+          description: 'Summary of the moderation state: active, disabled_on_agent, no_stream_app, shared_stream_app, moderation_disabled, no_policy, no_active_rules or ai_moderation_disabled.'
+          type: string
+        warnings:
+          description: Warnings about the Stream Moderation setup for this agent.
+          items:
+            type: string
+          nullable: true
+          type: array
+      required:
+        - enabled
+        - active
+        - engines
+        - async
+        - warnings
+        - reason
+      type: object
     AgentResponse:
       properties:
         branch:
@@ -11785,6 +11832,9 @@ components:
           type: array
         mode:
           $ref: '#/components/schemas/AgentMode'
+        moderation:
+          description: If true, the router sends user messages and final assistant replies to Stream Moderation with force_moderation enabled. If you do not set it, the stored value does not change. Defaults to false.
+          type: boolean
         name:
           description: The name of the agent config. If no agent config has this name, the sync creates one.
           type: string
@@ -12095,6 +12145,40 @@ components:
         - reason
         - suspended_by
         - suspended_at
+      type: object
+    TestAgentModerationRequest:
+      additionalProperties: false
+      description: Optional text to test against the chat:agent Stream Moderation policy.
+      properties:
+        text:
+          description: Text to check against the chat:agent Stream Moderation policy. Defaults to "I hate you and want to hurt you right now." if you do not set it.
+          maxLength: 5000
+          type: string
+      type: object
+    TestAgentModerationResult:
+      properties:
+        action:
+          description: The recommended moderation action from Stream Moderation, such as keep, flag, bounce or remove.
+          type: string
+        active:
+          description: Whether Stream Moderation actively evaluates text messages for this agent.
+          type: boolean
+        labels:
+          description: The moderation labels triggered by the text.
+          items:
+            type: string
+          nullable: true
+          type: array
+        policy_key:
+          description: The Stream Moderation policy key that evaluated the text, such as chat:agent or chat.
+          type: string
+        reason:
+          description: 'Summary of the moderation state: active, disabled_on_agent, no_stream_app, shared_stream_app, moderation_disabled, no_policy, no_active_rules or ai_moderation_disabled.'
+          type: string
+      required:
+        - active
+        - labels
+        - reason
       type: object
     TextContentPart:
       properties:
@@ -16380,6 +16464,98 @@ paths:
         "503":
           $ref: '#/components/responses/Unavailable'
       summary: List the changes after the last sync
+  /v1/agents/configs/{id}/moderation/status:
+    get:
+      description: Reports whether Stream Moderation actively evaluates text for the agent config, which policy and text engines apply, and any warnings about the setup. A client device cannot call it.
+      operationId: getAgentModerationStatus
+      parameters:
+        - description: The ID of the agent config.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The ID of the agent config.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentModerationStatus'
+          description: The Stream Moderation status of the agent config
+          headers:
+            X-Stream-Balance-Micros:
+              $ref: '#/components/headers/X-Stream-Balance-Micros'
+            X-Stream-Balance-Warning:
+              $ref: '#/components/headers/X-Stream-Balance-Warning'
+            X-Stream-Cost-Estimated:
+              $ref: '#/components/headers/X-Stream-Cost-Estimated'
+            X-Stream-Cost-Micros:
+              $ref: '#/components/headers/X-Stream-Cost-Micros'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "402":
+          $ref: '#/components/responses/PaymentRequired'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "500":
+          $ref: '#/components/responses/InternalError'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+      summary: Get Stream Moderation status for an agent config
+  /v1/agents/configs/{id}/moderation/test:
+    post:
+      description: Runs a synchronous test-mode Stream Moderation check against the chat:agent policy of your Stream app and returns the recommended action and triggered labels. A client device cannot call it.
+      operationId: testAgentModeration
+      parameters:
+        - description: The ID of the agent config.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The ID of the agent config.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestAgentModerationRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestAgentModerationResult'
+          description: The result of the Stream Moderation test check
+          headers:
+            X-Stream-Balance-Micros:
+              $ref: '#/components/headers/X-Stream-Balance-Micros'
+            X-Stream-Balance-Warning:
+              $ref: '#/components/headers/X-Stream-Balance-Warning'
+            X-Stream-Cost-Estimated:
+              $ref: '#/components/headers/X-Stream-Cost-Estimated'
+            X-Stream-Cost-Micros:
+              $ref: '#/components/headers/X-Stream-Cost-Micros'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "402":
+          $ref: '#/components/responses/PaymentRequired'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "500":
+          $ref: '#/components/responses/InternalError'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+      summary: Test Stream Moderation for an agent config
   /v1/agents/connections:
     get:
       description: Lists the connections of the app, of the user in the user_id claim of the token, or of all users, newest first. A client device cannot call it.
@@ -20708,7 +20884,7 @@ paths:
     get:
       description: |-
         Opens a WebSocket for the events of a session. The client also answers the tool calls of the session on it. OpenAPI cannot describe the frames after the upgrade. Each frame is a JSON object with a `type` and the fields of that event.
-        The router sends these frames: `joined`, `participant_joined`, `participant_left`, `speech_started`, `speech_stopped`, `hearing`, `heard`, `responding`, `response_delta`, `reasoning_delta`, `ui_delta`, `ui_completed`, `responded`, `blocked`, `said`, `speaking`, `spoke`, `turn`, `model_call`, `decision`, `delegated`, `task_settled`, `task_cancelled`, `tool_call`, `tool_cancel`, `tool_held`, `tool_updated`, `tool_started`, `tool_ran`, `tool_call.started`, `tool_call.progress`, `tool_call.finished`, `tool_approval_ignored`, `tool_result_ignored`, `transferred`, `pressed`, `looked_up`, `backchannel`, `interrupted`, `overlap_decided`, `conversation_compacted`, `models_changed`, `connector_unavailable`, `connector_scope_required`, `consent_confirmed`, `conversation_updated`, `command_accepted`, `command_stopped`, `error` and `left`. A resumable socket also gets `resumed`. A socket with `healthcheck=true` also gets `healthcheck`.
+        The router sends these frames: `joined`, `participant_joined`, `participant_left`, `speech_started`, `speech_stopped`, `hearing`, `heard`, `responding`, `response_delta`, `reasoning_delta`, `ui_delta`, `ui_completed`, `responded`, `blocked`, `said`, `speaking`, `spoke`, `turn`, `model_call`, `decision`, `delegated`, `task_settled`, `task_cancelled`, `tool_call`, `tool_cancel`, `tool_held`, `tool_updated`, `tool_started`, `tool_ran`, `tool_call.started`, `tool_call.progress`, `tool_call.finished`, `tool_approval_ignored`, `tool_result_ignored`, `transferred`, `pressed`, `looked_up`, `backchannel`, `interrupted`, `overlap_decided`, `conversation_compacted`, `models_changed`, `connector_unavailable`, `connector_scope_required`, `consent_confirmed`, `conversation_updated`, `moderation_blocked`, `command_accepted`, `command_stopped`, `error` and `left`. A resumable socket also gets `resumed`. A socket with `healthcheck=true` also gets `healthcheck`.
         `joined` has `on_call`: true if the agent is on the call of the session, false if the conversation is in text. The router sends it again each time voice starts or stops. `speech_started` and `speech_stopped` have `participant`, `line_id` and `at`. Use `at` to put an utterance of a person before a reply that overlaps it. `heard` has `line_id`, and optional `revision`, `provider_finality` and `capture_status`. `responding` has an optional `in_reply_to`: the `line_id` of the person. `response_delta` has an optional `replace`, true if its text replaces the earlier text, and an optional `revision`. `reasoning_delta` has `turn_id` and `text`: the next part of the thinking of the model on a written reply. The agent does not speak it. `responded` has `pending_work`, true while tools or delegated work are not finished. If the model stopped before it finished the reply, `responded` also has `incomplete_reason`, for example `max_output_tokens` or `content_filter`. `said` is a line that the agent says as written, without the model, for example its greeting. It can have `purpose`.
         The router sends `speaking` when a person starts to hear an utterance. It has `turn_id`, `synthesis_id`, `text` (the text that the router sent to the voice for the utterance until then), `at` and `delay_ms`. `at` is the time of the first audible frame on the track of the call. If the router reports the utterance before the track plays it, `delay_ms` is the expected time from `at` until the person hears it. The router sends `spoke` when the synthesis of an utterance ends. It has `turn_id`, `synthesis_id`, `characters`, `audio_duration_ms` and `time_to_first_byte_ms`. It comes after the `speaking` of the utterance. `interrupted` has `turn_id`. If the person heard part of the utterance, it also has `synthesis_id` and `heard_ms`, the milliseconds of the utterance that the person heard. All character counts on this socket are in Unicode code points.
         `speaking`, `spoke` and `interrupted` can have `message_start` and `message_end`: the start and end of the text of the utterance in the Chat message of the reply, in Unicode code points. The Chat message is the message whose `turn_id` is the turn. Its text is not the same as the text of the voice: for example, directions for the voice and held sentences can be in one text and not in the other. The text of a streaming voice grows while the router sends it more text. The frames do not have the offsets if the router does not know them.
@@ -20717,6 +20893,7 @@ paths:
         The router sends `connector_unavailable` when the session opens without an optional connector binding. It has `name` (the alias of the binding), `connector_id` and `reason`. Available reasons: "no_selection", "shared_session", "caller_unverified", "connection_unavailable", "provider_mismatch", "needs_reauthorization", "credential_rejected", "not_connected", "open_failed", "tool_unavailable", "selection_dropped". With credential_rejected, the provider rejected the token or key of a bearer or api_key connection, or the connection uses a connector revision that is marked broken. Only new credentials for the connection fix it, so the router offers no login. With selection_dropped, a fork or a reopened chat has a selection for an alias that its config does not declare now. Each watcher gets these frames when it attaches.
         The router sends `connector_scope_required` when it refuses a connector tool call and starts a step-up consent. The connection of the caller does not have the access that the provider asked for (insufficient_scope or a claims challenge). The frame has `name` (the alias of the binding), `connector_id`, `connection_id`, `scopes` (the access that the provider asked for, empty for a claims challenge), `authorization_id`, `launch_url`, `handoff_token` and `expires_at`. A page with the origin of the `return_url` of the session opens `launch_url` in a popup and posts `handoff_token` to it, as for `createAuthorization` with that `return_url`. For a session with no `return_url`, the dashboard does this. The launch page accepts the handoff from that origin, or, for a native app or a loopback http `return_url`, from the fragment of `launch_url`. After the consent, the browser goes to the `return_url` of the session, or to the dashboard. The old grant works until the step-up succeeds. After it, the same call works in the same session. While the step-up is open, the router sends no second frame for calls that it refuses for the same access.
         A persistent text session also sends `conversation_updated`, with `conversation_id` and the full `message`, for example `id`, `request_id`, `question_id`, `role`, `text`, `state`, `response_started_at`, `state_started_at`, `finished_at`, `duration_ms`, `saved`, `persistence_error`, `refused` (true on a reply that the prompt injection screen refused), `blocked` (on a reply that is the refusal of a guardrail: the `kind` of the guardrail) and `attachments`. Available states: "thinking", "queued", "tools", "writing", "completed", "failed", "cancelled", "interrupted". Each tool_calling attachment has `tool_call_id`, `name`, `title`, `status`, `phase`, `summary`, `started_at` (it does not change), `execution_started_at`, `finished_at` and `duration_ms`.
+        A persistent text session also sends `moderation_blocked` when Stream Moderation blocks a message written for the conversation (either the user's message or the agent's final reply). It has `conversation_id`, `message_id`, `role` ("user" or "assistant"), and optional `request_id`, `action` (for example "bounce" or "remove"), and `labels` (triggered harm or blocklist labels).
         A connector_authorization attachment shows that the person must connect a connector binding that the reply needs, with their own account. It has `name` (the alias of the binding), `connector_id`, `connection_id`, `authorization_id`, `title`, `launch_url`, `handoff_token` and `expires_at`. A page opens `launch_url` as for `connector_scope_required`. After the person logs in, the router sends the message again with the status connected and no `handoff_token`, and the agent continues. The call that needs the login waits on its own ai_tool_call step in `parts`: the status is awaiting_authorization, `target_user_id` is the caller, and `authorization` has the type oauth, with `provider` (the connector ID), `provider_name`, `title`, `message`, `url` (the launch page), `handoff_token` and `expires_at`. A page with the origin of the `return_url` opens `url` and posts `handoff_token` to it. A native app opens `url#handoff_token=<handoff_token>` in its web authentication sheet. A CLI's local page, on a loopback http `return_url` (localhost, 127.0.0.0/8 or [::1]), opens `url#handoff_token=<handoff_token>` in the browser. After the connection, the step runs again with `authorization.status` connected and no `handoff_token`, and the call runs in the same reply. The login is declined if the client sends a `tool_approval` with the `tool_call_id` and `allowed` false, or if the person refuses at the provider. A consent that ends without a connection for another reason, for example with another account, is failed. A consent that does not end before `expires_at` is expired. In each of these cases, the step is cancelled, `authorization.status` has the reason, and the call does nothing.
         If the app policy sets `require_consent_confirmation`, a login or a step-up with a `return_url` of a native app scheme or a loopback http URL does not connect when the person signs in. The browser goes back to the `return_url` with the status `awaiting_confirmation`, and with `authorization_id` and `confirmation_code` in the query. The client of the session sends these two values in a `confirm_consent` frame. Only the user of the session can confirm, on a socket of that session. The router then stores the grant, and the session continues as after any login. Every watcher gets `consent_confirmed` with `authorization_id`, `connection_id` and `status`: "connected", "account_mismatch" or "failed". If the code is wrong or used, or the consent expired, only the socket that sent the frame gets an `error` frame with the `context` `consent`. A consent that nobody confirms before `expires_at` is expired.
         `tool_call.started`, `tool_call.progress` and `tool_call.finished` (`ToolCallState`) give the state of a call for a client to show, for each call, also for a call that another watcher runs. Each frame has the full state of the call: store only the last frame for each `tool_call_id`.

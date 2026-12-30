@@ -669,7 +669,7 @@ func (s *Server) applyCommand(
 			}
 			return true
 		}
-		if _, err := found.Respond(routing.WithClient(routing.WithCaller(ctx, sender), client), command.Text, images, options.LLM{}, images...); err != nil {
+		if _, err := found.Respond(routing.WithClient(routing.WithCaller(ctx, sender), client), command.Text, images, options.LLM{}, images...); err != nil && !errors.Is(err, session.ErrModerationBlocked) {
 			found.Report(refusedResponse(err), "llm")
 		}
 
@@ -1106,6 +1106,23 @@ func toSessionFrame(event session.Event) (frame, bool) {
 		}, true
 	case conversation.Updated:
 		return frame{"type": "conversation_updated", "conversation_id": typed.CID, "message": typed.Message}, true
+	case conversation.ModerationBlocked:
+		out := frame{
+			"type":            "moderation_blocked",
+			"conversation_id": typed.CID,
+			"message_id":      typed.MessageID,
+			"role":            typed.Role,
+		}
+		if typed.CommandID != "" {
+			out["request_id"] = typed.CommandID
+		}
+		if typed.Action != "" {
+			out["action"] = typed.Action
+		}
+		if len(typed.Labels) > 0 {
+			out["labels"] = typed.Labels
+		}
+		return out, true
 	case agent.ToolStarted:
 		started := frame{"type": "tool_started", "tool_call_id": typed.ID, "tool": typed.Tool, "turn_id": typed.TurnID, "started_at": typed.StartedAt}
 		// Only a connector binding whose policy sets pre_speech adds it, so every other

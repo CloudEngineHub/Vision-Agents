@@ -39,6 +39,7 @@ TABLE agent_configs
     llm_data_policy jsonb
     llm_fallbacks jsonb
     mode text NOT NULL DEFAULT 'voice'::text
+    moderation boolean NOT NULL DEFAULT false
     name text NOT NULL
     prompt_cache_ttl text NOT NULL DEFAULT ''::text
     region text NOT NULL DEFAULT 'us'::text

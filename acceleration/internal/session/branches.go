@@ -108,6 +108,10 @@ func (s *Session) Edit(ctx context.Context, id, responseID, text, clientID strin
 func (s *Session) Activate(ctx context.Context, responseID string) (Activated, error) {
 	s.commandMu.Lock()
 	defer s.commandMu.Unlock()
+	return s.activateLocked(ctx, responseID)
+}
+
+func (s *Session) activateLocked(ctx context.Context, responseID string) (Activated, error) {
 	if err := s.refuseBranches(ctx); err != nil {
 		return Activated{}, err
 	}
@@ -134,7 +138,7 @@ func (s *Session) Activate(ctx context.Context, responseID string) (Activated, e
 	if err := s.records.Flush(ctx); err != nil {
 		return Activated{}, stack.Wrap(err)
 	}
-	rewind := persistent.RewindTarget{TargetResponseID: target.ID}
+	rewind := persistent.RewindTarget{Kind: store.SwitchActivate, TargetResponseID: target.ID}
 	kept := false
 	earlier, err := s.unfinishedActivation(ctx, target.ID)
 	if err != nil {
@@ -161,6 +165,10 @@ func (s *Session) Activate(ctx context.Context, responseID string) (Activated, e
 			// reply never started leaves it: nothing is hidden, and the branch is sent after
 			// the end.
 			rewind.MessageID = after.Newest
+		case top.ParentResponseID == "":
+			// Nothing is shown in the channel at all (for example after an edit of the first
+			// question rewound it away and its replacement never landed): nothing to hide,
+			// and the branch is sent onto the empty channel.
 		default:
 			return Activated{}, stack.Wrap(persistent.ErrBranchConflict)
 		}
@@ -253,7 +261,7 @@ func (s *Session) branch(ctx context.Context, id, responseID, text, clientID str
 		// A retry of a request already taken is answered as one: rewinding again would hide
 		// the reply it began.
 		if edit {
-			receipt, err := s.persisted.BeginCommandWithTurn(persistent.Turn{}, id, text, clientID, nil)
+			receipt, err := s.persisted.BeginCommandWithTurnCtx(ctx, persistent.Turn{}, id, text, clientID, nil)
 			return Branched{CommandReceipt: receipt}, stack.Wrap(err)
 		}
 		// A regenerate answers a question another request asked; one that asked its own is
@@ -336,6 +344,19 @@ func (s *Session) branch(ctx context.Context, id, responseID, text, clientID str
 	if err != nil {
 		return Branched{}, err
 	}
+	if edit {
+		preReceipt, blocked, preErr := s.persisted.PrecheckModeration(ctx, id, text, clientID)
+		if preErr != nil {
+			return Branched{}, preErr
+		}
+		if blocked {
+			s.events.Publish(preReceipt)
+			return Branched{CommandReceipt: preReceipt, ParentResponseID: turn.ParentResponseID, QuestionResponseID: turn.QuestionResponseID}, nil
+		}
+	}
+	s.turnsMu.Lock()
+	prevLeaf := s.leaf
+	s.turnsMu.Unlock()
 	outcome, err := s.persisted.Rewind(reading, rewind)
 	if err != nil {
 		if outcome, err = s.settle(reading, rewind, nil, err); err != nil {
@@ -372,12 +393,10 @@ func (s *Session) branch(ctx context.Context, id, responseID, text, clientID str
 	if err := s.moveActivePath(ctx, replaced.ParentResponseID, outcome.Switch); err != nil {
 		return Branched{}, err
 	}
-	s.current().ForgetTurns(forgetting)
-	s.countRanges(ctx, rewind.Kind)
 
 	var receipt persistent.CommandReceipt
 	if edit {
-		receipt, err = s.persisted.BeginCommandWithTurn(turn, id, text, clientID, nil)
+		receipt, err = s.persisted.BeginCommandWithTurnCtx(ctx, turn, id, text, clientID, nil)
 	} else {
 		receipt, err = s.persisted.BeginRegenerate(turn, id, found.Question)
 	}
@@ -394,6 +413,31 @@ func (s *Session) branch(ctx context.Context, id, responseID, text, clientID str
 		place, branched.Of = turn.Question, store.SiblingsOfQuestion
 	}
 	branched.Index, branched.Count = max(place.Index, 1), max(place.Count, 1)
+	if receipt.Blocked {
+		// Restore the previous active branch if SendMessage blocked after Rewind (fallback
+		// when PrecheckModeration could not catch the block before Rewind).
+		if outcome.Rewound && prevLeaf != "" {
+			// Stream Chat's "remove" moderation action persists a type:"error" message under
+			// receipt.UserMessageID; hard-delete it first (ignoring 404 for "bounce") so
+			// restoring prevLeaf sees a clean channel on Turn 1 and leaves no orphan placeholder.
+			if delErr := s.persisted.DeleteBlockedMessage(ctx, receipt.UserMessageID); delErr != nil {
+				s.logger.Warn("could not delete blocked edit message before restoring previous branch",
+					"session", s.id, "message", receipt.UserMessageID, "error", delErr)
+			}
+			if _, restoreErr := s.activateLocked(ctx, prevLeaf); restoreErr != nil {
+				s.logger.Warn("could not restore previous branch after moderated edit was blocked",
+					"session", s.id, "leaf", prevLeaf, "error", restoreErr)
+			} else {
+				branched.Rewound = false
+			}
+		}
+		return branched, nil
+	}
+	s.current().ForgetTurns(forgetting)
+	s.countRanges(ctx, rewind.Kind)
+	if edit && receipt.ModeratedText != "" {
+		prompt = receipt.ModeratedText
+	}
 
 	s.claim(turn)
 	defer s.unclaim()

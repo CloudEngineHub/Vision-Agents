@@ -797,6 +797,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 		}
 		spec.ConversationID, spec.MembersShared = conv.CID(), conv.Shared()
 		conv.ShowTools(spec.VisibleTools)
+		conv.Moderate(spec.Moderation)
 		// A resume was deliberately not given an agent id, because only the conversation
 		// knows the one its transcript was written under.
 		spec.AgentID = conv.Agent()
@@ -1318,6 +1319,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 	}
 	if conv != nil {
 		conv.Attach(func(update persistent.Updated) { created.events.Publish(update) })
+		conv.AttachModeration(func(blocked persistent.ModerationBlocked) { created.events.Publish(blocked) })
 		created.closers = append(created.closers, releaseConv)
 		// A title the conversation opened with is a placeholder: what was said names it,
 		// until somebody renames it.

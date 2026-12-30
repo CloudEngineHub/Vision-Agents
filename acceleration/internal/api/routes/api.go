@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/agentmoderation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/connections"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/connectorscopes"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
@@ -41,6 +42,7 @@ func API(route *routing.Router, d *Deps) {
 			simulations.Register(route, d.Simulations)
 			connectorscopes.Register(route, d.Container)
 			connections.Register(route, d.Container)
+			agentmoderation.Register(route, d.Container)
 		})
 
 		// Server-only streaming HTTP and WebSocket routes.

@@ -236,6 +236,14 @@ func (b *Bridge) writeQueued(ctx context.Context, message store.ChannelInbound) 
 		return err
 	}
 	config := store.AgentConfig{ID: message.ConfigID, Name: message.ConfigName}
+	if message.ConfigID != "" {
+		loaded, err := b.store.AgentConfigs.Get(ctx, message.CustomerID, message.ConfigID)
+		if err == nil {
+			config = loaded
+		} else if !errors.Is(err, store.ErrNoAgentConfig) {
+			return err
+		}
+	}
 	inbound := message.Message()
 	log := b.logger.With("connector", message.ConnectorID, "app_id", message.CustomerID, "channel", message.ChannelID,
 		"seq", message.Seq)
@@ -299,7 +307,7 @@ func (b *Bridge) writeQueued(ctx context.Context, message store.ChannelInbound) 
 	id := inboundMessageID(thread.ChannelID, inbound.ProviderMessageID)
 	// Stream Chat refusing the write as already done answers no message, so writeInto
 	// rebuilds it.
-	written, err := b.writeInto(ctx, target, thread, inbound, id, uploaded)
+	written, err := b.writeInto(ctx, target, thread, inbound, id, uploaded, config.Moderation)
 	if err != nil && !conversation.AlreadyWritten(err) {
 		return err
 	}

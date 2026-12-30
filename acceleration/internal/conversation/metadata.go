@@ -253,7 +253,23 @@ func messageFromWire(id, text string, custom map[string]any) (Message, error) {
 	message.refusal = moneyRefusalOf(custom[moneyRefusalField])
 	message.templateSent = custom[templateSentField] == true
 	message.templateUnconfirmed = custom[templateUnconfirmedField] == true
+	if digest, ok := custom[commandDigestField].(string); ok && isHexDigest(digest) {
+		message.commandDigest = digest
+	}
 	return message, nil
+}
+
+func isHexDigest(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // moneyRefusalOf is the refusal for money a reply's moneyRefusalField keeps, nil when it keeps

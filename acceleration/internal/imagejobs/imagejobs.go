@@ -125,7 +125,7 @@ const (
 type Poster interface {
 	UploadTo(ctx context.Context, customer string, app int64, cid, uploader string, file sandbox.File) (sandbox.Attachment, error)
 	Post(ctx context.Context, customer string, app int64, cid, agent, id string, startedAt time.Time,
-		text string, files []sandbox.Attachment) error
+		text string, files []sandbox.Attachment, moderate bool) error
 }
 
 // Request is a picture an agent was asked to draw, and the conversation it is posted into.
@@ -529,7 +529,11 @@ func (s *Service) deliver(log *slog.Logger, job store.ImageJob) {
 		files = []sandbox.Attachment{*picture}
 	}
 
-	err := s.poster.Post(s.ctx, job.CustomerID, job.StreamAppPK, job.CID, job.AgentUser, messageID(job), job.CreatedAt, job.Message, files)
+	moderate, ok := s.moderationFor(log, job)
+	if !ok {
+		return
+	}
+	err := s.poster.Post(s.ctx, job.CustomerID, job.StreamAppPK, job.CID, job.AgentUser, messageID(job), job.CreatedAt, job.Message, files, moderate)
 	switch {
 	case err == nil:
 		state, outcome := store.ImageJobDone, ""
@@ -546,6 +550,42 @@ func (s *Service) deliver(log *slog.Logger, job store.ImageJob) {
 	default:
 		s.retryPost(log, job, err)
 	}
+}
+
+// moderationFor reports whether the agent config of job's session enables Stream Moderation.
+// ok is false when a transient store lookup failed and the job was rescheduled or released.
+func (s *Service) moderationFor(log *slog.Logger, job store.ImageJob) (moderate bool, ok bool) {
+	if s.store == nil || job.SessionID == "" {
+		return false, true
+	}
+	sess, err := s.store.Sessions.Get(s.ctx, job.CustomerID, job.SessionID)
+	if err != nil {
+		if errors.Is(err, store.ErrNoSession) {
+			return false, true
+		}
+		if s.ctx.Err() != nil {
+			s.release(log, job, false, time.Now())
+			return false, false
+		}
+		s.retryPost(log, job, err)
+		return false, false
+	}
+	if sess.ConfigID == "" {
+		return false, true
+	}
+	cfg, err := s.store.AgentConfigs.Get(s.ctx, job.CustomerID, sess.ConfigID)
+	if err != nil {
+		if errors.Is(err, store.ErrNoAgentConfig) {
+			return false, true
+		}
+		if s.ctx.Err() != nil {
+			s.release(log, job, false, time.Now())
+			return false, false
+		}
+		s.retryPost(log, job, err)
+		return false, false
+	}
+	return cfg.Moderation, true
 }
 
 // upload is the job's picture uploaded: kept from an earlier claim, or uploaded now and kept.

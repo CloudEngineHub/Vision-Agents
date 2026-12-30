@@ -16,6 +16,7 @@ import (
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	simulationpayload "github.com/GetStream/Vision-Agents/acceleration/internal/api/simulations/payload"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge/urls"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/moderator"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -40,6 +41,7 @@ type SyncAgentRequest struct {
 	Mode              *AgentMode                 `json:"mode,omitempty"`
 	RoutingPolicy     *RoutingPolicy             `json:"routing_policy,omitempty" doc:"The regions where the router can place the work of the agent. If the routing_policy of the app is us_only, eu_only or canada_only, this value must be empty or the same. The router refuses canada_only. With us_only or eu_only, a region of the router in that geography must serve the app. The region of the agent must be in that geography too: eu_only needs region eu. A sync that changes nothing does not check these rules. With an empty value, the router uses the policy of the app."`
 	Hipaa             *bool                      `json:"hipaa,omitempty" doc:"If true, the router sends the data of the agent only to providers that have a signed business associate agreement (BAA) with this deployment. For health data that HIPAA protects, set it to true. It applies to each model of the agent and of its subagents: llm, subagent, stt, tts, sts, search, image and the guardrail. The sync fails if one of them has no model of such a provider. With hipaa, the agent cannot use a knowledge base, a sandbox or memory, because their providers have no BAA. It does not apply to connectors, webhooks and your own tools. If you do not set it, the stored value does not change. Defaults to false."`
+	Moderation        *bool                      `json:"moderation,omitempty" doc:"If true, the router sends user messages and final assistant replies to Stream Moderation with force_moderation enabled. If you do not set it, the stored value does not change. Defaults to false."`
 	Region            *string                    `json:"region,omitempty" pattern:"^[a-z][a-z0-9-]{0,31}$" patternDescription:"a letter and up to 31 of a-z, 0-9 and hyphens, such as us or eu" example:"eu" doc:"The region where the router runs the agent. Available regions: \"us\", \"eu\". The models, the knowledge base and the sandbox of the agent must be available in this region. Defaults to us."`
 	Stt               *string                    `json:"stt,omitempty" doc:"The speech-to-text model, as a provider/model or a shortcut. A text agent does not use it. The router selects the model by default."`
 	Tts               *string                    `json:"tts,omitempty"`
@@ -361,10 +363,11 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 	policyDiffers := body.RoutingPolicy != nil && string(*body.RoutingPolicy) != existing.RoutingPolicy ||
 		body.LlmDataPolicy != nil && !reflect.DeepEqual(toStoreLlmDataPolicy(body.LlmDataPolicy), existing.Models.LLMDataPolicy) ||
 		body.Hipaa != nil && *body.Hipaa != existing.HIPAA
-	// The same holds for the definitions of a tool group and limits.
+	// The same holds for the definitions of a tool group, limits and moderation.
 	missingDefinitions := missesDefinitions(body.Tools, existing.ToolGroups)
 	limitsDiffers := body.Limits != nil && !toStoreLimits(body.Limits).Equal(existing.Limits)
-	if found && existing.SyncHash == hash && !missingUI && !policyDiffers && !missingDefinitions && !limitsDiffers {
+	moderationDiffers := body.Moderation != nil && *body.Moderation != existing.Moderation
+	if found && existing.SyncHash == hash && !missingUI && !policyDiffers && !missingDefinitions && !limitsDiffers && !moderationDiffers {
 		drifted, err := s.driftedSinceSync(ctx, customerID, existing.ID, body)
 		if err != nil {
 			return nil, err
@@ -396,6 +399,7 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 			unchanged.Warnings = append(unchanged.Warnings, durationWarnings(existing)...)
 			unchanged.Warnings = append(unchanged.Warnings, sandboxEntryWarnings(existing.Sandbox.Options)...)
 			unchanged.Warnings = append(unchanged.Warnings, inlineSubagentToolWarnings(existing)...)
+			unchanged.Warnings = append(unchanged.Warnings, s.moderationSyncWarnings(ctx, customerID, existing.Moderation)...)
 			// Against itself, so every target it names counts as stored and only warns.
 			_, _, stale, err := s.routerConfigTargets(ctx, customerID, existing, existing)
 			if err != nil {
@@ -728,6 +732,7 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 	config.Skills = named
 	config.KnowledgeNamespace = namespace
 	warnings = append(warnings, inlineSubagentToolWarnings(config)...)
+	warnings = append(warnings, s.moderationSyncWarnings(ctx, customerID, config.Moderation)...)
 	// The hash is written last, after the skills and simulations: written here, a sync whose
 	// skills then failed was found unchanged when sent again, and never wrote them.
 	config.SyncHash = ""
@@ -1019,6 +1024,9 @@ func applySettings(config *store.AgentConfig, body SyncAgentRequest) {
 	if body.Hipaa != nil {
 		config.HIPAA = *body.Hipaa
 	}
+	if body.Moderation != nil {
+		config.Moderation = *body.Moderation
+	}
 	if body.Subagent != nil {
 		config.Models.Subagent = *body.Subagent
 	}
@@ -1078,6 +1086,20 @@ func derefSkills(list *[]SkillRequest) []SkillRequest {
 		return nil
 	}
 	return *list
+}
+
+// moderationSyncWarnings checks Stream Moderation readiness for an agent during sync.
+// A transient Stream lookup failure warns when moderation is enabled rather than failing the sync.
+func (s *Server) moderationSyncWarnings(ctx context.Context, customerID string, enabled bool) []string {
+	status, err := moderator.Inspect(ctx, s.stream, customerID, enabled)
+	if err != nil {
+		s.logger.Warn("could not inspect Stream Moderation status during agent sync", "app_id", customerID, "error", err)
+		if enabled {
+			return []string{"Stream Moderation status could not be checked right now. Verify your Stream app moderation policy with GET /v1/agents/configs/{id}/moderation/status."}
+		}
+		return nil
+	}
+	return status.Warnings
 }
 
 func derefDocuments(list *[]KnowledgeDocument) []KnowledgeDocument {

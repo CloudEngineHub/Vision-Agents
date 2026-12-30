@@ -176,6 +176,9 @@ type Options struct {
 	// message as the timings field, for a developer talking to the agent. Off by default:
 	// it is not something a caller should read.
 	Timings bool
+	// Moderation sends settled user speech and finished agent replies to Stream Chat with
+	// force_moderation enabled.
+	Moderation bool
 
 	// Client writes with a client the caller already holds for the app, which is how the
 	// router writes in the Stream app a session is pinned to. With it set, nothing is read
@@ -209,6 +212,7 @@ type Log struct {
 	agent       User
 	visible     []string
 	timings     bool
+	moderation  bool
 	logger      *slog.Logger
 
 	// mu synchronizes enqueue against Close so concurrent callers cannot send on a closed queue.
@@ -300,6 +304,7 @@ func New(options Options) (*Log, error) {
 		agent:       options.Agent,
 		visible:     options.VisibleTools,
 		timings:     options.Timings,
+		moderation:  options.Moderation,
 		logger:      options.Logger.With("agent", options.AgentID, "channel", channel),
 		queue:       make(chan *message, queueSize),
 		done:        make(chan struct{}),
@@ -716,12 +721,16 @@ func (w *writer) handle(queued message) {
 		listening, started := w.listening[key]
 		delete(w.listening, key)
 		if !started || listening.messageID == "" {
-			w.rememberHeard(queued.lineID, queued.text,
-				w.store(queued.author, queued.text, SourceSpeech, false, identity{id: queued.lineID}))
+			if id, savedText := w.store(queued.author, queued.text, SourceSpeech, false, identity{id: queued.lineID}); id != "" {
+				w.rememberHeard(queued.lineID, savedText, id)
+			}
 			return
 		}
-		w.patch(listening, queued.text, false, SourceSpeech)
-		w.rememberHeard(queued.lineID, queued.text, listening.messageID)
+		if savedText, ok := w.patchWith(listening, queued.text, false, SourceSpeech, nil, w.log.moderation && queued.text != ""); ok {
+			w.rememberHeard(queued.lineID, savedText, listening.messageID)
+		} else if queued.lineID != "" {
+			delete(w.heardLines, queued.lineID)
+		}
 	case ignored:
 		w.retract(listenKey(queued))
 	case whole:
@@ -838,7 +847,7 @@ func (w *writer) showOne(writing *reply, source string, key, id string) {
 	if writing.messageID == "" {
 		named := writing.named
 		named.ui = ui
-		writing.messageID, err = w.send(ctx, writing.author, writing.text, true, false, source, named)
+		writing.messageID, _, err = w.send(ctx, writing.author, writing.text, true, false, source, named)
 	} else {
 		set := map[string]any{
 			"text": writing.text, generatingField: true,
@@ -917,8 +926,9 @@ func (w *writer) settle(turnID, text string) {
 	writing, streamed := w.writing[turnID]
 	if !streamed {
 		// A reply that never streamed is just a line of the conversation.
-		id := w.store(w.log.agent, text, SourceAgent, false, identity{turn: turnID})
-		w.keep(turnID, posted{id: id, author: w.log.agent, text: text})
+		if id, savedText := w.store(w.log.agent, text, SourceAgent, false, identity{turn: turnID}); id != "" {
+			w.keep(turnID, posted{id: id, author: w.log.agent, text: savedText})
+		}
 		return
 	}
 	delete(w.writing, turnID)
@@ -935,8 +945,9 @@ func (w *writer) settle(turnID, text string) {
 		// It finished before the first tick, so there is nothing to correct.
 		named := writing.named
 		named.ui = ui
-		id := w.store(writing.author, text, SourceAgent, false, named)
-		w.keep(turnID, posted{id: id, author: writing.author, text: text})
+		if id, savedText := w.store(writing.author, text, SourceAgent, false, named); id != "" {
+			w.keep(turnID, posted{id: id, author: writing.author, text: savedText})
+		}
 		return
 	}
 
@@ -955,12 +966,42 @@ func (w *writer) settle(turnID, text string) {
 		finished["ai_ui"] = ui
 	}
 	unset := conversation.FitVoiceUI(finished, "text")
-	_, err := w.log.client.Chat().UpdateMessagePartial(ctx, writing.messageID,
-		&getstream.UpdateMessagePartialRequest{UserID: &writing.author.ID, Set: finished, Unset: unset, SkipEnrichUrl: skipEnrich(SourceAgent)})
+	moderate := w.log.moderation && text != ""
+	resp, err := conversation.UpdateMessagePartialWithModeration(ctx, w.log.client, writing.messageID,
+		&getstream.UpdateMessagePartialRequest{UserID: &writing.author.ID, Set: finished, Unset: unset, SkipEnrichUrl: skipEnrich(SourceAgent)},
+		moderate)
 	if err != nil {
 		w.log.logger.Error("could not store a finished reply", "turn", turnID, "error", err)
+	} else if moderate && resp != nil && resp.Data.Message != nil {
+		if blocked, action, _ := conversation.MessageBlocked(resp.Data.Message); blocked {
+			w.log.logger.Warn("Stream Moderation blocked a finished voice reply", "turn", turnID, "message", writing.messageID, "action", action)
+			w.settleBlocked(ctx, writing, SourceAgent, false)
+			return
+		}
+		if resp.Data.Message.Text != "" {
+			text = resp.Data.Message.Text
+		}
 	}
 	w.keep(turnID, posted{id: writing.messageID, author: writing.author, text: text})
+}
+
+func (w *writer) settleBlocked(ctx context.Context, writing *reply, source string, interrupted bool) {
+	cleared := map[string]any{
+		"text":                    "",
+		generatingField:           false,
+		interruptedField:          interrupted,
+		conversation.BlockedField: &conversation.Blocked{Kind: "moderation"},
+	}
+	conversation.SetSource(cleared, source)
+	if _, err := w.log.client.Chat().UpdateMessagePartial(ctx, writing.messageID,
+		&getstream.UpdateMessagePartialRequest{
+			UserID:        &writing.author.ID,
+			Set:           cleared,
+			Unset:         []string{"ai_ui"},
+			SkipEnrichUrl: skipEnrich(source),
+		}); err != nil {
+		w.log.logger.Warn("could not settle a moderation-blocked voice reply", "message", writing.messageID, "error", err)
+	}
 }
 
 func (r *reply) uiMap(settled bool) map[string]any {
@@ -1080,16 +1121,22 @@ func (w *writer) abandon(turnID, spoken string) {
 			target = &reply{messageID: existingID, author: w.log.agent, named: named}
 		}
 		if target != nil {
+			savedText, ok := w.patchWith(target, spoken, true, SourceAgent, more, w.log.moderation)
+			if !ok {
+				delete(w.abandonedMessages, turnID)
+				delete(w.recent, turnID)
+				w.turns = slices.DeleteFunc(w.turns, func(id string) bool { return id == turnID })
+				return
+			}
 			w.abandonedMessages[turnID] = target.messageID
-			w.patchWith(target, spoken, true, SourceAgent, more)
-			w.keep(turnID, posted{id: target.messageID, author: target.author, text: spoken, interrupted: true})
+			w.keep(turnID, posted{id: target.messageID, author: target.author, text: savedText, interrupted: true})
 			return
 		}
-		id := w.store(w.log.agent, spoken, SourceAgent, true, named)
+		id, savedText := w.store(w.log.agent, spoken, SourceAgent, true, named)
 		if id != "" {
 			w.abandonedMessages[turnID] = id
+			w.keep(turnID, posted{id: id, author: w.log.agent, text: savedText, interrupted: true})
 		}
-		w.keep(turnID, posted{id: id, author: w.log.agent, text: spoken, interrupted: true})
 		return
 	}
 	if !started || writing.messageID == "" {
@@ -1099,16 +1146,17 @@ func (w *writer) abandon(turnID, spoken string) {
 	// the two never finds the reply missing.
 	w.abandonedMessages[turnID] = writing.messageID
 	more[interruptedTextField] = cmp.Or(writing.generated, writing.text)
-	w.patchWith(writing, "", true, SourceAgent, more)
+	w.patchWith(writing, "", true, SourceAgent, more, false)
 	w.keep(turnID, posted{id: writing.messageID, author: writing.author, interrupted: true})
 }
 
 func (w *writer) patch(writing *reply, text string, interrupted bool, source string) {
-	w.patchWith(writing, text, interrupted, source, nil)
+	w.patchWith(writing, text, interrupted, source, nil, false)
 }
 
-// patchWith is patch, setting the fields in more as well in the same write.
-func (w *writer) patchWith(writing *reply, text string, interrupted bool, source string, more map[string]any) {
+// patchWith is patch, setting the fields in more as well in the same write. It returns the
+// stored text and false when Stream Moderation blocked the update.
+func (w *writer) patchWith(writing *reply, text string, interrupted bool, source string, more map[string]any, moderate bool) (string, bool) {
 	ctx, cancel := context.WithTimeout(w.ctx, writeTimeout)
 	defer cancel()
 	set := map[string]any{
@@ -1116,11 +1164,25 @@ func (w *writer) patchWith(writing *reply, text string, interrupted bool, source
 	}
 	conversation.SetSource(set, source)
 	maps.Copy(set, more)
-	_, err := w.log.client.Chat().UpdateMessagePartial(ctx, writing.messageID,
-		&getstream.UpdateMessagePartialRequest{UserID: &writing.author.ID, Set: set, SkipEnrichUrl: skipEnrich(source)})
+	resp, err := conversation.UpdateMessagePartialWithModeration(ctx, w.log.client, writing.messageID,
+		&getstream.UpdateMessagePartialRequest{UserID: &writing.author.ID, Set: set, SkipEnrichUrl: skipEnrich(source)},
+		moderate)
 	if err != nil {
 		w.log.logger.Error("could not close an interrupted reply", "error", err)
+		return text, true
 	}
+	if moderate && resp != nil && resp.Data.Message != nil {
+		if blocked, action, _ := conversation.MessageBlocked(resp.Data.Message); blocked {
+			w.log.logger.Warn("Stream Moderation blocked a voice message patch",
+				"message", writing.messageID, "source", source, "action", action)
+			w.settleBlocked(ctx, writing, source, interrupted)
+			return "", false
+		}
+		if resp.Data.Message.Text != "" {
+			text = resp.Data.Message.Text
+		}
+	}
+	return text, true
 }
 
 // respond takes turnID as the one the agent is working on a reply to. A reply to the
@@ -1307,21 +1369,21 @@ func (w *writer) annotate(turnID string, held *turnRecord) {
 	}
 }
 
-// store writes one whole line of the conversation and returns its id, empty if it was not
-// written.
-func (w *writer) store(author User, text, source string, interrupted bool, named identity) string {
+// store writes one whole line of the conversation and returns its id and stored text, empty
+// if it was not written or was blocked by moderation.
+func (w *writer) store(author User, text, source string, interrupted bool, named identity) (string, string) {
 	if author.ID == "" || (text == "" && named.ui == nil) {
-		return ""
+		return "", ""
 	}
 
 	ctx, cancel := context.WithTimeout(w.ctx, writeTimeout)
 	defer cancel()
 
-	id, err := w.send(ctx, author, text, false, interrupted, source, named)
+	id, savedText, err := w.send(ctx, author, text, false, interrupted, source, named)
 	if err != nil {
 		w.log.logger.Error("could not store a message", "user", author.ID, "error", err)
 	}
-	return id
+	return id, savedText
 }
 
 // skipEnrich is the skip_enrich_url a write of source's text carries: a pointer to true for
@@ -1346,12 +1408,13 @@ type identity struct {
 	ui      map[string]any
 }
 
-// send stores one message and returns its id, creating its author first if the app has
-// never seen them.
-func (w *writer) send(ctx context.Context, author User, text string, generating, interrupted bool, source string, named identity) (string, error) {
+// send stores one message and returns its id and stored text, creating its author first if
+// the app has never seen them. When Stream Moderation blocks the message it returns empty id
+// and nil error so callers treat it as not stored.
+func (w *writer) send(ctx context.Context, author User, text string, generating, interrupted bool, source string, named identity) (string, string, error) {
 	if _, seen := w.known[author.ID]; !seen {
 		if err := w.log.upsert(ctx, author); err != nil {
-			return "", fmt.Errorf("storing the speaker: %w", err)
+			return "", "", fmt.Errorf("storing the speaker: %w", err)
 		}
 		w.known[author.ID] = struct{}{}
 	}
@@ -1382,30 +1445,75 @@ func (w *writer) send(ctx context.Context, author User, text string, generating,
 	if id != "" {
 		request.ID = &id
 	}
+	var forceModeration *bool
+	// Streaming partial creates (generating == true) are moderated only once the line settles.
+	if w.log.moderation && !generating && text != "" {
+		forceModeration = new(true)
+	}
+	savedText := text
 	response, err := w.log.client.Chat().SendMessage(ctx, w.log.channelType, w.log.channel,
-		&getstream.SendMessageRequest{Message: request, SkipEnrichUrl: skipEnrich(source)})
+		&getstream.SendMessageRequest{Message: request, ForceModeration: forceModeration, SkipEnrichUrl: skipEnrich(source)})
 	if err != nil {
-		if id == "" || !w.rewrite(ctx, author, id, text, source, custom) {
-			return "", err
+		if id == "" {
+			return "", "", err
 		}
+		rewrittenText, ok, blocked := w.rewrite(ctx, author, id, text, source, custom, forceModeration != nil)
+		if blocked {
+			if given {
+				delete(w.unstored, named.turn)
+			}
+			return "", "", nil
+		}
+		if !ok {
+			return "", "", err
+		}
+		savedText = rewrittenText
 	} else {
+		if forceModeration != nil && response != nil {
+			if blocked, action, _ := conversation.MessageBlocked(&response.Data.Message); blocked {
+				w.log.logger.Warn("Stream Moderation blocked a voice message",
+					"message", response.Data.Message.ID, "source", source, "action", action)
+				if given {
+					delete(w.unstored, named.turn)
+				}
+				return "", "", nil
+			}
+			if response.Data.Message.Text != "" {
+				savedText = response.Data.Message.Text
+			}
+		}
 		id = response.Data.Message.ID
 	}
 	if given {
 		delete(w.unstored, named.turn)
 	}
-	return id, nil
+	return id, savedText, nil
 }
 
 // rewrite writes over a line already stored under its id, which Chat refuses to store
 // twice: a store that timed out here and still landed there, or a line forgotten as heard
-// and said again. A reply's id is reused only in the first of these. It reports whether there was one to write over.
-func (w *writer) rewrite(ctx context.Context, author User, line, text, source string, custom map[string]any) bool {
+// and said again. A reply's id is reused only in the first of these. It reports the stored
+// text, whether there was one to write over, and whether Stream Moderation blocked the update.
+func (w *writer) rewrite(ctx context.Context, author User, line, text, source string, custom map[string]any, moderate bool) (savedText string, ok bool, blocked bool) {
 	set := maps.Clone(custom)
 	set["text"] = text
-	_, err := w.log.client.Chat().UpdateMessagePartial(ctx, line,
-		&getstream.UpdateMessagePartialRequest{UserID: &author.ID, Set: set, SkipEnrichUrl: skipEnrich(source)})
-	return err == nil
+	resp, err := conversation.UpdateMessagePartialWithModeration(ctx, w.log.client, line,
+		&getstream.UpdateMessagePartialRequest{UserID: &author.ID, Set: set, SkipEnrichUrl: skipEnrich(source)},
+		moderate)
+	if err != nil {
+		return "", false, false
+	}
+	if moderate && resp != nil && resp.Data.Message != nil {
+		if isBlocked, action, _ := conversation.MessageBlocked(resp.Data.Message); isBlocked {
+			w.log.logger.Warn("Stream Moderation blocked a rewritten voice message",
+				"message", line, "source", source, "action", action)
+			return "", false, true
+		}
+		if resp.Data.Message.Text != "" {
+			text = resp.Data.Message.Text
+		}
+	}
+	return text, true, false
 }
 
 func (l *Log) upsert(ctx context.Context, user User) error {

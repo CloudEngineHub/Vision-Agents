@@ -171,6 +171,28 @@ func (p logPublisher) Publish(event Event) {
 		row.Details["turn_id"] = e.TurnID
 		row.Details["probability"] = e.Probability
 		row.Details["held_ms"] = e.HeldMs
+	case persistent.ModerationBlocked:
+		row.EventType = "moderation_blocked"
+		row.Severity = "warn"
+		row.Source = "system"
+		if e.Role == "user" {
+			row.Message = "Stream Moderation blocked the user message; the turn was skipped"
+		} else {
+			row.Message = "Stream Moderation blocked the agent reply"
+		}
+		row.Details["conversation_id"] = e.CID
+		row.Details["message_id"] = e.MessageID
+		row.Details["role"] = e.Role
+		if e.CommandID != "" {
+			row.Details["request_id"] = e.CommandID
+		}
+		if e.Action != "" {
+			row.Details["action"] = e.Action
+		}
+		if len(e.Labels) > 0 {
+			// Stored as text (safeLogDetails), so joined here rather than printed as [a b].
+			row.Details["labels"] = strings.Join(e.Labels, ", ")
+		}
 	case agent.GuardrailFailed:
 		// A failed check lets the turn through, so logging it at warn surfaces an
 		// unchecked turn to a developer filtering for warnings.

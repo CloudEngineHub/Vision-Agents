@@ -45,8 +45,8 @@ type store struct {
 	order     []string
 	nextMsgID int
 	now       func() time.Time
-	app      App
-	appReads int
+	app       App
+	appReads  int
 	// knownAuthors refuses a message update by a user the server does not hold; see
 	// KnownAuthors.
 	knownAuthors bool
@@ -89,6 +89,14 @@ type store struct {
 	retentionReqs []RetentionRequest
 	// rewind is what the channel rewind endpoint holds and is steered by; see rewind.go.
 	rewind rewindState
+	// moderate optionally evaluates SendMessage / UpdateMessagePartial when force_moderation is set.
+	moderate func(text string, forceModeration bool) (action string, labels []string)
+	// moderateMask optionally transforms text (action "mask" / "mask_flag") on moderated writes.
+	moderateMask func(text string, forceModeration bool) (action, maskedText string, labels []string)
+	// moderationConfigs are returned by POST /api/v2/moderation/configs.
+	moderationConfigs []getstream.ConfigResponse
+	// moderationCheck handles POST /api/v2/moderation/check when set.
+	moderationCheck func(body map[string]any) map[string]any
 }
 
 // RetentionRequest is one call to Stream Chat's retention_policy endpoints.
@@ -125,6 +133,7 @@ type Request struct {
 	Method, Path, APIKey string
 	Text                 string
 	SkipEnrich           bool
+	ForceModeration      bool
 	Set                  map[string]any
 }
 
@@ -144,6 +153,11 @@ type App struct {
 	CallTypes []string
 	// Suspended and DisableAuthChecks are what the app says of its standing.
 	Suspended, DisableAuthChecks bool
+	// ModerationEnabled, AIModerationEnabled and ModerationLLMConfigurabilityEnabled mirror
+	// GET /api/v2/app's moderation flags. Nil pointers omit the field to model older shards.
+	ModerationEnabled                   bool
+	AIModerationEnabled                 *bool
+	ModerationLLMConfigurabilityEnabled *bool
 	// Refuses answers 401 to being asked, as Stream does for a key it does not accept.
 	Refuses bool
 }
@@ -839,6 +853,46 @@ func (s *Server) Uploads() []Upload {
 	return slices.Clone(s.db.uploads)
 }
 
+// Message returns the stored message with id, or nil if absent.
+func (s *Server) Message(id string) map[string]any {
+	s.db.mu.Lock()
+	defer s.db.mu.Unlock()
+	if m, ok := s.db.messages[id]; ok {
+		return maps.Clone(m)
+	}
+	return nil
+}
+
+// SetModeration installs a moderation handler invoked for SendMessage and UpdateMessagePartial.
+// Returning "bounce" or "remove" returns a message of type "error" with moderation details.
+func (s *Server) SetModeration(fn func(text string, forceModeration bool) (action string, labels []string)) {
+	s.db.mu.Lock()
+	defer s.db.mu.Unlock()
+	s.db.moderate = fn
+}
+
+// SetModerationMask installs a handler that can return sanitized/masked text for "mask" or
+// "mask_flag" moderation actions on SendMessage and UpdateMessagePartial.
+func (s *Server) SetModerationMask(fn func(text string, forceModeration bool) (action, maskedText string, labels []string)) {
+	s.db.mu.Lock()
+	defer s.db.mu.Unlock()
+	s.db.moderateMask = fn
+}
+
+// SetModerationConfigs sets the policies returned by POST /api/v2/moderation/configs.
+func (s *Server) SetModerationConfigs(configs []getstream.ConfigResponse) {
+	s.db.mu.Lock()
+	defer s.db.mu.Unlock()
+	s.db.moderationConfigs = slices.Clone(configs)
+}
+
+// SetModerationCheck installs a handler for POST /api/v2/moderation/check.
+func (s *Server) SetModerationCheck(fn func(body map[string]any) map[string]any) {
+	s.db.mu.Lock()
+	defer s.db.mu.Unlock()
+	s.db.moderationCheck = fn
+}
+
 // upload stores a channel file and answers where Chat's CDN would serve it.
 func (db *store) upload(w http.ResponseWriter, r *http.Request) {
 	file, header, err := r.FormFile("file")
@@ -915,6 +969,7 @@ func (db *store) serve(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(raw, &body)
 	asked := &db.asked[len(db.asked)-1]
 	asked.SkipEnrich, _ = body["skip_enrich_url"].(bool)
+	asked.ForceModeration, _ = body["force_moderation"].(bool)
 	asked.Text = writtenText(body)
 	asked.Set, _ = body["set"].(map[string]any)
 	parts := strings.Split(r.URL.Path, "/")
@@ -949,11 +1004,75 @@ func (db *store) serve(w http.ResponseWriter, r *http.Request) {
 		for _, name := range app.CallTypes {
 			calls[name] = map[string]any{"name": name}
 		}
-		result["app"] = map[string]any{
+		appPayload := map[string]any{
 			"id": app.ID, "channel_configs": channels, "call_types": calls,
 			"suspended": app.Suspended, "disable_auth_checks": app.DisableAuthChecks,
-			"event_hooks": db.hooks[r.URL.Query().Get("api_key")],
+			"moderation_enabled": app.ModerationEnabled,
+			"event_hooks":        db.hooks[r.URL.Query().Get("api_key")],
 		}
+		if app.AIModerationEnabled != nil {
+			appPayload["ai_moderation_enabled"] = *app.AIModerationEnabled
+		}
+		if app.ModerationLLMConfigurabilityEnabled != nil {
+			appPayload["moderation_llm_configurability_enabled"] = *app.ModerationLLMConfigurabilityEnabled
+		}
+		result["app"] = appPayload
+	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/api/v2/moderation/configs"):
+		var allowed map[string]bool
+		if filter, ok := body["filter"].(map[string]any); ok {
+			if keyCond, ok := filter["key"].(map[string]any); ok {
+				if in, ok := keyCond["$in"].([]any); ok {
+					allowed = map[string]bool{}
+					for _, v := range in {
+						if s, ok := v.(string); ok {
+							allowed[s] = true
+						}
+					}
+				}
+			} else if key, ok := filter["key"].(string); ok {
+				allowed = map[string]bool{key: true}
+			}
+		}
+		matched := []getstream.ConfigResponse{}
+		for _, cfg := range db.moderationConfigs {
+			if allowed != nil && !allowed[cfg.Key] {
+				continue
+			}
+			matched = append(matched, cfg)
+		}
+		result["configs"] = matched
+	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/api/v2/moderation/check"):
+		if db.moderationCheck != nil {
+			resp := db.moderationCheck(body)
+			if resp == nil {
+				w.WriteHeader(http.StatusInternalServerError)
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": 1, "message": "moderation check failed", "StatusCode": http.StatusInternalServerError})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(resp)
+			return
+		}
+		if db.moderate != nil {
+			if payload, ok := body["moderation_payload"].(map[string]any); ok {
+				if texts, ok := payload["texts"].([]any); ok {
+					for _, rawText := range texts {
+						text, _ := rawText.(string)
+						if action, labels := db.moderate(text, true); action == "bounce" || action == "remove" {
+							result["recommended_action"] = action
+							result["status"] = "completed"
+							result["item"] = map[string]any{
+								"config_key": "chat:agent",
+								"flags":      []map[string]any{{"labels": labels}},
+							}
+							_ = json.NewEncoder(w).Encode(result)
+							return
+						}
+					}
+				}
+			}
+		}
+		result["recommended_action"] = "keep"
+		result["status"] = "completed"
 	case r.Method == http.MethodPatch && strings.HasSuffix(r.URL.Path, "/api/v2/app"):
 		// An app update replaces the hooks whole with the ones it sends, as Stream's does.
 		if db.appFor(r).Refuses {
@@ -1356,6 +1475,44 @@ func (db *store) serve(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"message": message})
 			return
 		}
+		if db.moderate != nil {
+			text, _ := message["text"].(string)
+			if action, labels := db.moderate(text, asked.ForceModeration); action == "bounce" || action == "remove" {
+				message["type"] = "error"
+				message["moderation"] = map[string]any{
+					"action":        action,
+					"original_text": text,
+					"text_harms":    labels,
+				}
+				name := message["user_id"]
+				if user, ok := db.users[fmt.Sprint(message["user_id"])]; ok && user["name"] != nil {
+					name = user["name"]
+				}
+				message["user"] = map[string]any{"id": message["user_id"], "name": name}
+				if action == "remove" {
+					db.order = append(db.order, id)
+					message["cid"] = parts[len(parts)-3] + ":" + parts[len(parts)-2]
+					message["created_at"] = db.afterHiddenRanges(message["cid"].(string), db.now()).UnixNano()
+					if _, ok := message["custom"].(map[string]any); !ok {
+						message["custom"] = map[string]any{}
+					}
+					db.messages[id] = message
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"message": message})
+				return
+			}
+		}
+		if db.moderateMask != nil {
+			text, _ := message["text"].(string)
+			if action, maskedText, labels := db.moderateMask(text, asked.ForceModeration); action == "mask" || action == "mask_flag" {
+				message["text"] = maskedText
+				message["moderation"] = map[string]any{
+					"action":        action,
+					"original_text": text,
+					"text_harms":    labels,
+				}
+			}
+		}
 		db.order = append(db.order, id)
 		// The path is .../channels/<type>/<id>/message.
 		message["cid"] = parts[len(parts)-3] + ":" + parts[len(parts)-2]
@@ -1394,6 +1551,10 @@ func (db *store) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	case strings.Contains(r.URL.Path, "/messages/") && r.Method == http.MethodDelete:
 		id := parts[len(parts)-1]
+		if db.messages[id] == nil {
+			gone(w, "message "+id)
+			return
+		}
 		result["message"] = db.messages[id]
 		if r.URL.Query().Get("hard") == "true" {
 			delete(db.messages, id)
@@ -1426,6 +1587,25 @@ func (db *store) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			stored := db.messages[id]
+			if db.moderate != nil {
+				text := writtenText(body)
+				if action, labels := db.moderate(text, asked.ForceModeration); action == "bounce" || action == "remove" {
+					blocked := maps.Clone(stored)
+					blocked["type"] = "error"
+					blocked["moderation"] = map[string]any{
+						"action":        action,
+						"original_text": text,
+						"text_harms":    labels,
+					}
+					if action == "remove" {
+						stored["type"] = "error"
+						stored["text"] = ""
+					}
+					result["message"] = blocked
+					_ = json.NewEncoder(w).Encode(result)
+					return
+				}
+			}
 			// The custom fields are set on a copy, not in place: Stored hands a test the
 			// message's custom map, which a later update must not write under it.
 			custom, _ := stored["custom"].(map[string]any)
@@ -1438,6 +1618,17 @@ func (db *store) serve(w http.ResponseWriter, r *http.Request) {
 					stored[key] = value
 				} else {
 					custom[key] = value
+				}
+			}
+			if db.moderateMask != nil {
+				text := writtenText(body)
+				if action, maskedText, labels := db.moderateMask(text, asked.ForceModeration); action == "mask" || action == "mask_flag" {
+					stored["text"] = maskedText
+					stored["moderation"] = map[string]any{
+						"action":        action,
+						"original_text": text,
+						"text_harms":    labels,
+					}
 				}
 			}
 			stored["custom"] = custom

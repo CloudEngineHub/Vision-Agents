@@ -177,6 +177,13 @@ Before judging a change, read the skill for the area it touches: the `go` skill
   empty database. Flag a lock or rewrite of a large table and a down migration that loses data.
 - **Plugins.** A `plugins/*/pyproject.toml` must keep `packages = ["vision_agents"]` and
   `readme = "README.md"`.
+- **Docs.** A PR that changes `acceleration/api/openapi.yaml`, a built-in connector manifest in
+  `acceleration/internal/connectors/providers/*.yaml` or a model in `acceleration/internal/routing/router.yaml`
+  needs a `Docs:` line in its description (the Docs section of `.claude/skills/pr/SKILL.md`). A
+  missing line is a finding even before the `Docs link` check has run. So is a `Docs: not needed`
+  whose reason does not hold: an operation, a field, a connector or a model a page documents
+  changed. Name the page. The check reads the line, not the docs PR: when you can open the linked
+  PR, a closed one or one about another change is a finding too.
 - **Errors and descriptions.** For a new or changed message or code of an `APIError`, a socket
   error frame or the `error` field of a resource, read "Messages for a caller" in
   `.claude/skills/go/errors.md`. For a new or changed `doc:` tag or other API description, read

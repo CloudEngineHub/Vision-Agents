@@ -12,6 +12,19 @@ description: Create a draft pull request for the Vision-Agents repo using gh CLI
 - Do not run integration tests locally, CI handles them.
 - Do not edit the root `CHANGELOG.md`: it is written once per release (Changelog in `AGENTS.md`). The one exception is a line under `# Unreleased` → **Breaking Changes** for a PR that breaks a published SDK's API. Put what users need to know in the PR body.
 
+## Docs
+
+A PR that changes what a developer sees ships its docs. Here that means `acceleration/api/openapi.yaml` (an operation, a field, an error code), a built-in connector manifest in `acceleration/internal/connectors/providers/*.yaml`, or a provider or model in `acceleration/internal/routing/router.yaml`. Tests and test data do not count. The CLI and the SDKs live in their own repos; the CLI has the same rule and check (in review there).
+
+- Write the docs change in getstream.io with the `docs` skill and open it as its own PR, at the same time as this one. Its description links back to this PR.
+- The docs PR merges only once the release that carries this change is out, its snippets ran against that release, and it passed getstream.io's `docs-quality` skill.
+- Put one line in this PR's description, outside `## Why`:
+  - `Docs: GetStream/getstream.io#1234`: the paired docs PR.
+  - `Docs: AI-1234 <why the docs come later>`: a docs ticket, when the page waits on something else.
+  - `Docs: not needed, <why>`, with a reason of at least 10 characters: no page shows what changed, such as a reworded description or an error code no page quotes. `content/docs/agents/api/errors.md` is generated from each release's spec, so a new error code does not need a hand-written page.
+- This repo is public: the line carries the PR number or the ticket id, never a Linear URL or internal detail.
+- The `Docs link` check fails a PR that changes those files and has no valid line.
+
 ## Creating
 
 - Always `gh pr create --draft`. Push the branch first.

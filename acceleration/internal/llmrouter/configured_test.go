@@ -12,6 +12,7 @@ import (
 // from: the names each package under internal/llm passes to keypool.Getenv, keypool.FromEnv
 // and os.Getenv.
 var configuration = map[string]string{
+	"VERTEX_PROJECT_ID":          "project",
 	"ANTHROPIC_API_KEY":          "key",
 	"ATLASCLOUD_API_KEY":         "key",
 	"BASETEN_API_KEY":            "key",
@@ -78,7 +79,8 @@ func (s *LLMRouterSuite) TestEveryUSModelInTheCatalogIsReadyOnceItsConfigIsSet()
 		if provider.Region != "" && provider.Region != pricing.DefaultRegion {
 			continue
 		}
-		s.NoError(registry.Ready(provider.Provider, provider.Model), provider.Name())
+		s.NoError(registry.ReadyAs(provider.Provider,
+			routing.Spec{Model: provider.Model, Region: provider.Region, BaseURL: provider.Endpoint}), provider.Name())
 	}
 }
 

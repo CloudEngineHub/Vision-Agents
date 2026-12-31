@@ -2040,7 +2040,7 @@ func (s *Server) listRoutes(ctx context.Context, request *listRoutesRequest) (*l
 			Id:          name,
 			Title:       alias.Title,
 			Description: alias.Description,
-			Candidates:  s.renderCandidates(request.Modality, candidates),
+			Candidates:  s.renderCandidates(request.Modality, name, candidates),
 		})
 	}
 	return &listRoutesResponse{Body: routes}, nil
@@ -2066,14 +2066,18 @@ func (s *Server) resolveTarget(ctx context.Context, request *resolveTargetReques
 		return nil, notFound(err.Error())
 	}
 
-	return &resolveTargetResponse{Body: s.renderCandidates(request.Modality, candidates)}, nil
+	return &resolveTargetResponse{Body: s.renderCandidates(request.Modality, request.Target, candidates)}, nil
 }
 
 // renderCandidates is what a target resolved to, as the routes say it. Each comes from the live
-// router, so a text-to-speech candidate also says whether a recording can use it.
-func (s *Server) renderCandidates(modality Modality, candidates []routing.Candidate) []Candidate {
+// router, so a text-to-speech candidate also says whether a recording can use it. A model that
+// target leads only a hipaa request to is left out, since the routes are not asked for one.
+func (s *Server) renderCandidates(modality Modality, target string, candidates []routing.Candidate) []Candidate {
 	resolved := make([]Candidate, 0, len(candidates))
 	for _, candidate := range candidates {
+		if !candidate.Config.Reaches(target, false) {
+			continue
+		}
 		var canRecord *bool
 		if modality == Tts && s.streams != nil && s.streams.Speech != nil {
 			records := s.streams.Speech.Records(candidate.Config.Provider)

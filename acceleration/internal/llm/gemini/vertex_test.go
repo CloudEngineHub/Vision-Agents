@@ -5,23 +5,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
-
-func TestVertexLocation(t *testing.T) {
-	loc, ok := vertexLocation("https://europe-west4-aiplatform.googleapis.com")
-	require.True(t, ok)
-	require.Equal(t, "europe-west4", loc)
-
-	loc, ok = vertexLocation("https://aiplatform.eu.rep.googleapis.com")
-	require.True(t, ok)
-	require.Equal(t, "eu", loc)
-
-	_, ok = vertexLocation("https://generativelanguage.googleapis.com/v1beta/openai/")
-	require.False(t, ok)
-
-	_, ok = vertexLocation("http://127.0.0.1:8080/v1")
-	require.False(t, ok)
-}
 
 func TestVertexRequiresProjectID(t *testing.T) {
 	t.Setenv("VERTEX_PROJECT_ID", "")
@@ -62,18 +48,17 @@ func TestVertexBuildsWithoutGoogleAPIKey(t *testing.T) {
 	require.Equal(t, "gemini-3.8-flash", provider.Model(), "StatsModel stays unprefixed for pricing and health")
 }
 
-func TestVertexResolvesADCLazily(t *testing.T) {
+func TestAModelRoutedAsVertexIsReportedAsVertex(t *testing.T) {
 	t.Setenv("GOOGLE_API_KEY", "")
-	t.Setenv("VERTEX_PROJECT_ID", "stream-eu-test")
-	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", "/nonexistent/adc-file.json")
+	t.Setenv("VERTEX_PROJECT_ID", "stream-us-test")
 
 	provider, err := New(Options{
-		Model:   "gemini-3.8-flash",
-		BaseURL: "https://europe-west4-aiplatform.googleapis.com",
+		Provider:    vertex.ProviderName,
+		Model:       "gemini-3.8-flash",
+		BaseURL:     "https://aiplatform.us.rep.googleapis.com",
+		TokenSource: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "fake-token"}),
 	})
-	require.NoError(t, err, "New must not block on or fail during ADC discovery")
-	require.NoError(t, provider.Close())
 
-	_, err = (&lazyVertexTokenSource{}).Token()
-	require.ErrorContains(t, err, "gemini: vertex credentials:")
+	require.NoError(t, err)
+	require.Equal(t, "vertex", provider.Provider(), "its work is priced as Google Cloud's")
 }

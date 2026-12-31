@@ -13,10 +13,12 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/suite"
+	"golang.org/x/oauth2"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/keypool"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/keypool/keypooltest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
 
 // GeminiSocketSuite exercises the provider against a Live API that is answering, which is
@@ -36,20 +38,24 @@ type fakeLive struct {
 	conns  chan *websocket.Conn
 	setups chan setup
 	url    chan string
-	done   chan struct{}
+	// authorization is the header the session was dialled with.
+	authorization chan string
+	done          chan struct{}
 }
 
 func newFakeLive() *fakeLive {
 	fake := &fakeLive{
-		conns:  make(chan *websocket.Conn, 1),
-		setups: make(chan setup, 1),
-		url:    make(chan string, 1),
-		done:   make(chan struct{}),
+		conns:         make(chan *websocket.Conn, 1),
+		setups:        make(chan setup, 1),
+		url:           make(chan string, 1),
+		authorization: make(chan string, 1),
+		done:          make(chan struct{}),
 	}
 
 	upgrader := websocket.Upgrader{}
 	fake.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fake.url <- r.URL.String()
+		fake.authorization <- r.Header.Get("Authorization")
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			return
@@ -134,6 +140,34 @@ func says(text string, over bool) string {
 		TurnComplete:       over,
 	}})
 	return string(frame)
+}
+
+// onVertex is an endpoint of Google Cloud at url.
+func onVertex(url string) *vertex.Endpoint {
+	return &vertex.Endpoint{
+		BaseURL: url, Location: "eu", ProjectID: "acme-project",
+		TokenSource: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "a-token"}),
+	}
+}
+
+func (s *GeminiSocketSuite) TestASessionOnGoogleCloudCarriesATokenAndNamesTheModelInItsLocation() {
+	s.T().Setenv(apiKeyEnvVar, "")
+	fake := newFakeLive()
+	defer fake.close()
+	provider, conn := s.connect(fake, Options{Vertex: onVertex(fake.server.URL)})
+
+	s.Equal("/ws/google.cloud.aiplatform.v1.LlmBidiService/BidiGenerateContent", <-fake.url, "no key on the query string")
+	s.Equal("Bearer a-token", <-fake.authorization)
+	s.Equal("projects/acme-project/locations/eu/publishers/google/models/"+DefaultModel, (<-fake.setups).Model)
+
+	s.Require().NoError(conn.WriteMessage(websocket.TextMessage, []byte(says("hello", true))))
+	for event := range provider.Events() {
+		if heard, ok := event.(stt.Transcript); ok {
+			s.Equal("vertex", heard.Provider)
+			return
+		}
+	}
+	s.Fail("no transcript arrived")
 }
 
 func (s *GeminiSocketSuite) TestTheSessionAsksForTranscriptionAndNoSpokenReply() {

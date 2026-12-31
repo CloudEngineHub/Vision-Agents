@@ -130,7 +130,8 @@ func (s *Suite) TestClosingStopsTheAnswerMidStream() {
 	complete := stream.Response()
 	s.Equal(llm.StatusCancelled, complete.Status)
 	s.NotEmpty(complete.OutputText, "what was already said still counts")
-	s.NotContains(complete.OutputText, "200", "the answer was cut short")
+	// A model may repeat the question's 200 before it starts, and never its 199.
+	s.NotContains(complete.OutputText, "199", "the answer was cut short")
 }
 
 // TestTwoImagesAreUnderstoodInOrder is what a camera turn relies on: every frame is seen,

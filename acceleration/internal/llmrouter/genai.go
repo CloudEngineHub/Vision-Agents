@@ -11,6 +11,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/gemini"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/xai"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
 
 // The names of the OpenTelemetry GenAI inference span, as
@@ -36,9 +37,10 @@ const genAIChat = "chat"
 
 // genAIProviders are the providers the conventions' list of well-known values names other than
 // the router does, which then MUST be used: Gemini as gcp.gemini for its generativelanguage
-// endpoint, xAI as x_ai. Any other provider goes by its own name, as the list allows.
+// endpoint and gcp.vertex_ai for its aiplatform one, xAI as x_ai. Any other provider goes by its own name, as the list allows.
 var genAIProviders = map[string]string{
 	gemini.ProviderName: "gcp.gemini",
+	vertex.ProviderName: "gcp.vertex_ai",
 	xai.ProviderName:    "x_ai",
 }
 

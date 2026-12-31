@@ -10,6 +10,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/llmsuite"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
 
 type GeminiIntegrationSuite struct {
@@ -98,6 +99,34 @@ func TestGeminiHeliumIntegrationSuite(t *testing.T) {
 		},
 		Requires: []string{apiKeyEnvVar},
 	}})
+}
+
+// TestGeminiOnVertexIntegrationSuite holds every model routed on Google Cloud to the same promises,
+// at low, the level all of them take.
+func TestGeminiOnVertexIntegrationSuite(t *testing.T) {
+	models := []string{"gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-argon", "gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon"}
+	for location, served := range map[string][]string{
+		"us": append([]string{"gemini-helium"}, models...),
+		"eu": models,
+	} {
+		for _, model := range served {
+			t.Run(location+"/"+model, func(t *testing.T) {
+				suite.Run(t, &GeminiIntegrationSuite{Suite: llmsuite.Suite{
+					New: func() llm.LLM {
+						provider, err := New(Options{
+							Provider:        vertex.ProviderName,
+							Model:           model,
+							BaseURL:         "https://aiplatform." + location + ".rep.googleapis.com",
+							ReasoningEffort: lowEffort,
+						})
+						require.NoError(t, err)
+						return provider
+					},
+					Requires: []string{"VERTEX_PROJECT_ID"},
+				}})
+			})
+		}
+	}
 }
 
 func (s *GeminiIntegrationSuite) TestAToolCallComesBackSigned() {

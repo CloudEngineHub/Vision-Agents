@@ -33,6 +33,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/providerfailure"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tts"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
 
 // ProviderName is the stable name used in routing config and stats.
@@ -73,6 +74,9 @@ type Options struct {
 	Language string
 	// BaseURL overrides the endpoint, for a proxy or a test server.
 	BaseURL string
+	// Vertex sends the text to Google Cloud instead of the Gemini API, on its credentials rather
+	// than APIKey, and names the provider vertex.ProviderName. BaseURL is not read then.
+	Vertex *vertex.Endpoint
 	// Timeout bounds one synthesis, including reading the audio back.
 	Timeout time.Duration
 	// HTTPClient overrides the client, for a custom transport.
@@ -156,9 +160,11 @@ type pending struct {
 // TTS is a Gemini text-to-speech session.
 type TTS struct {
 	options Options
-	logger  *slog.Logger
-	client  *http.Client
-	emitter *tts.Emitter
+	// provider is the name in every event: ProviderName, or vertex.ProviderName on Google Cloud.
+	provider string
+	logger   *slog.Logger
+	client   *http.Client
+	emitter  *tts.Emitter
 
 	mu sync.Mutex
 	// pending holds utterances still being assembled from deltas.
@@ -175,11 +181,19 @@ type TTS struct {
 
 // New validates the options and returns an unstarted provider.
 func New(options Options) (*TTS, error) {
-	keys := keypool.FromEnv(options.APIKey, apiKeyEnvVar)
-	if keys.Len() == 0 {
-		return nil, stack.Wrap(fmt.Errorf("gemini: api key is required (set %s)", apiKeyEnvVar))
+	provider := ProviderName
+	var client *http.Client
+	if options.Vertex != nil {
+		provider = vertex.ProviderName
+		client = options.Vertex.Client(options.HTTPClient)
+	} else {
+		keys := keypool.FromEnv(options.APIKey, apiKeyEnvVar)
+		if keys.Len() == 0 {
+			return nil, stack.Wrap(fmt.Errorf("gemini: api key is required (set %s)", apiKeyEnvVar))
+		}
+		options.APIKey = keys.Peek()
+		client = keys.WrapClient(options.HTTPClient, keypool.Header("x-goog-api-key", ""))
 	}
-	options.APIKey = keys.Peek()
 	if options.Model == "" {
 		options.Model = DefaultModel
 	}
@@ -195,11 +209,6 @@ func New(options Options) (*TTS, error) {
 	if options.Timeout == 0 {
 		options.Timeout = 60 * time.Second
 	}
-	client := options.HTTPClient
-	if client == nil {
-		client = &http.Client{}
-	}
-	client = keys.WrapClient(client, keypool.Header("x-goog-api-key", ""))
 	logger := options.Logger
 	if logger == nil {
 		logger = slog.Default()
@@ -207,7 +216,8 @@ func New(options Options) (*TTS, error) {
 
 	return &TTS{
 		options:  options,
-		logger:   logger.With("provider", ProviderName, "model", options.Model),
+		provider: provider,
+		logger:   logger.With("provider", provider, "model", options.Model),
 		client:   client,
 		emitter:  tts.NewEmitter(64),
 		pending:  map[string]*pending{},
@@ -227,7 +237,7 @@ func (t *TTS) Start(ctx context.Context) error {
 	t.started = true
 	t.ctx, t.cancel = context.WithCancel(context.WithoutCancel(ctx))
 
-	t.emitter.Send(tts.Connected{Provider: ProviderName, Model: t.options.Model, At: time.Now()})
+	t.emitter.Send(tts.Connected{Provider: t.provider, Model: t.options.Model, At: time.Now()})
 	return nil
 }
 
@@ -244,7 +254,7 @@ func (t *TTS) Synthesize(request tts.Request) error {
 
 	t.emitter.Send(tts.SynthesisStarted{
 		SynthesisID: synthesis.ID,
-		Provider:    ProviderName,
+		Provider:    t.provider,
 		Model:       t.options.Model,
 		Voice:       t.voiceFor(request),
 		At:          time.Now(),
@@ -303,7 +313,7 @@ func (t *TTS) Close() error {
 	t.running.Wait()
 
 	t.emitter.Send(tts.Disconnected{
-		Provider: ProviderName,
+		Provider: t.provider,
 		Model:    t.options.Model,
 		Clean:    true,
 		At:       time.Now(),
@@ -313,7 +323,7 @@ func (t *TTS) Close() error {
 }
 
 // Provider implements tts.TTS.
-func (t *TTS) Provider() string { return ProviderName }
+func (t *TTS) Provider() string { return t.provider }
 
 // Model implements tts.TTS.
 func (t *TTS) Model() string { return t.options.Model }
@@ -388,7 +398,7 @@ func (t *TTS) synthesize(ctx context.Context, synthesis *tts.Synthesis, text str
 	response, err := t.post(ctx, text, request)
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
-			t.emitter.Send(synthesis.Complete(ProviderName, t.options.Model, true))
+			t.emitter.Send(synthesis.Complete(t.provider, t.options.Model, true))
 			return
 		}
 		t.fail(synthesis, err, "request")
@@ -403,7 +413,7 @@ func (t *TTS) synthesize(ctx context.Context, synthesis *tts.Synthesis, text str
 	}
 
 	interrupted := t.stream(synthesis, response.Body)
-	t.emitter.Send(synthesis.Complete(ProviderName, t.options.Model, interrupted))
+	t.emitter.Send(synthesis.Complete(t.provider, t.options.Model, interrupted))
 }
 
 // stream reads server-sent events from the response and emits their audio, reporting
@@ -422,7 +432,7 @@ func (t *TTS) stream(synthesis *tts.Synthesis, body io.Reader) bool {
 				var failure error
 				if carry, failure = t.handleEvent(synthesis, event, carry); failure != nil {
 					t.emitter.Send(tts.Error{
-						Provider:    ProviderName,
+						Provider:    t.provider,
 						Model:       t.options.Model,
 						SynthesisID: synthesis.ID,
 						Err:         failure,
@@ -443,7 +453,7 @@ func (t *TTS) stream(synthesis *tts.Synthesis, body io.Reader) bool {
 				return true
 			}
 			t.emitter.Send(tts.Error{
-				Provider:    ProviderName,
+				Provider:    t.provider,
 				Model:       t.options.Model,
 				SynthesisID: synthesis.ID,
 				Err:         providerfailure.Wrap(fmt.Errorf("gemini: %w", err)),
@@ -498,11 +508,16 @@ func (t *TTS) post(ctx context.Context, text string, request tts.Request) (*http
 
 	endpoint := strings.TrimSuffix(t.options.BaseURL, "/") + "/models/" +
 		url.PathEscape(t.options.Model) + ":streamGenerateContent?alt=sse"
+	if t.options.Vertex != nil {
+		endpoint = t.options.Vertex.ModelURL(t.options.Model, "streamGenerateContent") + "?alt=sse"
+	}
 	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
 	}
-	httpRequest.Header.Set("x-goog-api-key", t.options.APIKey)
+	if t.options.Vertex == nil {
+		httpRequest.Header.Set("x-goog-api-key", t.options.APIKey)
+	}
 	httpRequest.Header.Set("Content-Type", "application/json")
 
 	response, err := t.client.Do(httpRequest)
@@ -551,11 +566,11 @@ func (t *TTS) languageFor(request tts.Request) string {
 
 func (t *TTS) fail(synthesis *tts.Synthesis, err error, context string) {
 	t.emitter.Send(tts.Error{
-		Provider:    ProviderName,
+		Provider:    t.provider,
 		Model:       t.options.Model,
 		SynthesisID: synthesis.ID,
 		Err:         fmt.Errorf("gemini: %w", err),
 		Context:     context,
 	})
-	t.emitter.Send(synthesis.Complete(ProviderName, t.options.Model, true))
+	t.emitter.Send(synthesis.Complete(t.provider, t.options.Model, true))
 }

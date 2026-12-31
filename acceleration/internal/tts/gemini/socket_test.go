@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/suite"
+	"golang.org/x/oauth2"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tts"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
 
 // posted is one request the fake received.
@@ -165,6 +167,29 @@ func (s *GeminiSocketSuite) settled(provider *TTS) []tts.Event {
 		_, done := event.(tts.SynthesisComplete)
 		return done
 	})
+}
+
+func (s *GeminiSocketSuite) TestASentenceOnGoogleCloudCarriesATokenAndNamesTheModelInItsLocation() {
+	s.T().Setenv(apiKeyEnvVar, "")
+	fake := newFakeGemini()
+	defer fake.server.Close()
+	provider, err := New(Options{Vertex: &vertex.Endpoint{
+		BaseURL: fake.server.URL, Location: "eu", ProjectID: "acme-project",
+		TokenSource: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "a-token"}),
+	}})
+	s.Require().NoError(err)
+	s.Require().NoError(provider.Start(context.Background()))
+	s.Require().NoError(provider.Synthesize(tts.Request{Text: "hello", Final: true}))
+
+	events := s.settled(provider)
+
+	s.NotEmpty(chunksOf(events))
+	s.Equal("vertex", events[len(events)-1].(tts.SynthesisComplete).Provider)
+	sent := fake.posted()[0]
+	s.Equal("/v1/projects/acme-project/locations/eu/publishers/google/models/"+DefaultModel+":streamGenerateContent", sent.path)
+	s.Equal("sse", sent.query.Get("alt"))
+	s.Equal("Bearer a-token", sent.header.Get("Authorization"))
+	s.Empty(sent.header.Get("x-goog-api-key"))
 }
 
 func (s *GeminiSocketSuite) TestTheKeyTravelsInAHeaderAndTheModelInThePath() {

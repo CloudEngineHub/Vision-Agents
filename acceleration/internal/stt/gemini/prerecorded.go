@@ -19,6 +19,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/providerfailure"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
 
 // PrerecordedModel is Google's batch transcription model for pre-recorded audio.
@@ -41,27 +42,41 @@ type PrerecordedOptions struct {
 	APIKey string
 	Model  string
 	// URL overrides DefaultInteractionsURL, for a proxy or a test server.
-	URL    string
+	URL string
+	// Vertex sends the recording to Google Cloud instead of the Gemini API, on its credentials
+	// rather than APIKey, and names the provider vertex.ProviderName. URL is not read then.
+	Vertex *vertex.Endpoint
 	Logger *slog.Logger
 }
 
-// Prerecorded transcribes whole recordings through Gemini's Interactions API using
-// gemini-transcribe-1.
+// Prerecorded transcribes whole recordings with gemini-transcribe-1, through the Interactions
+// API, or through generateContent on Google Cloud, which does not serve the model on the
+// Interactions API.
 type Prerecorded struct {
 	options PrerecordedOptions
-	client  *http.Client
-	logger  *slog.Logger
+	// provider is the name in every statistic: ProviderName, or vertex.ProviderName on Google Cloud.
+	provider string
+	client   *http.Client
+	logger   *slog.Logger
 }
 
 var _ stt.Transcriber = (*Prerecorded)(nil)
 
 // NewPrerecorded validates the options and returns a batch transcriber.
 func NewPrerecorded(options PrerecordedOptions) (*Prerecorded, error) {
-	keys := keypool.FromEnv(options.APIKey, apiKeyEnvVar)
-	if keys.Len() == 0 {
-		return nil, stack.Wrap(fmt.Errorf("gemini: api key is required (set %s)", apiKeyEnvVar))
+	provider := ProviderName
+	client := &http.Client{Timeout: prerecordedTimeout}
+	if options.Vertex != nil {
+		provider = vertex.ProviderName
+		client = options.Vertex.Client(client)
+	} else {
+		keys := keypool.FromEnv(options.APIKey, apiKeyEnvVar)
+		if keys.Len() == 0 {
+			return nil, stack.Wrap(fmt.Errorf("gemini: api key is required (set %s)", apiKeyEnvVar))
+		}
+		options.APIKey = keys.Peek()
+		client = keys.WrapClient(client, keypool.Header("x-goog-api-key", ""))
 	}
-	options.APIKey = keys.Peek()
 	if options.Model == "" {
 		options.Model = PrerecordedModel
 	}
@@ -77,9 +92,10 @@ func NewPrerecorded(options PrerecordedOptions) (*Prerecorded, error) {
 	}
 
 	return &Prerecorded{
-		options: options,
-		client:  keys.WrapClient(&http.Client{Timeout: prerecordedTimeout}, keypool.Header("x-goog-api-key", "")),
-		logger:  logger.With("provider", ProviderName, "model", options.Model),
+		options:  options,
+		provider: provider,
+		client:   client,
+		logger:   logger.With("provider", provider, "model", options.Model),
 	}, nil
 }
 
@@ -90,7 +106,7 @@ func (p *Prerecorded) Start(context.Context) error { return nil }
 func (p *Prerecorded) Close() error { return nil }
 
 // Provider is the stable provider name used in stats.
-func (p *Prerecorded) Provider() string { return ProviderName }
+func (p *Prerecorded) Provider() string { return p.provider }
 
 // Model is the model identifier used in stats.
 func (p *Prerecorded) Model() string { return p.options.Model }
@@ -132,6 +148,14 @@ func (p *Prerecorded) Transcribe(ctx context.Context, recording stt.Recording) (
 	if response.StatusCode != http.StatusOK {
 		return stt.Transcription{}, stack.Wrap(providerfailure.Wrap(fmt.Errorf("gemini: transcribe: %s: %s",
 			response.Status, strings.TrimSpace(string(body)))))
+	}
+
+	if p.options.Vertex != nil {
+		var generated generateResponse
+		if err := json.Unmarshal(body, &generated); err != nil {
+			return stt.Transcription{}, stack.Wrap(providerfailure.Wrap(fmt.Errorf("gemini: decode transcript: %w", err)))
+		}
+		return generated.transcription()
 	}
 
 	var decoded interactionResponse
@@ -223,17 +247,23 @@ func (p *Prerecorded) payload(recording stt.Recording) interactionRequest {
 }
 
 func (p *Prerecorded) request(ctx context.Context, recording stt.Recording) (*http.Request, error) {
-	encoded, err := json.Marshal(p.payload(recording))
+	endpoint, payload := p.options.URL, any(p.payload(recording))
+	if p.options.Vertex != nil {
+		endpoint, payload = p.options.Vertex.ModelURL(p.options.Model, "generateContent"), generatePayload(recording)
+	}
+	encoded, err := json.Marshal(payload)
 	if err != nil {
 		return nil, stack.Wrap(fmt.Errorf("gemini: encode request: %w", err))
 	}
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, p.options.URL, bytes.NewReader(encoded))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(encoded))
 	if err != nil {
 		return nil, stack.Wrap(fmt.Errorf("gemini: build request: %w", err))
 	}
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("x-goog-api-key", p.options.APIKey)
+	if p.options.Vertex == nil {
+		request.Header.Set("x-goog-api-key", p.options.APIKey)
+	}
 	return request, nil
 }
 

@@ -58,7 +58,7 @@ func (s *STTRouterSuite) TestEveryShortcutResolvesToAProvider() {
 }
 
 func (s *STTRouterSuite) TestLowLatencyShortcutPrefersTheEnglishFluxModel() {
-	candidates, err := s.newRouter().Resolve(s.ctx, "en-low-latency", nil)
+	candidates, err := s.newRouter().Candidates(s.ctx, routing.Request{CustomerID: "acme", Target: "en-low-latency"})
 	s.Require().NoError(err)
 
 	s.Require().NotEmpty(candidates)
@@ -69,7 +69,7 @@ func (s *STTRouterSuite) TestAnEnglishCallGoesToTheFiveTrustedModelsAndNowhereEl
 	// Every live model is realtime, low-latency and speaks English, so this shortcut is
 	// the ones the deployment trusts an English call to rather than everything that could
 	// serve one. The rest stay reachable by name and through the other shortcuts.
-	candidates, err := s.newRouter().Resolve(s.ctx, "en-low-latency", nil)
+	candidates, err := s.newRouter().Candidates(s.ctx, routing.Request{CustomerID: "acme", Target: "en-low-latency"})
 	s.Require().NoError(err)
 
 	var names []string

@@ -7,24 +7,19 @@ package gemini
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
-	"net/url"
-	"os"
 	"strings"
-	"sync"
 
 	"golang.org/x/oauth2"
-	"golang.org/x/oauth2/google"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/keypool"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/openaicompat"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
 
 // ProviderName is the stable name used in routing config and stats.
@@ -51,15 +46,15 @@ const unsignedCall = "skip_thought_signature_validator"
 type Options struct {
 	APIKey string
 	Model  string
-	// BaseURL overrides the endpoint, for a gateway, a Vertex AI regional host
-	// (e.g. https://europe-west4-aiplatform.googleapis.com) or a test server.
+	// Provider is the name the model is reported under, ProviderName when it is empty. A model
+	// routed as vertex.ProviderName is reported as that, so its work is priced as Google Cloud's.
+	Provider string
+	// BaseURL overrides the endpoint, for a gateway, a Google Cloud host
+	// (e.g. https://aiplatform.eu.rep.googleapis.com) or a test server.
 	BaseURL string
 	// CustomerKey says APIKey is a customer's own key. Customer API keys cannot
 	// authenticate against Google Cloud Vertex AI endpoints.
 	CustomerKey bool
-	// ProjectID overrides VERTEX_PROJECT_ID / GOOGLE_CLOUD_PROJECT when BaseURL
-	// points at a Vertex AI host.
-	ProjectID string
 	// TokenSource overrides Application Default Credentials on Vertex AI hosts,
 	// for tests.
 	TokenSource oauth2.TokenSource
@@ -189,29 +184,6 @@ func withVision(c llm.Capabilities) llm.Capabilities {
 	return c
 }
 
-const vertexScope = "https://www.googleapis.com/auth/cloud-platform"
-
-// vertexLocation reports whether rawURL points at a Google Cloud Vertex AI regional host
-// (such as https://europe-west4-aiplatform.googleapis.com or https://aiplatform.eu.rep.googleapis.com)
-// and returns its location.
-func vertexLocation(rawURL string) (string, bool) {
-	if rawURL == "" {
-		return "", false
-	}
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return "", false
-	}
-	host := strings.ToLower(parsed.Hostname())
-	if host == "aiplatform.eu.rep.googleapis.com" {
-		return "eu", true
-	}
-	if location, ok := strings.CutSuffix(host, "-aiplatform.googleapis.com"); ok && location != "" {
-		return location, true
-	}
-	return "", false
-}
-
 // New builds the provider, reading the API key from the environment when it is not given.
 // When BaseURL names a Vertex AI regional host, the client authenticates with Google
 // Application Default Credentials against Vertex AI's OpenAI-compatible endpoint so traffic
@@ -238,7 +210,7 @@ func New(options Options) (*LLM, error) {
 		// Google's compatibility layer is not known to keep a later system message in
 		// place, and lifting it into the system prompt would change the prefix every turn.
 		SystemTurnsAsUser: true,
-		Provider:          ProviderName,
+		Provider:          cmp.Or(options.Provider, ProviderName),
 		Model:             options.Model,
 		StatsModel:        options.Model,
 		BaseURL:           options.BaseURL,
@@ -250,34 +222,21 @@ func New(options Options) (*LLM, error) {
 		Logger:       options.Logger,
 	}
 
-	if location, ok := vertexLocation(options.BaseURL); ok {
+	if _, ok := vertex.Location(options.BaseURL); ok {
 		if options.CustomerKey {
 			return nil, stack.Wrap(errors.New("gemini: customer API keys are not supported on Vertex AI endpoints"))
 		}
-		projectID := cmp.Or(options.ProjectID, os.Getenv("VERTEX_PROJECT_ID"), os.Getenv("GOOGLE_CLOUD_PROJECT"))
-		if projectID == "" {
-			return nil, stack.Wrap(errors.New("gemini: VERTEX_PROJECT_ID is required for Vertex AI endpoints"))
+		endpoint, err := vertex.New(options.BaseURL)
+		if err != nil {
+			return nil, stack.Wrap(fmt.Errorf("gemini: %w", err))
 		}
-		ts := options.TokenSource
-		if ts == nil {
-			ts = &lazyVertexTokenSource{}
+		if options.TokenSource != nil {
+			endpoint.TokenSource = options.TokenSource
 		}
-		baseURL := options.BaseURL
-		if !strings.Contains(baseURL, "/endpoints/openapi") {
-			host := location + "-aiplatform.googleapis.com"
-			if location == "eu" {
-				host = "aiplatform.eu.rep.googleapis.com"
-			}
-			baseURL = fmt.Sprintf("https://%s/v1/projects/%s/locations/%s/endpoints/openapi/", host, projectID, location)
-		}
-		upstreamModel := options.Model
-		if !strings.HasPrefix(upstreamModel, "google/") {
-			upstreamModel = "google/" + upstreamModel
-		}
-		compat.Model = upstreamModel
-		compat.BaseURL = baseURL
+		compat.Model = "google/" + strings.TrimPrefix(options.Model, "google/")
+		compat.BaseURL = endpoint.ChatURL()
 		compat.Keyless = true
-		compat.HTTPClient = &http.Client{Transport: &oauth2.Transport{Source: ts}}
+		compat.HTTPClient = endpoint.Client(nil)
 		return bounded(openaicompat.New(compat))
 	}
 
@@ -299,39 +258,4 @@ func bounded(compat *openaicompat.LLM, err error) (*LLM, error) {
 		return nil, err
 	}
 	return &LLM{LLM: compat}, nil
-}
-
-// lazyVertexTokenSource resolves Google Application Default Credentials on first Token()
-// call rather than inside New(), so registry readiness probes never block on the GCE
-// metadata server and never cache an ADC discovery failure in Registry.ReadyAs.
-type lazyVertexTokenSource struct {
-	mu     sync.Mutex
-	source oauth2.TokenSource
-}
-
-func (l *lazyVertexTokenSource) Token() (*oauth2.Token, error) {
-	l.mu.Lock()
-	ts := l.source
-	l.mu.Unlock()
-	if ts == nil {
-		var err error
-		ts, err = google.DefaultTokenSource(context.Background(), vertexScope)
-		if err != nil {
-			l.mu.Lock()
-			ts = l.source
-			l.mu.Unlock()
-			if ts == nil {
-				return nil, stack.Wrap(fmt.Errorf("gemini: vertex credentials: %w", err))
-			}
-		} else {
-			l.mu.Lock()
-			if l.source == nil {
-				l.source = ts
-			} else {
-				ts = l.source
-			}
-			l.mu.Unlock()
-		}
-	}
-	return ts.Token()
 }

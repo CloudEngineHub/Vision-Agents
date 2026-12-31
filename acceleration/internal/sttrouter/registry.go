@@ -22,6 +22,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt/parakeet"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt/togethernemotron"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt/togetherparakeet"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
 
 // elevenlabsSTTURL turns an HTTP(S) regional base URL (from router.yaml, e.g.
@@ -41,6 +42,17 @@ func elevenlabsSTTURL(baseURL string) string {
 		return strings.TrimSuffix(wsURL, "/") + "/v1/speech-to-text/realtime"
 	}
 	return wsURL
+}
+
+// geminiOptions is what Google's live transcribers are asked for, on either of its APIs.
+func geminiOptions(spec routing.Spec) gemini.Options {
+	return gemini.Options{
+		Model:         spec.Model,
+		Keyterms:      spec.Keyterms,
+		LanguageHints: spec.LanguageHints,
+		Mode:          transcriptionMode(spec.STT.Mode),
+		Logger:        spec.Logger,
+	}
 }
 
 // NewRegistry returns an empty registry.
@@ -90,14 +102,18 @@ func DefaultRegistry() *Registry {
 	}, instanced...)
 
 	registry.Register(gemini.ProviderName, func(spec routing.Spec) (stt.STT, error) {
-		return gemini.New(gemini.Options{
-			Model:         spec.Model,
-			Keyterms:      spec.Keyterms,
-			LanguageHints: spec.LanguageHints,
-			Mode:          transcriptionMode(spec.STT.Mode),
-			Logger:        spec.Logger,
-		})
+		return gemini.New(geminiOptions(spec))
 	})
+
+	registry.Register(vertex.ProviderName, func(spec routing.Spec) (stt.STT, error) {
+		endpoint, err := vertex.New(spec.BaseURL)
+		if err != nil {
+			return nil, err
+		}
+		options := geminiOptions(spec)
+		options.Vertex = endpoint
+		return gemini.New(options)
+	}, routing.OverrideBaseURL)
 
 	registry.Register(parakeet.ProviderName, func(spec routing.Spec) (stt.STT, error) {
 		return parakeet.New(parakeet.Options{Model: spec.Model, Logger: spec.Logger})

@@ -1,6 +1,8 @@
 package llmrouter
 
 import (
+	"fmt"
+
 	"github.com/openai/openai-go/v3/option"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/anthropic"
@@ -41,6 +43,8 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/wafer"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/xai"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
 
 // NewRegistry returns an empty registry.
@@ -101,6 +105,14 @@ func DefaultRegistry() *Registry {
 	registry.Register(gemini.ProviderName, func(spec routing.Spec) (Provider, error) {
 		return Started(gemini.New(gemini.Options{Model: spec.Model, APIKey: spec.APIKey, BaseURL: spec.BaseURL, CustomerKey: spec.BYOK, Logger: spec.Logger}))
 	}, instanced...)
+
+	// Google Cloud takes no API key, so an instance on it has an endpoint and never a key.
+	registry.Register(vertex.ProviderName, func(spec routing.Spec) (Provider, error) {
+		if _, ok := vertex.Location(spec.BaseURL); !ok {
+			return nil, stack.Wrap(fmt.Errorf("llmrouter: %s needs the endpoint of a Google Cloud location", spec.Model))
+		}
+		return Started(gemini.New(gemini.Options{Provider: vertex.ProviderName, Model: spec.Model, BaseURL: spec.BaseURL, Logger: spec.Logger}))
+	}, routing.OverrideBaseURL)
 
 	registry.Register(mistral.ProviderName, func(spec routing.Spec) (Provider, error) {
 		return Started(mistral.New(mistral.Options{Model: spec.Model, APIKey: spec.APIKey, BaseURL: spec.BaseURL, Logger: spec.Logger}))

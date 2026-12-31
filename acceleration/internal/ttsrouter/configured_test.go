@@ -13,6 +13,7 @@ import (
 // configuration is every variable a text-to-speech factory here reads its key or endpoint
 // from: the names each package under internal/tts passes to keypool.FromEnv and os.Getenv.
 var configuration = map[string]string{
+	"VERTEX_PROJECT_ID":  "project",
 	"ASSEMBLYAI_API_KEY": "key",
 	"BASETEN_API_KEY":    "key",
 	"CARTESIA_API_KEY":   "key",
@@ -51,8 +52,9 @@ func (s *TTSRouterSuite) TestEveryVoiceInTheCatalogIsReadyOnceItsConfigIsSet() {
 	recorded := DefaultRecorderRegistry()
 
 	for _, provider := range config[routing.TTS].Providers {
-		s.NoError(live.Ready(provider.Provider, provider.Model), provider.Name())
-		s.NoError(recorded.Ready(provider.Provider, provider.Model), provider.Name())
+		instance := routing.Spec{Model: provider.Model, Region: provider.Region, BaseURL: provider.Endpoint}
+		s.NoError(live.ReadyAs(provider.Provider, instance), provider.Name())
+		s.NoError(recorded.ReadyAs(provider.Provider, instance), provider.Name())
 	}
 }
 

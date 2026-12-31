@@ -4,12 +4,14 @@ package gemini
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt/sttsuite"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
 
 // GeminiIntegrationSuite inherits what every provider owes a call from sttsuite, once for
@@ -18,6 +20,38 @@ import (
 type GeminiIntegrationSuite struct {
 	sttsuite.Suite
 	model string
+	// host is the Google Cloud host the model is reached on, empty for the Gemini API.
+	host string
+}
+
+// vertexHosts are the Google Cloud hosts router.yaml names.
+var vertexHosts = map[string]string{
+	"us": "https://aiplatform.us.rep.googleapis.com",
+	"eu": "https://aiplatform.eu.rep.googleapis.com",
+}
+
+// TestGeminiOnVertexIntegrationSuite holds the same models to the same promises on Google Cloud.
+func TestGeminiOnVertexIntegrationSuite(t *testing.T) {
+	for location, host := range vertexHosts {
+		for _, model := range []string{"gemini-transcribe-live-1", "gemini-3.5-transcribe-live"} {
+			t.Run(location+"/"+model, func(t *testing.T) {
+				suite.Run(t, &GeminiIntegrationSuite{model: model, host: host, Suite: sttsuite.Suite{
+					New: func() stt.STT {
+						endpoint, err := vertex.New(host)
+						require.NoError(t, err)
+						provider, err := New(Options{Model: model, Vertex: endpoint})
+						require.NoError(t, err)
+						return provider
+					},
+					Requires: []string{"VERTEX_PROJECT_ID"},
+					// The first words came after 0.8 to 2.9 seconds over 24 turns heard from Europe.
+					MaxToFirstWords: 3500 * time.Millisecond,
+					SettlesOnClose:  true,
+					ClockFixture:    "saturday_seven_thirty.wav",
+				}})
+			})
+		}
+	}
 }
 
 func TestGeminiIntegrationSuite(t *testing.T) {
@@ -67,6 +101,11 @@ func (s *GeminiIntegrationSuite) TestEitherTranscriptionModeIsAcceptedAndStillWr
 func (s *GeminiIntegrationSuite) started(options Options) *STT {
 	if options.Model == "" {
 		options.Model = s.model
+	}
+	if s.host != "" {
+		endpoint, err := vertex.New(s.host)
+		s.Require().NoError(err)
+		options.Vertex = endpoint
 	}
 	provider, err := New(options)
 	s.Require().NoError(err)

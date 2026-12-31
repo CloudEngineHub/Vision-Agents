@@ -11,11 +11,40 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tts"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tts/ttssuite"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
 
 type GeminiIntegrationSuite struct {
 	ttssuite.Suite
 	model string
+	// host is the Google Cloud host the model is reached on, empty for the Gemini API.
+	host string
+}
+
+// TestGeminiOnVertexIntegrationSuite holds the same voices to the same promises on Google Cloud.
+func TestGeminiOnVertexIntegrationSuite(t *testing.T) {
+	for location, host := range map[string]string{
+		"us": "https://aiplatform.us.rep.googleapis.com",
+		"eu": "https://aiplatform.eu.rep.googleapis.com",
+	} {
+		for _, model := range []string{"gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"} {
+			t.Run(location+"/"+model, func(t *testing.T) {
+				suite.Run(t, &GeminiIntegrationSuite{model: model, host: host, Suite: ttssuite.Suite{
+					New: func() ttssuite.Provider {
+						endpoint, err := vertex.New(host)
+						require.NoError(t, err)
+						provider, err := New(Options{Model: model, Vertex: endpoint})
+						require.NoError(t, err)
+						return provider
+					},
+					Requires:           []string{"VERTEX_PROJECT_ID"},
+					MaxTimeToFirstByte: 2_500,
+					Interruptible:      true,
+					Timeout:            90 * time.Second,
+				}})
+			})
+		}
+	}
 }
 
 func TestGeminiIntegrationSuite(t *testing.T) {
@@ -53,7 +82,13 @@ func TestGeminiFlashLiteIntegrationSuite(t *testing.T) {
 // server refuses a voice it does not know, so a request that comes back as speech is one
 // whose voice and language it accepted.
 func (s *GeminiIntegrationSuite) TestSpeaksInTheVoiceAndLanguageAskedFor() {
-	provider, err := New(Options{Model: s.model, Voice: "Kore", Language: "en-US"})
+	options := Options{Model: s.model, Voice: "Kore", Language: "en-US"}
+	if s.host != "" {
+		endpoint, err := vertex.New(s.host)
+		s.Require().NoError(err)
+		options.Vertex = endpoint
+	}
+	provider, err := New(options)
 	s.Require().NoError(err)
 	s.Start(provider)
 	defer s.Hangup(provider)

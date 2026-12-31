@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/metered"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/providerkeys"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -89,6 +90,10 @@ func (s *Server) regionComplaint(ctx context.Context, config store.AgentConfig, 
 			continue
 		}
 		served, err := router.InRegion(ctx, model.target, region, nil)
+		if err == nil && !served && config.HIPAA {
+			// A shortcut can have a model in the region that only an agent with hipaa reaches.
+			served, err = router.Meets(ctx, config.CustomerID, model.target, region, options.DataPolicy{HIPAA: &config.HIPAA})
+		}
 		switch {
 		case err != nil && model.modality != routing.Image:
 			continue

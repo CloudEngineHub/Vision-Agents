@@ -11,6 +11,7 @@ import (
 // from: the apiKeyEnvVar and endpoint constants of each package under internal/stt, and the
 // names deepgram, parakeet and microsoft pass to keypool.FromEnv and os.Getenv.
 var configuration = map[string]string{
+	"VERTEX_PROJECT_ID":  "project",
 	"ASSEMBLYAI_API_KEY": "key",
 	"AZURE_MAI_API_KEY":  "key",
 	"BASETEN_API_KEY":    "key",
@@ -52,8 +53,9 @@ func (s *STTRouterSuite) TestEveryModelInTheCatalogIsReadyOnceItsConfigIsSet() {
 	recorded := DefaultTranscriberRegistry()
 
 	for _, provider := range config[routing.STT].Providers {
-		s.NoError(live.Ready(provider.Provider, provider.Model), provider.Name())
-		s.NoError(recorded.Ready(provider.Provider, provider.Model), provider.Name())
+		instance := routing.Spec{Model: provider.Model, Region: provider.Region, BaseURL: provider.Endpoint}
+		s.NoError(live.ReadyAs(provider.Provider, instance), provider.Name())
+		s.NoError(recorded.ReadyAs(provider.Provider, instance), provider.Name())
 	}
 }
 

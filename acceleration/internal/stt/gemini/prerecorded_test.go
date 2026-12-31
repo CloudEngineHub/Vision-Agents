@@ -17,11 +17,12 @@ import (
 )
 
 type capturedInteraction struct {
-	method      string
-	path        string
-	apiKey      string
-	contentType string
-	body        []byte
+	method        string
+	path          string
+	apiKey        string
+	authorization string
+	contentType   string
+	body          []byte
 }
 
 type GeminiPrerecordedSuite struct {
@@ -43,11 +44,12 @@ func (s *GeminiPrerecordedSuite) SetupSuite() {
 	s.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		capture := &capturedInteraction{
-			method:      r.Method,
-			path:        r.URL.Path,
-			apiKey:      r.Header.Get("x-goog-api-key"),
-			contentType: r.Header.Get("Content-Type"),
-			body:        body,
+			method:        r.Method,
+			path:          r.URL.Path,
+			apiKey:        r.Header.Get("x-goog-api-key"),
+			authorization: r.Header.Get("Authorization"),
+			contentType:   r.Header.Get("Content-Type"),
+			body:          body,
 		}
 
 		s.mu.Lock()

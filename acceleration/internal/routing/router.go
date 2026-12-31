@@ -38,6 +38,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
+
 	// quotes is internal/quote, which cuts values. The name quote is the function of this package that prices a request.
 	quotes "github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -560,6 +561,9 @@ func (r Request) Owner() Owner {
 	}
 }
 
+// needsBAA reports whether only a vendor with a signed BAA may serve the request.
+func (r Request) needsBAA() bool { return r.Attribution.HIPAA || r.DataPolicy.NeedsBAA() }
+
 // workRegion is the region the request's work is done in: Region, else the one its data policy
 // asks for, empty when neither names one. The two naming different regions is
 // options.ErrRegionConflict, a refusal: no instance runs in both.
@@ -746,7 +750,8 @@ func (r *Router[P]) Providers(ctx context.Context) []Candidate {
 // their config order rather than jumping the queue on an unmeasured zero latency. A shortcut
 // that names a preferred model puts that one first instead, for as long as it is available,
 // and the one it prefers next right behind it.
-// Which region serves a request is Walk's to say, so every region's instances are here.
+// Which region serves a request is Walk's to say, so every region's instances are here, and so
+// are the models only a request that needs a BAA reaches (ProviderConfig.Reaches).
 func (r *Router[P]) Resolve(ctx context.Context, target string, languageHints []string) ([]Candidate, error) {
 	if target == "" {
 		return nil, stack.Wrap(errors.New("the target must not be empty"))
@@ -801,7 +806,7 @@ func (r *Router[P]) InRegion(ctx context.Context, target, region string, languag
 	if err != nil {
 		return false, err
 	}
-	_, err = regional(candidates, region)
+	_, err = regional(reached(candidates, target, false), region)
 	return err == nil, nil
 }
 
@@ -815,7 +820,7 @@ func (r *Router[P]) Meets(ctx context.Context, customerID, target, region string
 	if err != nil {
 		return false, err
 	}
-	if candidates, err = regional(candidates, region); err != nil {
+	if candidates, err = regional(reached(candidates, target, policy.NeedsBAA()), region); err != nil {
 		return false, nil
 	}
 	_, err = permitted(candidates, policy)
@@ -1039,6 +1044,10 @@ func (r *Router[P]) Candidates(ctx context.Context, request Request) ([]Candidat
 	var err error
 	if len(request.Providers) == 0 {
 		candidates, err = r.resolveFor(ctx, request.CustomerID, request.Target, request.LanguageHints)
+		candidates = reached(candidates, request.Target, request.needsBAA())
+		if err == nil && len(candidates) == 0 {
+			err = Refused(stack.Wrap(fmt.Errorf("the target %q has only models for a request with hipaa", quotes.Value(request.Target))))
+		}
 	} else {
 		candidates, err = r.resolveChain(ctx, request)
 	}
@@ -1178,7 +1187,12 @@ func (r *Router[P]) resolveChain(ctx context.Context, request Request) ([]Candid
 			refusals = append(refusals, err)
 			continue
 		}
-		for _, candidate := range found {
+		reachable := reached(found, target, request.needsBAA())
+		if len(found) > 0 && len(reachable) == 0 {
+			refusals = append(refusals, Refused(stack.Wrap(fmt.Errorf("the target %q has only models for a request with hipaa", quotes.Value(target)))))
+			continue
+		}
+		for _, candidate := range reachable {
 			if request.Realtime != nil && candidate.Config.Realtime != *request.Realtime {
 				continue
 			}
@@ -1568,6 +1582,19 @@ func (r *Router[P]) liveModels(providers []ProviderConfig) []live.Model {
 		models[i] = live.Model{Modality: string(r.modality), Provider: provider.Provider, Model: provider.Model}
 	}
 	return models
+}
+
+// Reaches reports whether target leads a request to this model: always, unless the model is
+// HIPAAOnly, which a shortcut leads only a request that needs a BAA to.
+func (p ProviderConfig) Reaches(target string, needsBAA bool) bool {
+	return !p.HIPAAOnly || needsBAA || target == p.Name() || target == p.Provider
+}
+
+// reached narrows candidates to the ones target leads the request to.
+func reached(candidates []Candidate, target string, needsBAA bool) []Candidate {
+	return slices.DeleteFunc(candidates, func(candidate Candidate) bool {
+		return !candidate.Config.Reaches(target, needsBAA)
+	})
 }
 
 // serving narrows candidates to the ones that can express every term the request names.

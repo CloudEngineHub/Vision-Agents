@@ -11,13 +11,15 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/testaudio"
 	_ "github.com/GetStream/Vision-Agents/acceleration/internal/testenv"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
 
 // PrerecordedIntegrationSuite exercises gemini-transcribe-1 against Google's Interactions
-// API.
+// API, and against generateContent on Google Cloud when host is set.
 type PrerecordedIntegrationSuite struct {
 	suite.Suite
 
+	host     string
 	audio    []byte
 	expected string
 }
@@ -26,9 +28,19 @@ func TestPrerecordedIntegrationSuite(t *testing.T) {
 	suite.Run(t, new(PrerecordedIntegrationSuite))
 }
 
+func TestPrerecordedOnVertexIntegrationSuite(t *testing.T) {
+	for location, host := range vertexHosts {
+		t.Run(location, func(t *testing.T) { suite.Run(t, &PrerecordedIntegrationSuite{host: host}) })
+	}
+}
+
 func (s *PrerecordedIntegrationSuite) SetupSuite() {
-	if os.Getenv(apiKeyEnvVar) == "" {
-		s.T().Skipf("%s not set", apiKeyEnvVar)
+	required := apiKeyEnvVar
+	if s.host != "" {
+		required = "VERTEX_PROJECT_ID"
+	}
+	if os.Getenv(required) == "" {
+		s.T().Skipf("%s not set", required)
 	}
 
 	path, err := testaudio.Asset("mia.mp3")
@@ -43,7 +55,13 @@ func (s *PrerecordedIntegrationSuite) SetupSuite() {
 }
 
 func (s *PrerecordedIntegrationSuite) transcribe(recording stt.Recording) stt.Transcription {
-	transcriber, err := NewPrerecorded(PrerecordedOptions{})
+	var options PrerecordedOptions
+	if s.host != "" {
+		endpoint, err := vertex.New(s.host)
+		s.Require().NoError(err)
+		options.Vertex = endpoint
+	}
+	transcriber, err := NewPrerecorded(options)
 	s.Require().NoError(err)
 
 	recording.Audio = s.audio

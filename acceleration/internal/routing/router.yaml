@@ -34,11 +34,14 @@
 # contract, so a vendor is added when theirs is signed and not before, and a deployment that
 # is not Stream's replaces the list with its own.
 #
+# hipaa_only keeps a model out of every shortcut unless the request needs a BAA. It is for a
+# dearer route to a model the shortcuts already reach, and any request may still name the model.
+#
 # ignores_tools marks a language model that takes the tools it is offered and never calls
 # one, and require_tools keeps a shortcut free of them. A response offering tools is also
 # failed over and hedged only to models that call them, whatever its target.
 
-hipaa_providers: [openai]
+hipaa_providers: [openai, vertex]
 
 stt:
   providers:
@@ -133,7 +136,7 @@ stt:
       model: gemini-transcribe-live-1
       description: "Google's live transcriber in 88 languages: handles noisy telephony, detects the language itself and can tidy the transcript as it writes it."
       benchmark: { word_error_rate: 0.026 }
-      languages:
+      languages: &gemini_transcribe_live_languages
         [
           af,
           am,
@@ -235,7 +238,7 @@ stt:
       model: gemini-3.5-transcribe-live
       description: "Detects the language itself and can tidy the transcript as it writes it. About $0.009 an audio minute."
       benchmark: { word_error_rate: 0.04, latency_ms: 395 }
-      languages:
+      languages: &gemini_transcribe_live_3_5_languages
         [
           ar,
           bg,
@@ -1190,7 +1193,7 @@ stt:
       model: gemini-transcribe-1
       description: "Google's Gemini Transcribe 1 batch model for recordings up to 8 hours in 93 languages, with diarization, word timings, custom vocabulary and smart formatting."
       benchmark: { word_error_rate: 0.022 }
-      languages:
+      languages: &gemini_transcribe_languages
         [
           af,
           am,
@@ -1513,6 +1516,118 @@ stt:
         trains_on_data: "no"
         retention: none
 
+    # Gemini Transcribe on Google Cloud, for a request that needs a BAA: see the vertex entries
+    # under llm for the contract, the credentials and the 90 days. The live models use the same
+    # frames as the Gemini API on another socket. The batch model is asked through
+    # generateContent, because Google Cloud does not serve it on the Interactions API. Google
+    # lists one price for every address, the same as the Gemini API's
+    # (cloud.google.com/model-garden/pricing, read 2026-12-29).
+    - provider: vertex
+      model: gemini-transcribe-live-1
+      region: us
+      endpoint: https://aiplatform.us.rep.googleapis.com
+      hipaa_only: true
+      description: "Google's live transcriber in 88 languages: handles noisy telephony, detects the language itself and can tidy the transcript as it writes it. On Google Cloud, for an agent with hipaa."
+      benchmark: { word_error_rate: 0.026 }
+      languages: *gemini_transcribe_live_languages
+      realtime: true
+      tier: low-latency
+      supports: [keyterms, verbatim, smart]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-3.5-transcribe-live
+      region: us
+      endpoint: https://aiplatform.us.rep.googleapis.com
+      hipaa_only: true
+      description: "Detects the language itself and can tidy the transcript as it writes it. About $0.009 an audio minute. On Google Cloud, for an agent with hipaa."
+      benchmark: { word_error_rate: 0.04, latency_ms: 395 }
+      languages: *gemini_transcribe_live_3_5_languages
+      realtime: true
+      tier: low-latency
+      supports: [keyterms, verbatim, smart]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-transcribe-1
+      region: us
+      endpoint: https://aiplatform.us.rep.googleapis.com
+      hipaa_only: true
+      description: "Google's Gemini Transcribe 1 batch model for recordings up to 8 hours in 93 languages, with diarization, word timings, custom vocabulary and smart formatting. On Google Cloud, for an agent with hipaa."
+      benchmark: { word_error_rate: 0.022 }
+      languages: *gemini_transcribe_languages
+      realtime: false
+      tier: high-quality
+      supports:
+        [
+          detect_language,
+          diarize,
+          words,
+          keyterms,
+          verbatim,
+          smart,
+        ]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-transcribe-live-1
+      region: eu
+      endpoint: https://aiplatform.eu.rep.googleapis.com
+      hipaa_only: true
+      description: "Google's live transcriber in 88 languages: handles noisy telephony, detects the language itself and can tidy the transcript as it writes it. On Google Cloud, for an agent with hipaa."
+      benchmark: { word_error_rate: 0.026 }
+      languages: *gemini_transcribe_live_languages
+      realtime: true
+      tier: low-latency
+      supports: [keyterms, verbatim, smart]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-3.5-transcribe-live
+      region: eu
+      endpoint: https://aiplatform.eu.rep.googleapis.com
+      hipaa_only: true
+      description: "Detects the language itself and can tidy the transcript as it writes it. About $0.009 an audio minute. On Google Cloud, for an agent with hipaa."
+      benchmark: { word_error_rate: 0.04, latency_ms: 395 }
+      languages: *gemini_transcribe_live_3_5_languages
+      realtime: true
+      tier: low-latency
+      supports: [keyterms, verbatim, smart]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-transcribe-1
+      region: eu
+      endpoint: https://aiplatform.eu.rep.googleapis.com
+      hipaa_only: true
+      description: "Google's Gemini Transcribe 1 batch model for recordings up to 8 hours in 93 languages, with diarization, word timings, custom vocabulary and smart formatting. On Google Cloud, for an agent with hipaa."
+      benchmark: { word_error_rate: 0.022 }
+      languages: *gemini_transcribe_languages
+      realtime: false
+      tier: high-quality
+      supports:
+        [
+          detect_language,
+          diarize,
+          words,
+          keyterms,
+          verbatim,
+          smart,
+        ]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
   aliases:
     # The two groups Vision Agents maintains so that a config does not have to, and the
     # only ones offered as a choice. A customer who wants the models we would pick for a
@@ -1547,6 +1662,8 @@ stt:
         - cartesia/ink-2
         - inworld/inworld-stt-1
         - together-nemotron/nvidia/nemotron-3-asr-streaming-0.6b
+        # For an agent with hipaa, which none of the others may serve.
+        - vertex/gemini-transcribe-live-1
 
     # Accurate: the same live path, ordered by how well it hears rather than how quickly.
     # Scribe v3 Live is pinned because it is the most accurate of these on the Artificial
@@ -1570,6 +1687,8 @@ stt:
         - muse/muse-voice-transcribe-1.0
         - cartesia/ink-2
         - together-nemotron/nvidia/nemotron-3-asr-streaming-0.6b
+        # For an agent with hipaa, which none of the others may serve.
+        - vertex/gemini-transcribe-live-1
 
     # The transcribers an English call is trusted to. Every live model here is realtime
     # and low-latency and speaks English, so nothing any of them declares tells these
@@ -1588,6 +1707,8 @@ stt:
         - assemblyai/assemblyai-stt-3-7-realtime-agent
         - grok/grok-stt
         - muse/muse-voice-transcribe-1.0
+        # For an agent with hipaa, which none of the others may serve.
+        - vertex/gemini-transcribe-live-1
 
     multilingual-low-latency:
       multilingual: true
@@ -2208,7 +2329,7 @@ tts:
       model: gemini-3.8-flash-tts
       description: "Second on the Artificial Analysis voice arena and first on pronunciation. A whole sentence per request, about a second to first audio."
       benchmark: { elo: 1265, characters_per_second: 46 }
-      languages:
+      languages: &gemini_flash_tts_languages
         [
           af,
           ak,
@@ -2332,7 +2453,7 @@ tts:
       model: gemini-3.8-flash-lite-tts
       description: "Flash's cheaper, faster sibling, first on Voice Arena in US English. A whole sentence per request, about half a second to first audio."
       benchmark: { elo: 1239, characters_per_second: 53 }
-      languages:
+      languages: &gemini_flash_lite_tts_languages
         [
           af,
           ak,
@@ -2970,6 +3091,67 @@ tts:
         trains_on_data: "yes"
         retention: unspecified
 
+    # Gemini TTS on Google Cloud, for a request that needs a BAA: see the vertex entries under llm
+    # for the contract, the credentials and the 90 days. The request and the voices are the ones
+    # of the Gemini API. Google lists one price for every address. The prices are the ones from
+    # 1 January 2027, twice the introductory ones, because a database keeps the first price it is
+    # given (cloud.google.com/model-garden/pricing, read 2026-12-29).
+    - provider: vertex
+      model: gemini-3.8-flash-tts
+      region: us
+      endpoint: https://aiplatform.us.rep.googleapis.com
+      hipaa_only: true
+      description: "Second on the Artificial Analysis voice arena and first on pronunciation. A whole sentence per request, about a second to first audio. On Google Cloud, for an agent with hipaa."
+      benchmark: { elo: 1265, characters_per_second: 46 }
+      languages: *gemini_flash_tts_languages
+      realtime: true
+      tier: high-quality
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-3.8-flash-lite-tts
+      region: us
+      endpoint: https://aiplatform.us.rep.googleapis.com
+      hipaa_only: true
+      description: "Flash's cheaper, faster sibling, first on Voice Arena in US English. A whole sentence per request, about half a second to first audio. On Google Cloud, for an agent with hipaa."
+      benchmark: { elo: 1239, characters_per_second: 53 }
+      languages: *gemini_flash_lite_tts_languages
+      realtime: true
+      tier: low-latency
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-3.8-flash-tts
+      region: eu
+      endpoint: https://aiplatform.eu.rep.googleapis.com
+      hipaa_only: true
+      description: "Second on the Artificial Analysis voice arena and first on pronunciation. A whole sentence per request, about a second to first audio. On Google Cloud, for an agent with hipaa."
+      benchmark: { elo: 1265, characters_per_second: 46 }
+      languages: *gemini_flash_tts_languages
+      realtime: true
+      tier: high-quality
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-3.8-flash-lite-tts
+      region: eu
+      endpoint: https://aiplatform.eu.rep.googleapis.com
+      hipaa_only: true
+      description: "Flash's cheaper, faster sibling, first on Voice Arena in US English. A whole sentence per request, about half a second to first audio. On Google Cloud, for an agent with hipaa."
+      benchmark: { elo: 1239, characters_per_second: 53 }
+      languages: *gemini_flash_lite_tts_languages
+      realtime: true
+      tier: low-latency
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
   aliases:
     # Fast: the whole live tier, with Sonic pinned because it is the quickest of them to
     # first audio. Health orders the rest behind it.
@@ -2998,6 +3180,8 @@ tts:
         - inworld/inworld-tts-2-flash
         - breeze/breeze-tts-2
         - elevenlabs/eleven_v4_turbo
+        # For an agent with hipaa, which none of the others may serve.
+        - vertex/gemini-3.8-flash-tts
 
     # The default voice: ElevenLabs v4 Turbo, pinned so a session that names no voice
     # speaks with the one this deployment chose. Health orders the rest of the tier behind
@@ -4917,8 +5101,7 @@ llm:
     # and $7.50 out per 1M tokens, flat across the context, thinking billed as output,
     # implicit caching only (aistudio.google.com/docs/pricing, read 2026-12-18). The data
     # terms are the paid Developer API's, as for Argon above. No EU entry yet because Google
-    # Cloud serves gemini-helium on global and us endpoints only, not europe-west4 or the eu
-    # multi-region.
+    # Cloud serves gemini-helium on global and us endpoints only, not on the eu one.
     - provider: gemini
       model: gemini-helium
       description: "Google's successor to Gemini 4 Hydrogen, fast and strong at coding and agent work. Reads images, and can be asked to think from minimal to xhigh."
@@ -4949,7 +5132,7 @@ llm:
         trains_on_data: "no"
         retention: none
 
-    # EU regional LLM instances (OpenAI EU, Vertex AI europe-west4 for Gemini, xAI EU, Mistral EU).
+    # EU regional LLM instances (OpenAI EU, Vertex AI eu for Gemini, xAI EU, Mistral EU).
     - provider: openai
       model: gpt-5.6-luna
       region: eu
@@ -4987,7 +5170,7 @@ llm:
     - provider: gemini
       model: gemini-3.8-flash
       region: eu
-      endpoint: https://europe-west4-aiplatform.googleapis.com
+      endpoint: https://aiplatform.eu.rep.googleapis.com
       description: "Quick and strong. Reads images. The dearest of the fast tier."
       benchmark: { intelligence_index: 33, output_tokens_per_second: 330 }
       context_window: 1000000
@@ -5170,7 +5353,7 @@ llm:
     - provider: gemini
       model: gemini-4-argon
       region: eu
-      endpoint: https://europe-west4-aiplatform.googleapis.com
+      endpoint: https://aiplatform.eu.rep.googleapis.com
       description: "Google's flagship reasoning model. Reads images, and thinks hard before it answers."
       benchmark: { intelligence_index: 53 }
       context_window: 1048576
@@ -5185,7 +5368,7 @@ llm:
     - provider: gemini
       model: gemini-4-hydrogen
       region: eu
-      endpoint: https://europe-west4-aiplatform.googleapis.com
+      endpoint: https://aiplatform.eu.rep.googleapis.com
       description: "Google's cheaper Gemini 4, quick at agent and tool work. Reads images, and can be asked to think from low to xhigh."
       benchmark: { intelligence_index: 51 }
       context_window: 1048576
@@ -5200,7 +5383,7 @@ llm:
     - provider: gemini
       model: gemini-4-neon
       region: eu
-      endpoint: https://europe-west4-aiplatform.googleapis.com
+      endpoint: https://aiplatform.eu.rep.googleapis.com
       description: "Google's stronger Gemini 4 for hard work, above Hydrogen and dearer. Reads images, and can be asked to think from low to xhigh."
       benchmark: { intelligence_index: 60 }
       context_window: 1048576
@@ -5215,7 +5398,7 @@ llm:
     - provider: gemini
       model: gemini-4-carbon
       region: eu
-      endpoint: https://europe-west4-aiplatform.googleapis.com
+      endpoint: https://aiplatform.eu.rep.googleapis.com
       description: "Google's strongest Gemini 4, for the hardest reasoning. Reads images, thinks longest and is slow to answer."
       benchmark: { intelligence_index: 60 }
       context_window: 1048576
@@ -5307,6 +5490,230 @@ llm:
       data_policy:
         trains_on_data: "yes"
         retention: unspecified
+
+    # Google's models on Google Cloud (Vertex AI) instead of the Gemini API. They are the same
+    # models under another contract: Google signs a BAA for Google Cloud and not for the Gemini
+    # API, so hipaa_providers names vertex and never gemini. Google Cloud's us and eu addresses
+    # cost 10% more than its global one, so hipaa_only keeps these entries out of the shortcuts
+    # for every other request.
+    #
+    # They read VERTEX_PROJECT_ID and the process's Google Cloud credentials, whose account needs
+    # roles/aiplatform.user. A customer's own key is an API key, which Google Cloud does not take.
+    # The us and eu addresses process a request inside the US and the EU. Every model below
+    # answered on both on 2026-12-29, except Helium, which the eu address does not serve.
+    #
+    # Google Cloud does not train on what it is sent. It may keep a prompt its abuse filters flag
+    # for up to 90 days (docs.cloud.google.com/gemini/platform/models/safety/abuse-monitoring,
+    # read 2026-12-29), so a request that asks for no retention is not served here.
+    #
+    # The prices are the non-global ones (cloud.google.com/model-garden/pricing, read
+    # 2026-12-29). For 3.8 Flash the price is the one from 1 January 2027, twice the
+    # introductory one, because a database keeps the first price it is given.
+    - provider: vertex
+      model: gemini-3.8-flash
+      region: us
+      endpoint: https://aiplatform.us.rep.googleapis.com
+      hipaa_only: true
+      description: "Quick and strong. Reads images. The dearest of the fast tier. On Google Cloud, for an agent with hipaa."
+      benchmark: { intelligence_index: 33, output_tokens_per_second: 330 }
+      context_window: 1000000
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: low-latency
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-3.5-flash-lite
+      region: us
+      endpoint: https://aiplatform.us.rep.googleapis.com
+      hipaa_only: true
+      description: "A quick and cheap model. It accepts images. On Google Cloud, for an agent with hipaa."
+      context_window: 1000000
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: low-latency
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-4-argon
+      region: us
+      endpoint: https://aiplatform.us.rep.googleapis.com
+      hipaa_only: true
+      description: "Google's flagship reasoning model. Reads images, and thinks hard before it answers. On Google Cloud, for an agent with hipaa."
+      benchmark: { intelligence_index: 53 }
+      context_window: 1048576
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: high-quality
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-4-hydrogen
+      region: us
+      endpoint: https://aiplatform.us.rep.googleapis.com
+      hipaa_only: true
+      description: "Google's cheaper Gemini 4, quick at agent and tool work. Reads images, and can be asked to think from low to xhigh. On Google Cloud, for an agent with hipaa."
+      benchmark: { intelligence_index: 51 }
+      context_window: 1048576
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: high-quality
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-4-neon
+      region: us
+      endpoint: https://aiplatform.us.rep.googleapis.com
+      hipaa_only: true
+      description: "Google's stronger Gemini 4 for hard work, above Hydrogen and dearer. Reads images, and can be asked to think from low to xhigh. On Google Cloud, for an agent with hipaa."
+      benchmark: { intelligence_index: 60 }
+      context_window: 1048576
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: high-quality
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-4-carbon
+      region: us
+      endpoint: https://aiplatform.us.rep.googleapis.com
+      hipaa_only: true
+      description: "Google's strongest Gemini 4, for the hardest reasoning. Reads images, thinks longest and is slow to answer. On Google Cloud, for an agent with hipaa."
+      benchmark: { intelligence_index: 60 }
+      context_window: 1048576
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: high-quality
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-helium
+      region: us
+      endpoint: https://aiplatform.us.rep.googleapis.com
+      hipaa_only: true
+      description: "Google's successor to Gemini 4 Hydrogen, fast and strong at coding and agent work. Reads images, and can be asked to think from minimal to xhigh. On Google Cloud, for an agent with hipaa."
+      benchmark: { intelligence_index: 50, output_tokens_per_second: 254 }
+      context_window: 1048576
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: high-quality
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-3.8-flash
+      region: eu
+      endpoint: https://aiplatform.eu.rep.googleapis.com
+      hipaa_only: true
+      description: "Quick and strong. Reads images. The dearest of the fast tier. On Google Cloud, for an agent with hipaa."
+      benchmark: { intelligence_index: 33, output_tokens_per_second: 330 }
+      context_window: 1000000
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: low-latency
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-3.5-flash-lite
+      region: eu
+      endpoint: https://aiplatform.eu.rep.googleapis.com
+      hipaa_only: true
+      description: "A quick and cheap model. It accepts images. On Google Cloud, for an agent with hipaa."
+      context_window: 1000000
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: low-latency
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-4-argon
+      region: eu
+      endpoint: https://aiplatform.eu.rep.googleapis.com
+      hipaa_only: true
+      description: "Google's flagship reasoning model. Reads images, and thinks hard before it answers. On Google Cloud, for an agent with hipaa."
+      benchmark: { intelligence_index: 53 }
+      context_window: 1048576
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: high-quality
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-4-hydrogen
+      region: eu
+      endpoint: https://aiplatform.eu.rep.googleapis.com
+      hipaa_only: true
+      description: "Google's cheaper Gemini 4, quick at agent and tool work. Reads images, and can be asked to think from low to xhigh. On Google Cloud, for an agent with hipaa."
+      benchmark: { intelligence_index: 51 }
+      context_window: 1048576
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: high-quality
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-4-neon
+      region: eu
+      endpoint: https://aiplatform.eu.rep.googleapis.com
+      hipaa_only: true
+      description: "Google's stronger Gemini 4 for hard work, above Hydrogen and dearer. Reads images, and can be asked to think from low to xhigh. On Google Cloud, for an agent with hipaa."
+      benchmark: { intelligence_index: 60 }
+      context_window: 1048576
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: high-quality
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
+    - provider: vertex
+      model: gemini-4-carbon
+      region: eu
+      endpoint: https://aiplatform.eu.rep.googleapis.com
+      hipaa_only: true
+      description: "Google's strongest Gemini 4, for the hardest reasoning. Reads images, thinks longest and is slow to answer. On Google Cloud, for an agent with hipaa."
+      benchmark: { intelligence_index: 60 }
+      context_window: 1048576
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: high-quality
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
 
   # A title offers a shortcut to someone picking a model, in the order written here, so
   # the one a conversation gets by default comes first.

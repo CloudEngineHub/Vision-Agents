@@ -11,6 +11,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt/deepgram"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt/gemini"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt/microsoft"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
 
 // Transcribers is the set of batch transcription providers a build can construct.
@@ -53,6 +54,14 @@ func DefaultTranscriberRegistry() *Transcribers {
 			Logger: spec.Logger,
 		})
 	})
+
+	registry.Register(vertex.ProviderName, func(spec routing.Spec) (stt.Transcriber, error) {
+		endpoint, err := vertex.New(spec.BaseURL)
+		if err != nil {
+			return nil, err
+		}
+		return gemini.NewPrerecorded(gemini.PrerecordedOptions{Model: spec.Model, Vertex: endpoint, Logger: spec.Logger})
+	}, routing.OverrideBaseURL)
 
 	registry.Register(microsoft.ProviderName, func(spec routing.Spec) (stt.Transcriber, error) {
 		return microsoft.NewPrerecorded(microsoft.PrerecordedOptions{

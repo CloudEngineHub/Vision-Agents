@@ -18,6 +18,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tts/mock"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tts/s2pro"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tts/speechify"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
 
 // websocketBaseURL turns an HTTP(S) regional base URL (from router.yaml, e.g.
@@ -30,6 +31,16 @@ func websocketBaseURL(baseURL string) string {
 		return "ws://" + strings.TrimPrefix(baseURL, "http://")
 	default:
 		return baseURL
+	}
+}
+
+// geminiOptions is what Google's voices are asked for, on either of its APIs.
+func geminiOptions(spec routing.Spec) gemini.Options {
+	return gemini.Options{
+		Model:    spec.Model,
+		Voice:    spec.Voice,
+		Language: firstLanguage(spec.LanguageHints),
+		Logger:   spec.Logger,
 	}
 }
 
@@ -114,13 +125,18 @@ func DefaultRegistry() *Registry {
 	})
 
 	registry.Register(gemini.ProviderName, func(spec routing.Spec) (tts.TTS, error) {
-		return gemini.New(gemini.Options{
-			Model:    spec.Model,
-			Voice:    spec.Voice,
-			Language: firstLanguage(spec.LanguageHints),
-			Logger:   spec.Logger,
-		})
+		return gemini.New(geminiOptions(spec))
 	})
+
+	registry.Register(vertex.ProviderName, func(spec routing.Spec) (tts.TTS, error) {
+		endpoint, err := vertex.New(spec.BaseURL)
+		if err != nil {
+			return nil, err
+		}
+		options := geminiOptions(spec)
+		options.Vertex = endpoint
+		return gemini.New(options)
+	}, routing.OverrideBaseURL)
 
 	registry.Register(inworld.ProviderName, func(spec routing.Spec) (tts.TTS, error) {
 		// Its models declare format for their recordings, and a live voice streams raw

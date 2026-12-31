@@ -1010,6 +1010,15 @@ refused. Connectors, webhooks and the customer's own tools are the customer's to
 
 `llm_data_policy` beside it (`allow_training`, `retention`) holds the agent's language models only.
 
+Google signs its BAA for Google Cloud and not for the Gemini API, so its models are declared
+twice: `gemini/...` on the Gemini API, and `vertex/...` on Google Cloud, which is the one
+`hipaa_providers` names. The `vertex` entries cost 10% more for the language models, so
+`hipaa_only: true` keeps them out of the shortcuts for every request that does not need a BAA. Any
+request may still name one. They need `VERTEX_PROJECT_ID` and Google Cloud credentials (Application
+Default Credentials) whose account has `roles/aiplatform.user`; without the project they are listed
+as unavailable. Google Cloud may keep a prompt its abuse filters flag for up to 90 days, so an agent
+that also asks for `retention: none` is not sent there.
+
 ## Targets
 
 A request names either a concrete `provider/model` or one of four capability shortcuts,

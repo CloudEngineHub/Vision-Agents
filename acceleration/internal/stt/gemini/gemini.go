@@ -34,6 +34,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/providerfailure"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
 
 // ProviderName is the stable name used in routing config and stats.
@@ -82,6 +83,9 @@ type Options struct {
 	APIKey string
 	Model  string
 	URL    string
+	// Vertex streams the audio to Google Cloud instead of the Gemini API, on its credentials
+	// rather than APIKey, and names the provider vertex.ProviderName. URL is not read then.
+	Vertex *vertex.Endpoint
 	// Keyterms are the words the model would otherwise get wrong, sent as the
 	// transcriber's custom vocabulary. The API takes up to a thousand of them and
 	// recommends no more than a hundred, which is what stt.MaxKeyterms allows.
@@ -170,6 +174,9 @@ type goAway struct {
 // STT is a Gemini Transcribe Live session.
 type STT struct {
 	options Options
+	// provider is the name in every event: ProviderName, or vertex.ProviderName on Google Cloud.
+	provider string
+	// keys is nil on Google Cloud, which takes no API key.
 	keys    *keypool.Pool
 	logger  *slog.Logger
 	emitter *stt.Emitter
@@ -205,11 +212,17 @@ type STT struct {
 
 // New validates the options and returns an unstarted provider.
 func New(options Options) (*STT, error) {
-	keys := keypool.FromEnv(options.APIKey, apiKeyEnvVar).Pin()
-	if keys.Len() == 0 {
-		return nil, stack.Wrap(fmt.Errorf("gemini: api key is required (set %s)", apiKeyEnvVar))
+	provider := ProviderName
+	var keys *keypool.Pool
+	if options.Vertex != nil {
+		provider = vertex.ProviderName
+	} else {
+		keys = keypool.FromEnv(options.APIKey, apiKeyEnvVar).Pin()
+		if keys.Len() == 0 {
+			return nil, stack.Wrap(fmt.Errorf("gemini: api key is required (set %s)", apiKeyEnvVar))
+		}
+		options.APIKey = keys.Peek()
 	}
-	options.APIKey = keys.Peek()
 	if options.Model == "" {
 		options.Model = DefaultModel
 	}
@@ -240,11 +253,12 @@ func New(options Options) (*STT, error) {
 	}
 
 	return &STT{
-		options: options,
-		keys:    keys,
-		logger:  logger.With("provider", ProviderName, "model", options.Model),
-		emitter: stt.NewEmitter(64),
-		settled: make(chan struct{}, 1),
+		options:  options,
+		provider: provider,
+		keys:     keys,
+		logger:   logger.With("provider", provider, "model", options.Model),
+		emitter:  stt.NewEmitter(64),
+		settled:  make(chan struct{}, 1),
 	}, nil
 }
 
@@ -264,9 +278,7 @@ func (s *STT) Start(ctx context.Context) error {
 	s.mu.Unlock()
 
 	dialer := &websocket.Dialer{HandshakeTimeout: s.options.HandshakeTimeout}
-	conn, response, _, err := s.keys.Dial(ctx, dialer, func(key string) (string, http.Header) {
-		return s.endpoint(key), nil
-	})
+	conn, response, err := s.dial(ctx, dialer)
 	if err != nil {
 		if response != nil {
 			return stack.Wrap(fmt.Errorf("gemini: dial: %w (http %d)", err, response.StatusCode))
@@ -290,7 +302,7 @@ func (s *STT) Start(ctx context.Context) error {
 	s.readDone = readDone
 	s.mu.Unlock()
 
-	s.emitter.Send(stt.Connected{Provider: ProviderName, Model: s.options.Model, At: time.Now()})
+	s.emitter.Send(stt.Connected{Provider: s.provider, Model: s.options.Model, At: time.Now()})
 	goroutine.Go(ctx, func() { s.readLoop(conn, readDone) })
 	return nil
 }
@@ -368,7 +380,7 @@ func (s *STT) Close() error {
 }
 
 // Provider implements stt.STT.
-func (s *STT) Provider() string { return ProviderName }
+func (s *STT) Provider() string { return s.provider }
 
 // Model implements stt.STT.
 func (s *STT) Model() string { return s.options.Model }
@@ -384,6 +396,21 @@ func (s *STT) Client() *websocket.Conn {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.conn
+}
+
+// dial opens the socket on Google Cloud's credentials, or on the next API key.
+func (s *STT) dial(ctx context.Context, dialer *websocket.Dialer) (*websocket.Conn, *http.Response, error) {
+	if s.options.Vertex == nil {
+		conn, response, _, err := s.keys.Dial(ctx, dialer, func(key string) (string, http.Header) {
+			return s.endpoint(key), nil
+		})
+		return conn, response, err
+	}
+	header, err := s.options.Vertex.Header()
+	if err != nil {
+		return nil, nil, err
+	}
+	return dialer.DialContext(ctx, s.options.Vertex.LiveURL(), header)
 }
 
 // endpoint is the socket with key attached, which is how this API authenticates.
@@ -410,8 +437,12 @@ func (s *STT) handshake(ctx context.Context, conn *websocket.Conn) error {
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 
+	model := "models/" + s.options.Model
+	if s.options.Vertex != nil {
+		model = s.options.Vertex.ModelName(s.options.Model)
+	}
 	frame := clientMessage{Setup: &setup{
-		Model: "models/" + s.options.Model,
+		Model: model,
 		// Text, because a spoken reply is neither wanted nor free. What the model would
 		// have said is dropped either way; asking for audio would only bill for it.
 		GenerationConfig:        generationConfig{ResponseModalities: []string{"TEXT"}},
@@ -426,7 +457,7 @@ func (s *STT) handshake(ctx context.Context, conn *websocket.Conn) error {
 	}
 	_, raw, err := conn.ReadMessage()
 	if err != nil {
-		if refusesKey(err) {
+		if s.keys != nil && refusesKey(err) {
 			s.keys.InvalidKey(ctx)
 		}
 		return stack.Wrap(fmt.Errorf("gemini: read setup: %w", err))
@@ -527,7 +558,7 @@ func (s *STT) handleReadError(err error) {
 
 	if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
 		s.emitter.Send(stt.Disconnected{
-			Provider: ProviderName,
+			Provider: s.provider,
 			Model:    s.options.Model,
 			Clean:    true,
 			At:       time.Now(),
@@ -535,7 +566,7 @@ func (s *STT) handleReadError(err error) {
 		return
 	}
 	s.emitter.Send(stt.Error{
-		Provider: ProviderName,
+		Provider: s.provider,
 		Model:    s.options.Model,
 		Err:      providerfailure.Wrap(err),
 		Context:  "read",
@@ -589,7 +620,7 @@ func (s *STT) heard(text, language string) {
 		Utterance:        s.utteranceID(),
 		Text:             text,
 		Language:         strings.TrimSpace(language),
-		Provider:         ProviderName,
+		Provider:         s.provider,
 		Model:            s.options.Model,
 		ProcessingTimeMs: latencyMs,
 	})
@@ -615,7 +646,7 @@ func (s *STT) settle(text, language string) {
 		Utterance:        s.utteranceID(),
 		Text:             text,
 		Language:         strings.TrimSpace(language),
-		Provider:         ProviderName,
+		Provider:         s.provider,
 		Model:            s.options.Model,
 		ProcessingTimeMs: latencyMs,
 	})

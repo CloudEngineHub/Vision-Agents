@@ -15,6 +15,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
+
 	// quotes is internal/quote, which cuts values. The name quote is the function of this package that prices a request.
 	quotes "github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -307,6 +308,10 @@ type ProviderConfig struct {
 	// outright in Only, so it can declare its real languages and appear in the provider
 	// list while still being reached only by name.
 	ExplicitOnly bool `yaml:"explicit_only"`
+	// HIPAAOnly keeps a model out of a shortcut unless the request needs a vendor with a BAA. It
+	// is for a dearer route to a model the shortcut already reaches, there because its vendor
+	// signed one: any request may still name the model or its vendor.
+	HIPAAOnly bool `yaml:"hipaa_only"`
 	// Region is where this instance runs its work, such as pricing.RegionUS, which picks the
 	// entries it is priced by. A parsed config always names one: parsing sets
 	// pricing.DefaultRegion where router.yaml leaves it out. Empty, in a config built in code,
@@ -522,8 +527,8 @@ func (c ModalityConfig) Provider(name string) (ProviderConfig, bool) {
 }
 
 // Members returns the models a shortcut routes over, one declaration per instance, in config
-// order and before health or preference orders them. It is nil for a name that is not a
-// shortcut.
+// order and before health or preference orders them. It leaves out the ones only a request that
+// needs a BAA reaches. It is nil for a name that is not a shortcut.
 func (c ModalityConfig) Members(alias string) []ProviderConfig {
 	a, ok := c.Aliases[alias]
 	if !ok {
@@ -531,7 +536,7 @@ func (c ModalityConfig) Members(alias string) []ProviderConfig {
 	}
 	var members []ProviderConfig
 	for _, provider := range c.Providers {
-		if a.matches(provider) {
+		if a.matches(provider) && !provider.HIPAAOnly {
 			members = append(members, provider)
 		}
 	}

@@ -526,7 +526,7 @@ components:
       description: Tools to add to the caller of a running session.
       properties:
         tools:
-          description: The tools, in the same format as in createSession. The caller must not already have a tool with the same name.
+          description: The tools, in the same format as in createSession. The caller must not already have a tool with the same name. For a client device, the session must have 64 caller tools or fewer. For a client device, the total size must be 64 KiB or less.
           items:
             $ref: '#/components/schemas/SessionTool'
           minItems: 1
@@ -5086,6 +5086,7 @@ components:
           description: The maximum wait of the model for the result of a tool that the caller or a worker runs, in milliseconds. The timeout_ms of a tool replaces it for that tool. Defaults to 30000. The value 0 means 30000.
           type: integer
         tools:
+          description: The tools of the caller. For a client device, the list must have 64 items or fewer. For a client device, the tools must be 64 KiB or less in total.
           items:
             $ref: '#/components/schemas/SessionTool'
           type: array
@@ -9441,7 +9442,7 @@ components:
           minimum: 0
           type: integer
         tools:
-          description: The tools of the caller. They replace the tools of the conversation. With an empty list, the model gets no tools of the caller. A running conversation ignores this field. To change its tools, resume it again after it ends. By default, the conversation uses its current tools.
+          description: The tools of the caller. They replace the tools of the conversation. For a client device, the list must have 64 items or fewer. For a client device, the tools must be 64 KiB or less in total. With an empty list, the model gets no tools of the caller. A running conversation ignores this field. To change its tools, resume it again after it ends. By default, the conversation uses its current tools.
           items:
             $ref: '#/components/schemas/SessionTool'
           type: array
@@ -10646,7 +10647,7 @@ components:
         approval:
           $ref: '#/components/schemas/SessionToolApproval'
         description:
-          description: The function of the tool. The model uses it to decide when to call the tool.
+          description: The function of the tool. The model uses it to decide when to call the tool. For a client device, it must have 4096 characters or fewer.
           type: string
         display_title:
           description: A short text about the call for the people in the conversation, for example "Checking your location". The ai_tool_call attachment of the reply shows it.
@@ -10668,7 +10669,7 @@ components:
           type: string
         parameters:
           additionalProperties: {}
-          description: The arguments, as a JSON Schema object.
+          description: The arguments, as a JSON Schema object. For a client device, it must be 16 KiB or less as JSON. For a client device, it must have 32 levels or fewer.
           type: object
         timeout_ms:
           description: The maximum duration of one call, in milliseconds. After it, the model gets a failure and the events socket gets tool_cancel. By default, or with 0, the tool uses tool_timeout_ms of the session.

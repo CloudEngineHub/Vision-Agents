@@ -104,3 +104,17 @@ func (s *APIErrSuite) TestABodyFieldRefusalNamesTheFieldAndListsItUnderThePath()
 	s.Equal("validation failed: must be a scope that the connector lists (body.scopes[2])", failure.Message)
 	s.Equal(map[string]string{"scopes.2": "must be a scope that the connector lists"}, failure.ExceptionFields())
 }
+
+func (s *APIErrSuite) TestInvalidBodyFieldNormalizesArrayIndicesForExceptionFields() {
+	indexed := InvalidBodyField("tools[0].parameters", "must be 16384 bytes or less as JSON")
+	s.Equal(400, indexed.Status())
+	s.Equal(errcode.ValidationFailed, indexed.Code)
+	s.Equal("validation failed: must be 16384 bytes or less as JSON (body.tools[0].parameters)", indexed.Message)
+	s.Equal(map[string]string{"tools.0.parameters": "must be 16384 bytes or less as JSON"}, indexed.ExceptionFields())
+
+	top := InvalidBodyField("tools", "must have 64 items or fewer")
+	s.Equal(400, top.Status())
+	s.Equal(errcode.ValidationFailed, top.Code)
+	s.Equal("validation failed: must have 64 items or fewer (body.tools)", top.Message)
+	s.Equal(map[string]string{"tools": "must have 64 items or fewer"}, top.ExceptionFields())
+}

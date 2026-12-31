@@ -73,6 +73,9 @@ func joined(err error) bool {
 // FailureCode is the code of the error frame that the API sends for err. A stored failure has
 // the same code, so a client that reads it later is told the same thing.
 func FailureCode(err error) (code string) {
+	if _, ok := errors.AsType[*CallerToolsLimitError](err); ok {
+		return errcode.ValidationFailed
+	}
 	switch {
 	case errors.Is(err, policy.ErrScreenUnchecked):
 		return errcode.PromptInjectionUnchecked

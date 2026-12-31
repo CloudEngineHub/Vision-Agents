@@ -3,10 +3,13 @@ package apierr
 import (
 	"errors"
 	"net/http"
+	"regexp"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation/field"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
 )
+
+var bodyFieldArrayIndex = regexp.MustCompile(`\[(\d+)\]`)
 
 // New is a failure of errorType with the code of its type. A failure a client
 // tells apart by more than its type is an APIError value of its own, with a code of its own.
@@ -104,6 +107,14 @@ func ValidationFailed(message string) APIError {
 func BodyFieldRefused(refused *field.Error, path string) APIError {
 	return ValidationFailed(field.List(refused).Prefix("body").Error()).
 		WithExceptionFields(map[string]string{path: refused.Message})
+}
+
+// InvalidBodyField is the 400 validation_failed for one field of the request body, formatting
+// bracketed array indices in name (for example "tools[0].parameters") as dotted indices in
+// exception_fields ("tools.0.parameters").
+func InvalidBodyField(name, message string) APIError {
+	path := bodyFieldArrayIndex.ReplaceAllString(name, ".$1")
+	return BodyFieldRefused(field.Invalid(name, message, nil), path)
 }
 
 // Internal is the answer to a failure that is not the caller's.

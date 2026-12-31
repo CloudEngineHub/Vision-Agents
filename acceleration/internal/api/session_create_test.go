@@ -870,7 +870,9 @@ func (s *SessionCreateSuite) TestARequestRefusedForACallersMistakeIsAnsweredAsBe
 func (s *SessionCreateSuite) TestAGuestsLongToolNameIsCutInTheRefusalLine() {
 	logged := &lockedLog{}
 	node, _, _ := s.otherNodeHolding(nil, s.sealer, slog.New(slog.NewTextHandler(logged, nil)))
-	name := "t" + strings.Repeat("a", 512*1024)
+	// 16 KiB stays within the 64 KiB session tool budget so the missing-description refusal reaches createFailure,
+	// while still being well past the 8192-byte line assertion if uncut.
+	name := "t" + strings.Repeat("a", 16*1024)
 
 	status, _ := s.guestClient.on(node).failure(http.MethodPost, "/v1/agents/sessions", map[string]any{
 		"text": true, "incognito": true,

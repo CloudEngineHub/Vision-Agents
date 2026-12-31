@@ -781,6 +781,13 @@ func (s *Spec) Normalize() error {
 			return routing.Refused(err)
 		}
 	}
+	// A session opened by an end user's device is held to the caller tool size and count caps,
+	// except when it carries on or forks a stored conversation without declaring new tools.
+	if s.openedByDevice() && s.Reopened.IsZero() && s.ForkedFrom == "" {
+		if err := CheckCallerTools(s.Tools); err != nil {
+			return routing.Refused(err)
+		}
+	}
 	if err := (harness.Tools{Tools: s.Tools}).Validate(); err != nil {
 		return routing.Refused(err)
 	}

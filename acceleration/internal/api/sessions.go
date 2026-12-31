@@ -51,6 +51,11 @@ func (s *Server) resumeSession(ctx context.Context, request *resumeSessionReques
 		over.toolTimeoutMs = body.ToolTimeoutMs
 		if body.Tools != nil {
 			declared := declaredTools(*body.Tools)
+			if session.OriginOf(ServerSideFrom(ctx), KindFrom(ctx)) == session.OriginDevice {
+				if err := session.CheckCallerTools(declared); err != nil {
+					return nil, refusedRequest(err)
+				}
+			}
 			over.tools = &declared
 		}
 	}
@@ -1790,7 +1795,7 @@ func (r *ForkSessionRequest) Validate(context.Context) error {
 // ResumeSessionRequest What a caller carrying a conversation on says about its tools, over what it ran with.
 type ResumeSessionRequest struct {
 	ToolTimeoutMs *int           `json:"tool_timeout_ms,omitempty" minimum:"0" doc:"The maximum time that the model waits for the result of a tool that the caller or a worker runs, in milliseconds. The value 0 means 30000. By default, the conversation uses its current value."`
-	Tools         *[]SessionTool `json:"tools,omitempty" doc:"The tools of the caller. They replace the tools of the conversation. With an empty list, the model gets no tools of the caller. A running conversation ignores this field. To change its tools, resume it again after it ends. By default, the conversation uses its current tools."`
+	Tools         *[]SessionTool `json:"tools,omitempty" doc:"The tools of the caller. They replace the tools of the conversation. For a client device, the list must have 64 items or fewer. For a client device, the tools must be 64 KiB or less in total. With an empty list, the model gets no tools of the caller. A running conversation ignores this field. To change its tools, resume it again after it ends. By default, the conversation uses its current tools."`
 }
 
 func (*ResumeSessionRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {

@@ -926,3 +926,44 @@ func (s *SocketSessionSuite) TestWithTheSwitchOffADeviceCanDeclareToolsOnASocket
 	s.Equal(1.0, s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeWouldChange))
 	s.Equal(0.0, s.transitionalCount(session.DeviceConfiglessToolsSwitch, transitional.OutcomeEnforced))
 }
+
+func (s *SocketSessionSuite) TestADeviceOversizedToolsAreRefusedOnASocketWithValidationFailed() {
+	s.useApp(s.data.createApp())
+	connection := s.client.opens("/v1/agents/socket")
+	defer func() { _ = connection.Close() }()
+	s.Require().NoError(connection.WriteJSON(map[string]any{
+		"type": "start",
+		"session": map[string]any{
+			"tools": []map[string]any{{
+				"name":        "big_desc",
+				"description": strings.Repeat("a", session.MaxCallerToolDescription+1),
+			}},
+		},
+	}))
+
+	refused := s.readFrame(connection)
+
+	s.Equal("error", refused["type"], "the socket answered %v", refused)
+	s.Equal("validation_failed", refused["code"], "the socket answered %v", refused)
+	s.Contains(refused["error"], "body.tools[0].description")
+}
+
+func (s *SocketSessionSuite) TestABackendCanDeclareLargeToolsOnASocket() {
+	s.useApp(s.data.createApp())
+	connection := s.serverClient.opens("/v1/agents/socket")
+	defer func() { _ = connection.Close() }()
+	s.Require().NoError(connection.WriteJSON(map[string]any{
+		"type": "start",
+		"session": map[string]any{
+			"tools": []map[string]any{{
+				"name":        "srv_big",
+				"description": strings.Repeat("d", session.MaxCallerToolDescription+500),
+				"parameters":  map[string]any{"a": strings.Repeat("x", session.MaxCallerToolParametersBytes+500)},
+			}},
+		},
+	}))
+
+	opened := s.readFrame(connection)
+
+	s.Equal("session", opened["type"], "the socket answered %v", opened)
+}

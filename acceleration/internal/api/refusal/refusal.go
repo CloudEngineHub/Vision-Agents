@@ -117,6 +117,9 @@ func RefusedRequest(err error) error {
 	if denied, ok := errors.AsType[*permission.DeniedError](err); ok {
 		return apierr.PermissionDenied(denied.Error())
 	}
+	if limit, ok := errors.AsType[*session.CallerToolsLimitError](err); ok {
+		return apierr.InvalidBodyField(limit.Field, limit.Reason)
+	}
 	switch {
 	case errors.Is(err, routing.ErrCustomerKeyUnavailable):
 		return apierr.ErrProviderKeyUnavailable

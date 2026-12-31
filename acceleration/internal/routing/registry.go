@@ -74,7 +74,22 @@ type Spec struct {
 	// Region is where the instance runs its work, never empty. A factory registered as
 	// honoring OverrideRegion picks its vendor's host for it.
 	Region string
-	Logger *slog.Logger
+	// BindingID is the opaque compiled binding ID selected for this outbound attempt.
+	BindingID string
+	// ConfigRevision is the revision of provider-accounts.yaml that produced BindingID.
+	ConfigRevision string
+	// AccountID is the internal provider account identifier for this binding (empty for
+	// legacy declarations and customer BYOK).
+	AccountID string
+	// Controls carries mandatory outbound request parameters (such as OpenAI store=false or
+	// Deepgram mip_opt_out=true) required for this binding's guarantees to hold.
+	Controls AdapterControls
+	// ProjectID overrides the cloud project for workload-identity accounts such as Vertex AI.
+	ProjectID string
+	// ExplicitBinding is true when this attempt comes from a compiled profile binding; adapters
+	// must refuse to fall back to ambient global environment keys when APIKey is empty.
+	ExplicitBinding bool
+	Logger          *slog.Logger
 }
 
 // Override is something of an instance's own a factory builds with in place of its default.
@@ -90,6 +105,10 @@ const (
 	// OverrideRegion is Spec.Region read by the factory itself to reach the vendor in that
 	// region, so an instance outside the default region needs no endpoint.
 	OverrideRegion Override = "region"
+	// OverrideControls is Spec.Controls enforced on every outbound request by the adapter.
+	OverrideControls Override = "controls"
+	// OverrideProjectID is Spec.ProjectID for workload-identity accounts such as Vertex AI.
+	OverrideProjectID Override = "project_id"
 )
 
 // ErrRequest marks a build error as the caller's mistake, a setting the model cannot take,
@@ -202,20 +221,29 @@ func (s Spec) Settings(into any) error {
 type Factory[P Provider] func(spec Spec) (P, error)
 
 // readyKey keys cached readiness probes on every build input ReadyAs passes to Build, so
-// a keyless Ready() probe cannot poison a ReadyAs() probe with an explicit key or endpoint.
+// a keyless Ready() probe cannot poison a ReadyAs() probe with an explicit key, endpoint,
+// binding, project, or controls.
 type readyKey struct {
-	name    string
-	region  string
-	baseURL string
-	apiKey  string
+	name            string
+	region          string
+	baseURL         string
+	apiKey          string
+	bindingID       string
+	projectID       string
+	controlsKey     string
+	explicitBinding bool
 }
 
 func newReadyKey(provider string, spec Spec) readyKey {
 	return readyKey{
-		name:    provider + "/" + spec.Model,
-		region:  spec.Region,
-		baseURL: spec.BaseURL,
-		apiKey:  spec.APIKey,
+		name:            provider + "/" + spec.Model,
+		region:          spec.Region,
+		baseURL:         spec.BaseURL,
+		apiKey:          spec.APIKey,
+		bindingID:       spec.BindingID,
+		projectID:       spec.ProjectID,
+		controlsKey:     spec.Controls.Key(),
+		explicitBinding: spec.ExplicitBinding,
 	}
 }
 
@@ -292,7 +320,18 @@ func (r *Registry[P]) ReadyAs(provider string, spec Spec) error {
 		return err
 	}
 
-	built, err := r.Build(provider, Spec{Model: spec.Model, BaseURL: spec.BaseURL, APIKey: spec.APIKey, Region: spec.Region})
+	built, err := r.Build(provider, Spec{
+		Model:           spec.Model,
+		BaseURL:         spec.BaseURL,
+		APIKey:          spec.APIKey,
+		Region:          spec.Region,
+		BindingID:       spec.BindingID,
+		ConfigRevision:  spec.ConfigRevision,
+		AccountID:       spec.AccountID,
+		Controls:        spec.Controls,
+		ProjectID:       spec.ProjectID,
+		ExplicitBinding: spec.ExplicitBinding,
+	})
 	if err == nil {
 		built.Close()
 	}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge/embed"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -297,7 +298,8 @@ func (o OwnedKnowledge) Search(ctx context.Context, query knowledge.Query) ([]kn
 		return nil, err
 	}
 	query.Namespace = o.scoped(query.Namespace)
-	found, err := routing.Call(ctx, meter, func(ctx context.Context) (knowledge.Found, error) {
+	embedCtx := o.embedContext(ctx, place.Region)
+	found, err := routing.Call(embedCtx, meter, func(ctx context.Context) (knowledge.Found, error) {
 		return backend.Search(ctx, query)
 	})
 	return found.Documents, err
@@ -340,8 +342,9 @@ func (o OwnedKnowledge) Upsert(ctx context.Context, namespace string, documents 
 		return err
 	}
 	scoped := o.scoped(namespace)
+	embedCtx := o.embedContext(ctx, place.Region)
 	for batch := range slices.Chunk(documents, knowledge.WriteBatch) {
-		_, err := routing.Call(ctx, o.knowledge.meter(o.owner, backend, place, KnowledgeWrite), func(ctx context.Context) (knowledge.Billed, error) {
+		_, err := routing.Call(embedCtx, o.knowledge.meter(o.owner, backend, place, KnowledgeWrite), func(ctx context.Context) (knowledge.Billed, error) {
 			return backend.Upsert(ctx, scoped, batch)
 		})
 		if err != nil {
@@ -349,6 +352,22 @@ func (o OwnedKnowledge) Upsert(ctx context.Context, namespace string, documents 
 		}
 	}
 	return nil
+}
+
+func (o OwnedKnowledge) embedContext(ctx context.Context, region string) context.Context {
+	scope := embed.PolicyScope{
+		Region: region,
+		HIPAA:  o.owner.Attribution.HIPAA,
+	}
+	if o.knowledge.gate != nil {
+		if admission, err := o.knowledge.gate.Admit(ctx, o.owner); err == nil {
+			scope.Policy = admission.DataPolicy
+			if admission.DataPolicy.NeedsBAA() {
+				scope.HIPAA = true
+			}
+		}
+	}
+	return embed.WithPolicyScope(ctx, scope)
 }
 
 // Delete removes passages by id, a row per request as Upsert writes them, where the knowledge

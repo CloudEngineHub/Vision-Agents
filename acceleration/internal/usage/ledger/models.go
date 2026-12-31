@@ -40,9 +40,19 @@ type UsageEvent struct {
 	BaseCostMicros int64             `bun:"base_cost_micros,notnull"`
 	PriceVersion   string            `bun:"price_version,notnull"`
 	SKU            string            `bun:"sku,notnull"`
-	Region         string            `bun:"region,notnull"`
-	BYOK           bool              `bun:"byok,notnull"`
-	Billable       bool              `bun:"billable,notnull"`
+	Region            string            `bun:"region,notnull"`
+	BYOK              bool              `bun:"byok,notnull"`
+	BindingID         string            `bun:"binding_id,notnull"`
+	BindingRevision   string            `bun:"binding_revision,notnull"`
+	Processor         string            `bun:"processor,notnull"`
+	InvoiceAccountRef string            `bun:"invoice_account_ref,notnull"`
+	CostCard          string            `bun:"cost_card,notnull"`
+	CostVersion       string            `bun:"cost_version,notnull"`
+	CostRegion        string            `bun:"cost_region,notnull"`
+	Operation         string            `bun:"operation,notnull"`
+	LogicalWorkID     string            `bun:"logical_work_id,notnull"`
+	AttemptID         string            `bun:"attempt_id,notnull"`
+	Billable          bool              `bun:"billable,notnull"`
 	Success        bool              `bun:"success,notnull"`
 	ErrorCode      string            `bun:"error_code,notnull"`
 	Tags           map[string]string `bun:"tags,type:jsonb,nullzero"`
@@ -59,7 +69,11 @@ func eventRow(e usage.Event) UsageEvent {
 		Meter: e.Meter, Provider: e.Provider, Model: e.Model, Purpose: e.Purpose,
 		Quantities: e.Quantities, Attributes: e.Attributes,
 		CostMicros: e.CostMicros, BaseCostMicros: e.BaseCostMicros, PriceVersion: e.PriceVersion, SKU: e.SKU,
-		Region: e.Region, BYOK: e.BYOK, Billable: e.Billable, Success: e.Success, ErrorCode: e.ErrorCode, Tags: e.Tags, Source: e.Source,
+		Region: e.Region, BYOK: e.BYOK,
+		BindingID: e.BindingID, BindingRevision: e.BindingRevision, Processor: e.Processor,
+		InvoiceAccountRef: e.InvoiceAccountRef, CostCard: e.CostCard, CostVersion: e.CostVersion,
+		CostRegion: e.CostRegion, Operation: e.Operation, LogicalWorkID: e.LogicalWorkID, AttemptID: e.AttemptID,
+		Billable: e.Billable, Success: e.Success, ErrorCode: e.ErrorCode, Tags: e.Tags, Source: e.Source,
 	}
 }
 
@@ -72,7 +86,11 @@ func (r UsageEvent) Event() usage.Event {
 		Meter: r.Meter, Provider: r.Provider, Model: r.Model, Purpose: r.Purpose,
 		Quantities: r.Quantities, Attributes: r.Attributes,
 		CostMicros: r.CostMicros, BaseCostMicros: r.BaseCostMicros, PriceVersion: r.PriceVersion, SKU: r.SKU,
-		Region: r.Region, BYOK: r.BYOK, Billable: r.Billable, Success: r.Success, ErrorCode: r.ErrorCode, Tags: r.Tags, Source: r.Source,
+		Region: r.Region, BYOK: r.BYOK,
+		BindingID: r.BindingID, BindingRevision: r.BindingRevision, Processor: r.Processor,
+		InvoiceAccountRef: r.InvoiceAccountRef, CostCard: r.CostCard, CostVersion: r.CostVersion,
+		CostRegion: r.CostRegion, Operation: r.Operation, LogicalWorkID: r.LogicalWorkID, AttemptID: r.AttemptID,
+		Billable: r.Billable, Success: r.Success, ErrorCode: r.ErrorCode, Tags: r.Tags, Source: r.Source,
 	}
 }
 

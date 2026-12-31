@@ -41,6 +41,14 @@ func (s *Server) registerReports(api huma.API) {
 			"Each entry counts on the UTC day its write started, so an entry written around midnight can still appear on the past day after it commits." + reportNote,
 		Tags: []string{tag}, Security: security, Errors: failures,
 	}, s.listCreditDays)
+	huma.Register(api, huma.Operation{
+		OperationID: "listCostDays", Method: http.MethodGet, Path: usage.PathCostDays,
+		Summary: "List operator vendor cost and customer revenue attribution per UTC day",
+		Description: "Sums customer charges, total operator vendor cost and absorbed non-billable vendor cost per UTC day grouped by " +
+			"processor, invoice_account_ref, cost_card, cost_region, binding_id, meter, provider, model and byok. Reached only with the manage key.",
+		Tags: []string{tag}, Security: manageSecurity,
+		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound, http.StatusServiceUnavailable},
+	}, s.listCostDays)
 }
 
 // DayRange holds the query parameters of a report. Its bounds have no Huma tags: a tag fails
@@ -181,4 +189,32 @@ func (s *Server) listCreditDays(ctx context.Context, input *DayRange) (*listCred
 		page.NextCursor = encodeCursor(reportCursor[ledger.CreditDayKey]{Position: rows[len(rows)-1].CreditDayKey, Query: query})
 	}
 	return &listCreditDaysOutput{Body: page}, nil
+}
+
+type listCostDaysOutput struct {
+	Body usage.CostDayPage
+}
+
+func (s *Server) listCostDays(ctx context.Context, input *DayRange) (*listCostDaysOutput, error) {
+	from, to, err := input.parse()
+	if err != nil {
+		return nil, err
+	}
+	query := reportQuery{Report: usage.PathCostDays, From: input.From, To: input.To}
+	after, err := positionAfter(input.Cursor, query, from, to, func(k ledger.CostDayKey) time.Time { return k.Day })
+	if err != nil {
+		return nil, err
+	}
+	rows, more, err := s.ledger.CostDays(ctx, ledger.CostDayFilter{From: from, To: to, After: after, Limit: input.Limit})
+	if err != nil {
+		return nil, s.failed(err, "read cost days")
+	}
+	page := usage.CostDayPage{Items: make([]usage.CostDay, 0, len(rows)), HasMore: more}
+	for _, row := range rows {
+		page.Items = append(page.Items, row.Contract())
+	}
+	if more {
+		page.NextCursor = encodeCursor(reportCursor[ledger.CostDayKey]{Position: rows[len(rows)-1].CostDayKey, Query: query})
+	}
+	return &listCostDaysOutput{Body: page}, nil
 }

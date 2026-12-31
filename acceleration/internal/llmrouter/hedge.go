@@ -205,7 +205,7 @@ func (s *Session) askAnother(ctx context.Context, params llm.ResponseParams, hed
 	}
 	// Only now is the request asked twice: with no other candidate it never was.
 	hedge.hedging.again()
-	hedge.hedging.recordTried(candidateKey{name: child.config.Name(), byok: child.config.BYOK})
+	hedge.hedging.recordTried(candidateKeyOf(child.config))
 	stream, err := child.attempt(ctx, fitted, hedge, handedOver)
 	if err != nil {
 		s.releaseChild(child)

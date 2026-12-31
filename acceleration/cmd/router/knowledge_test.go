@@ -97,8 +97,8 @@ func (s *KnowledgeLimitsSuite) TestKnowledgeEmbedderIsBuiltWhenOpenAIKeyIsConfig
 	logger := slog.New(slog.DiscardHandler)
 
 	s.T().Setenv("OPENAI_API_KEY", "")
-	s.Nil(knowledgeEmbedder(logger))
+	s.Nil(knowledgeEmbedder(nil, logger))
 
 	s.T().Setenv("OPENAI_API_KEY", "sk-test-embed")
-	s.NotNil(knowledgeEmbedder(logger))
+	s.NotNil(knowledgeEmbedder(nil, logger))
 }

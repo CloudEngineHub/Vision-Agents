@@ -91,6 +91,76 @@ func (s *PricesSuite) TestEveryClaudeModelPricesAnHourLongCacheWriteAtTwiceItsIn
 	s.Positive(checked)
 }
 
+// TestOpenAIRegionalAndAnthropicUSInferenceCarryTenPercentSurcharge checks that every
+// OpenAI EU data-residency entry, every OpenAI US data_residency=us entry, and every
+// Anthropic Claude US-only inference_geo=us entry carries the vendor's published +10%
+// surcharge across all meters and context tiers.
+func (s *PricesSuite) TestOpenAIRegionalAndAnthropicUSInferenceCarryTenPercentSurcharge() {
+	list, err := pricing.NewList("vendor", Vendor().Entries, slog.New(slog.DiscardHandler))
+	s.Require().NoError(err)
+
+	checkTenPct := func(label string, base, regional pricing.Entry) {
+		for meter, br := range base.Rates {
+			rr, ok := regional.Rates[meter]
+			s.Require().True(ok, "%s missing meter %s", label, meter)
+			s.InDelta(br.USD*1.1, rr.USD, 1e-9, "%s %s", label, meter)
+			s.Equal(br.Per, rr.Per, "%s %s", label, meter)
+		}
+		s.Require().Len(regional.Tiers, len(base.Tiers), label)
+		for i, bt := range base.Tiers {
+			rt := regional.Tiers[i]
+			s.Equal(bt.AboveInputTokens, rt.AboveInputTokens, label)
+			for meter, br := range bt.Rates {
+				rr, ok := rt.Rates[meter]
+				s.Require().True(ok, "%s tier %d missing %s", label, bt.AboveInputTokens, meter)
+				s.InDelta(br.USD*1.1, rr.USD, 1e-9, "%s tier %d %s", label, bt.AboveInputTokens, meter)
+			}
+		}
+	}
+
+	var openaiEUChecked, openaiUSResChecked, anthropicGeoChecked int
+	for _, entry := range Vendor().Entries {
+		if entry.BYOK {
+			continue
+		}
+		if entry.Provider == "openai" && entry.Region == pricing.RegionEU {
+			usEntry, ok := list.Entry(pricing.Item{
+				Modality: entry.Modality, Provider: "openai", Model: entry.Model,
+				Region: pricing.RegionUS, Attributes: entry.When,
+			})
+			s.Require().True(ok, "missing US baseline for %s", Name(entry))
+			checkTenPct(Name(entry), usEntry, entry)
+			openaiEUChecked++
+
+			usResAttrs := map[string]string{"data_residency": "us"}
+			for k, v := range entry.When {
+				usResAttrs[k] = v
+			}
+			usResEntry, ok := list.Entry(pricing.Item{
+				Modality: entry.Modality, Provider: "openai", Model: entry.Model,
+				Region: pricing.RegionUS, Attributes: usResAttrs,
+			})
+			s.Require().True(ok, "missing US data_residency=us entry for %s", Name(entry))
+			s.Equal("us", usResEntry.When["data_residency"], Name(entry))
+			checkTenPct(Name(usResEntry), usEntry, usResEntry)
+			openaiUSResChecked++
+		}
+		if entry.Provider == "anthropic" && entry.Region == pricing.RegionUS && len(entry.When) == 0 {
+			geoEntry, ok := list.Entry(pricing.Item{
+				Modality: entry.Modality, Provider: "anthropic", Model: entry.Model,
+				Region: pricing.RegionUS, Attributes: map[string]string{"inference_geo": "us"},
+			})
+			s.Require().True(ok, "missing Anthropic inference_geo=us for %s", Name(entry))
+			s.Equal("us", geoEntry.When["inference_geo"], Name(entry))
+			checkTenPct(Name(geoEntry), entry, geoEntry)
+			anthropicGeoChecked++
+		}
+	}
+	s.GreaterOrEqual(openaiEUChecked, 50)
+	s.Equal(openaiEUChecked, openaiUSResChecked)
+	s.GreaterOrEqual(anthropicGeoChecked, 7)
+}
+
 // TestAnEntryWithoutAPriceIsPricedAtTheFactor: a file sets the vendor's rates, and an entry
 // it gives no price is priced at them times pricing.PriceFactorBps; one it gives a price
 // keeps it, and a free one has none.

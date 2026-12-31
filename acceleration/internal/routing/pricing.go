@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
@@ -48,17 +49,33 @@ func Prices(config Config, logger *slog.Logger) (*pricing.List, error) {
 }
 
 // PriceEntries is the price list the config's price: blocks declare, at the vendors' rates:
-// one entry per provider in every modality, in the provider's region, and one more for each
+// one entry per unique (provider, region, when) in every modality, and one more for each
 // service tier a provider names.
 func PriceEntries(config Config) []pricing.Entry {
 	var entries []pricing.Entry
+	seen := map[itemIdentity]struct{}{}
+	add := func(entry pricing.Entry) {
+		k := itemIdentity{
+			Modality: entry.Modality,
+			Provider: entry.Provider,
+			Model:    entry.Model,
+			Region:   entry.Region,
+			BYOK:     entry.BYOK,
+			When:     whenKey(entry.When),
+		}
+		if _, dup := seen[k]; dup {
+			return
+		}
+		seen[k] = struct{}{}
+		entries = append(entries, entry)
+	}
 	for _, modality := range slices.Sorted(maps.Keys(config)) {
 		for _, provider := range config[modality].Providers {
 			entry := entryOf(modality, provider)
-			entries = append(entries, entry)
+			add(entry)
 			tiers := provider.Price.ServiceTiers
 			for _, tier := range slices.Sorted(maps.Keys(tiers)) {
-				entries = append(entries, atServiceTier(entry, tier, tiers[tier]))
+				add(atServiceTier(entry, tier, tiers[tier]))
 			}
 		}
 	}
@@ -92,6 +109,7 @@ func entryOf(modality Modality, config ProviderConfig) pricing.Entry {
 		Model:    config.Model,
 		Region:   regionOf(config),
 		BYOK:     config.BYOK,
+		When:     maps.Clone(config.Binding.PriceAttributes),
 		Free:     price.Free,
 		Local:    config.Local,
 	}
@@ -138,7 +156,11 @@ func atServiceTier(entry pricing.Entry, tier string, factor float64) pricing.Ent
 		return scaled
 	}
 	tiered := entry
-	tiered.When = map[string]string{"service_tier": tier}
+	tiered.When = maps.Clone(entry.When)
+	if tiered.When == nil {
+		tiered.When = map[string]string{}
+	}
+	tiered.When["service_tier"] = tier
 	tiered.Rates = scale(entry.Rates)
 	tiered.Tiers = nil
 	for _, long := range entry.Tiers {
@@ -147,11 +169,48 @@ func atServiceTier(entry pricing.Entry, tier string, factor float64) pricing.Ent
 	return tiered
 }
 
-// ItemOf is what work on a provider of a modality is priced as: in the provider's region, and
-// BYOK when the provider was built with the customer's own key.
+// pricingAttributes merges a compiled binding's customer-safe PriceAttributes (such as
+// data_residency="us" or inference_geo="us") with any per-request attributes (such as
+// service_tier). Request attributes override on key collision; when the binding defines
+// no PriceAttributes, attributes is returned as-is without allocating.
+func pricingAttributes(config ProviderConfig, attributes map[string]string) map[string]string {
+	if len(config.Binding.PriceAttributes) == 0 {
+		return attributes
+	}
+	merged := make(map[string]string, len(config.Binding.PriceAttributes)+len(attributes))
+	maps.Copy(merged, config.Binding.PriceAttributes)
+	maps.Copy(merged, attributes)
+	return merged
+}
+
+func whenKey(attrs map[string]string) string {
+	if len(attrs) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for i, k := range slices.Sorted(maps.Keys(attrs)) {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(k)
+		b.WriteByte('=')
+		b.WriteString(attrs[k])
+	}
+	return b.String()
+}
+
+// ItemOf is what work on a provider of a modality is priced as: in the provider's region,
+// with any customer-safe privacy pricing attributes from the compiled binding merged beneath
+// request attributes, and BYOK when the provider was built with the customer's own key.
 func ItemOf(modality Modality, config ProviderConfig, attributes map[string]string) pricing.Item {
-	return pricing.Item{Modality: string(modality), Provider: config.Provider, Model: config.Model,
-		Region: regionOf(config), BYOK: config.BYOK, Attributes: attributes}
+	return pricing.Item{
+		Modality:   string(modality),
+		Provider:   config.Provider,
+		Model:      config.Model,
+		Region:     regionOf(config),
+		BYOK:       config.BYOK,
+		Attributes: pricingAttributes(config, attributes),
+	}
 }
 
 // regionOf is the region a provider's work runs in. A config built in code, as metering builds
@@ -163,13 +222,43 @@ func regionOf(config ProviderConfig) string {
 	return config.Region
 }
 
-// Items is one item, with no attributes, per provider in every modality, in its region: what a
-// deployment checks for work it would bill with no price.
+type itemIdentity struct {
+	Modality string
+	Provider string
+	Model    string
+	Region   string
+	BYOK     bool
+	When     string
+}
+
+func itemIdentityOf(item pricing.Item) itemIdentity {
+	return itemIdentity{
+		Modality: item.Modality,
+		Provider: item.Provider,
+		Model:    item.Model,
+		Region:   item.Region,
+		BYOK:     item.BYOK,
+		When:     whenKey(item.Attributes),
+	}
+}
+
+// Items is one item per unique customer sell target (modality, provider, model, region,
+// BYOK, and binding PriceAttributes): what a deployment checks for work it would bill with
+// no price. Multiple serving profiles of the same model sharing the same PriceAttributes
+// deduplicate to one customer sell item, while privacy-tiered profiles with distinct
+// PriceAttributes (such as data_residency="us") are checked individually.
 func Items(config Config) []pricing.Item {
 	var items []pricing.Item
+	seen := map[itemIdentity]struct{}{}
 	for _, modality := range slices.Sorted(maps.Keys(config)) {
 		for _, provider := range config[modality].Providers {
-			items = append(items, ItemOf(modality, provider, nil))
+			item := ItemOf(modality, provider, nil)
+			key := itemIdentityOf(item)
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			items = append(items, item)
 		}
 	}
 	return items
@@ -178,11 +267,60 @@ func Items(config Config) []pricing.Item {
 // LocalItems is the items whose provider this deployment runs itself.
 func LocalItems(config Config) []pricing.Item {
 	var items []pricing.Item
+	seen := map[itemIdentity]struct{}{}
 	for _, modality := range slices.Sorted(maps.Keys(config)) {
 		for _, provider := range config[modality].Providers {
 			if provider.Local {
-				items = append(items, ItemOf(modality, provider, nil))
+				item := ItemOf(modality, provider, nil)
+				key := itemIdentityOf(item)
+				if _, ok := seen[key]; ok {
+					continue
+				}
+				seen[key] = struct{}{}
+				items = append(items, item)
 			}
+		}
+	}
+	return items
+}
+
+// CostItemOf returns the private operator CostItem for a concrete compiled binding, or a
+// zero CostItem for BYOK or bindings that name no cost_card.
+func CostItemOf(modality Modality, config ProviderConfig, attributes map[string]string) pricing.CostItem {
+	if config.BYOK || config.Binding.CostCard == "" {
+		return pricing.CostItem{}
+	}
+	region := config.Binding.CostRegion
+	if region == "" {
+		region = regionOf(config)
+	}
+	return pricing.CostItem{
+		CostCard:   config.Binding.CostCard,
+		Modality:   string(modality),
+		Provider:   config.Provider,
+		Model:      config.Model,
+		Region:     region,
+		Attributes: pricingAttributes(config, attributes),
+	}
+}
+
+// CostItems returns every unique private CostItem required by explicit bindings in config.
+func CostItems(config Config) []pricing.CostItem {
+	type key struct{ costCard, modality, provider, model, region, when string }
+	seen := map[key]struct{}{}
+	var items []pricing.CostItem
+	for _, modality := range slices.Sorted(maps.Keys(config)) {
+		for _, provider := range config[modality].Providers {
+			item := CostItemOf(modality, provider, nil)
+			if item.CostCard == "" {
+				continue
+			}
+			k := key{item.CostCard, item.Modality, item.Provider, item.Model, item.Region, whenKey(item.Attributes)}
+			if _, ok := seen[k]; ok {
+				continue
+			}
+			seen[k] = struct{}{}
+			items = append(items, item)
 		}
 	}
 	return items

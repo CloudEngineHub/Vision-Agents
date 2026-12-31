@@ -537,7 +537,7 @@ var words = map[string]string{
 	"conversation_documents": "markdown name sha256",
 	"agent_branch_switches":  "kind state",
 	"agent_logs":             "event_type message severity source",
-	"requests":               "error_code error_message modality model organization_tier price_version provider purpose region ship_error sku",
+	"requests":               "attempt_id binding_id binding_revision cost_card cost_region cost_version error_code error_message invoice_account_ref logical_work_id modality model operation organization_tier price_version processor provider purpose region ship_error sku",
 	"stats_hourly":           "modality model provider",
 	"stats_daily":            "modality model provider",
 	"turn_latency_hourly":    "leg",

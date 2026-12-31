@@ -52,6 +52,8 @@ type Options struct {
 	// BaseURL overrides the endpoint, for a gateway, a Google Cloud host
 	// (e.g. https://aiplatform.eu.rep.googleapis.com) or a test server.
 	BaseURL string
+	// ProjectID overrides the Google Cloud project ID for Vertex AI workload-identity accounts.
+	ProjectID string
 	// CustomerKey says APIKey is a customer's own key. Customer API keys cannot
 	// authenticate against Google Cloud Vertex AI endpoints.
 	CustomerKey bool
@@ -226,7 +228,7 @@ func New(options Options) (*LLM, error) {
 		if options.CustomerKey {
 			return nil, stack.Wrap(errors.New("gemini: customer API keys are not supported on Vertex AI endpoints"))
 		}
-		endpoint, err := vertex.New(options.BaseURL)
+		endpoint, err := vertex.NewWithProject(options.BaseURL, options.ProjectID)
 		if err != nil {
 			return nil, stack.Wrap(fmt.Errorf("gemini: %w", err))
 		}

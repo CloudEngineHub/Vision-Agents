@@ -80,7 +80,7 @@ func (s *LedgerSuite) TestAnIndexAFailedBuildLeftIsBuiltAgain() {
 	s.Require().NoError(err)
 	for _, statement := range []string{
 		"DROP INDEX usage_events_occurred_idx",
-		"DELETE FROM goose_db_version WHERE version_id = 8",
+		"DELETE FROM goose_db_version WHERE version_id >= 8",
 	} {
 		_, err = opened.DB().ExecContext(s.ctx, statement)
 		s.Require().NoError(err)
@@ -135,7 +135,7 @@ func (s *LedgerSuite) atVersionSeven(name string) (*ledger.Ledger, string) {
 	for _, statement := range []string{
 		"DROP INDEX usage_events_occurred_idx",
 		"DROP INDEX credit_entries_created_idx",
-		"DELETE FROM goose_db_version WHERE version_id = 8",
+		"DELETE FROM goose_db_version WHERE version_id >= 8",
 	} {
 		_, err = opened.DB().ExecContext(s.ctx, statement)
 		s.Require().NoError(err)

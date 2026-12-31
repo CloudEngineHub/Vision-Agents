@@ -373,7 +373,7 @@ func (s *LedgerSuite) TestMigratingAgainChangesNothing() {
 	s.Require().NoError(s.ledger.Migrate(s.ctx))
 	var version int64
 	s.Require().NoError(s.ledger.DB().QueryRowContext(s.ctx, "SELECT max(version_id) FROM goose_db_version").Scan(&version))
-	s.Equal(int64(8), version)
+	s.Equal(int64(9), version)
 }
 
 // A migration that waits longer than the serving pool's read timeout, behind another

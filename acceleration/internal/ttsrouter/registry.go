@@ -129,14 +129,14 @@ func DefaultRegistry() *Registry {
 	})
 
 	registry.Register(vertex.ProviderName, func(spec routing.Spec) (tts.TTS, error) {
-		endpoint, err := vertex.New(spec.BaseURL)
+		endpoint, err := vertex.NewWithProject(spec.BaseURL, spec.ProjectID)
 		if err != nil {
 			return nil, err
 		}
 		options := geminiOptions(spec)
 		options.Vertex = endpoint
 		return gemini.New(options)
-	}, routing.OverrideBaseURL)
+	}, routing.OverrideBaseURL, routing.OverrideProjectID)
 
 	registry.Register(inworld.ProviderName, func(spec routing.Spec) (tts.TTS, error) {
 		// Its models declare format for their recordings, and a live voice streams raw

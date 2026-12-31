@@ -60,11 +60,20 @@ func Location(rawURL string) (string, bool) {
 // on the process's Google Application Default Credentials. They are looked up on the first
 // request, so building an endpoint never waits on the metadata server.
 func New(rawURL string) (*Endpoint, error) {
+	return NewWithProject(rawURL, "")
+}
+
+// NewWithProject is New pinned to an explicit Google Cloud project ID when projectID is non-empty,
+// avoiding ambient environment fallback for workload-identity accounts with a dedicated project_env.
+func NewWithProject(rawURL, projectID string) (*Endpoint, error) {
 	location, ok := Location(rawURL)
 	if !ok {
 		return nil, stack.Wrap(fmt.Errorf("vertex: %q is not a Google Cloud host, such as https://aiplatform.eu.rep.googleapis.com", rawURL))
 	}
-	project := cmp.Or(os.Getenv("VERTEX_PROJECT_ID"), os.Getenv("GOOGLE_CLOUD_PROJECT"))
+	project := strings.TrimSpace(projectID)
+	if project == "" {
+		project = cmp.Or(os.Getenv("VERTEX_PROJECT_ID"), os.Getenv("GOOGLE_CLOUD_PROJECT"))
+	}
 	if project == "" {
 		return nil, stack.Wrap(errors.New("vertex: VERTEX_PROJECT_ID is required"))
 	}

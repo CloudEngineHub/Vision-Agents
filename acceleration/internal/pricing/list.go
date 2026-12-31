@@ -79,11 +79,6 @@ func NewList(version string, entries []Entry, logger *slog.Logger) (*List, error
 			return nil, err
 		}
 		item := keyOfEntry(entry)
-		for _, other := range list.entries[item] {
-			if ambiguous(entry.When, other.When) {
-				return nil, fmt.Errorf("the entries %q and %q can match the same work with the same number of conditions", nameWithWhen(other), nameWithWhen(entry))
-			}
-		}
 		if entry.SKU != "" {
 			if other, ok := skus[entry.SKU]; ok {
 				return nil, fmt.Errorf("the entries %q and %q have the same SKU %q", other, nameWithWhen(entry), entry.SKU)
@@ -91,6 +86,17 @@ func NewList(version string, entries []Entry, logger *slog.Logger) (*List, error
 			skus[entry.SKU] = nameWithWhen(entry)
 		}
 		list.entries[item] = append(list.entries[item], entry)
+	}
+	for _, item := range slices.SortedFunc(maps.Keys(list.entries), compareKeys) {
+		group := list.entries[item]
+		for i := range group {
+			for j := i + 1; j < len(group); j++ {
+				if unresolvedAmbiguity(group[i].When, group[j].When, func(k int) map[string]string { return group[k].When }, len(group)) {
+					return nil, fmt.Errorf("the entries %q and %q can match the same work with the same number of conditions",
+						nameWithWhen(group[i]), nameWithWhen(group[j]))
+				}
+			}
+		}
 	}
 	for _, item := range slices.SortedFunc(maps.Keys(list.entries), compareKeys) {
 		for i, entry := range list.entries[item] {
@@ -260,6 +266,27 @@ func ambiguous(a, b map[string]string) bool {
 	}
 	for attribute, value := range a {
 		if other, ok := b[attribute]; ok && other != value {
+			return false
+		}
+	}
+	return true
+}
+
+// unresolvedAmbiguity reports whether two entries with equal condition counts can tie on
+// some item without a stricter combined entry (their union) resolving the tie. Duplicate
+// when maps are always unresolved.
+func unresolvedAmbiguity(a, b map[string]string, whenAt func(int) map[string]string, n int) bool {
+	if !ambiguous(a, b) {
+		return false
+	}
+	if maps.Equal(a, b) {
+		return true
+	}
+	union := make(map[string]string, len(a)+len(b))
+	maps.Copy(union, a)
+	maps.Copy(union, b)
+	for k := range n {
+		if maps.Equal(whenAt(k), union) {
 			return false
 		}
 	}

@@ -46,7 +46,7 @@ func DefaultTranscriberRegistry() *Transcribers {
 			MipOptOut: optsOut(spec),
 			Logger:    spec.Logger,
 		})
-	}, routing.OverrideAPIKey, routing.OverrideBaseURL)
+	}, routing.OverrideAPIKey, routing.OverrideBaseURL, routing.OverrideControls)
 
 	registry.Register(gemini.ProviderName, func(spec routing.Spec) (stt.Transcriber, error) {
 		return gemini.NewPrerecorded(gemini.PrerecordedOptions{
@@ -56,12 +56,12 @@ func DefaultTranscriberRegistry() *Transcribers {
 	})
 
 	registry.Register(vertex.ProviderName, func(spec routing.Spec) (stt.Transcriber, error) {
-		endpoint, err := vertex.New(spec.BaseURL)
+		endpoint, err := vertex.NewWithProject(spec.BaseURL, spec.ProjectID)
 		if err != nil {
 			return nil, err
 		}
 		return gemini.NewPrerecorded(gemini.PrerecordedOptions{Model: spec.Model, Vertex: endpoint, Logger: spec.Logger})
-	}, routing.OverrideBaseURL)
+	}, routing.OverrideBaseURL, routing.OverrideProjectID)
 
 	registry.Register(microsoft.ProviderName, func(spec routing.Spec) (stt.Transcriber, error) {
 		return microsoft.NewPrerecorded(microsoft.PrerecordedOptions{

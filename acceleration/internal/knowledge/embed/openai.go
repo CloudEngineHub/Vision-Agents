@@ -74,6 +74,9 @@ type OpenAIOptions struct {
 	BatchSize int
 	// Timeout bounds one HTTP request when HTTPClient is nil. Zero uses defaultTimeout.
 	Timeout time.Duration
+	// DisableEnvFallback refuses falling back to ambient OPENAI_API_KEY when APIKey is empty
+	// (enforced for explicit provider-account bindings).
+	DisableEnvFallback bool
 	// HTTPClient replaces the client built from Timeout.
 	HTTPClient *http.Client
 }
@@ -92,7 +95,15 @@ var _ knowledge.Embedder = (*OpenAI)(nil)
 
 // NewOpenAI validates options and returns an OpenAI embedder.
 func NewOpenAI(options OpenAIOptions) (*OpenAI, error) {
-	keys := keypool.FromEnv(options.APIKey, apiKeyEnvVar)
+	var keys *keypool.Pool
+	if options.DisableEnvFallback {
+		if strings.TrimSpace(options.APIKey) == "" {
+			return nil, stack.Wrap(ErrNoAPIKey)
+		}
+		keys = keypool.FromEnv(options.APIKey, "")
+	} else {
+		keys = keypool.FromEnv(options.APIKey, apiKeyEnvVar)
+	}
 	if keys.Len() == 0 {
 		return nil, stack.Wrap(ErrNoAPIKey)
 	}

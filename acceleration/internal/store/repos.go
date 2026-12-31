@@ -71,6 +71,7 @@ type repos struct {
 	Policies                       *Policies
 	PriceChanges                   *PriceChanges
 	PriceEntries                   *PriceEntries
+	CostCards                      *CostCards
 	ProviderKeys                   *ProviderKeys
 	Recordings                     *Recordings
 	Requests                       *Requests
@@ -184,6 +185,7 @@ func (s *Store) wire() {
 		Policies:                       &Policies{store: s},
 		PriceChanges:                   &PriceChanges{store: s},
 		PriceEntries:                   &PriceEntries{store: s},
+		CostCards:                      &CostCards{store: s},
 		ProviderKeys:                   &ProviderKeys{store: s},
 		Recordings:                     &Recordings{store: s},
 		Requests:                       &Requests{store: s},

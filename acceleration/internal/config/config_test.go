@@ -2311,3 +2311,44 @@ func (s *ConfigSuite) TestAMetricsAddressIsSharedUnlessItIsSaidToBeTheRoutersOwn
 	s.Require().NoError(err)
 	s.True(config.MetricsOwn)
 }
+
+func (s *ConfigSuite) TestProviderAccountsDefaultsToLegacyAndAcceptsEnvSettings() {
+	config, _, err := Load("")
+	s.Require().NoError(err)
+	s.Equal(ProviderAccountsLegacy, config.ProviderAccounts.Mode)
+	s.Empty(config.ProviderAccounts.File)
+	s.Empty(config.ProviderAccounts.YAML)
+
+	s.T().Setenv("ROUTER_PROVIDER_ACCOUNTS_MODE", "shadow")
+	s.T().Setenv("ROUTER_PROVIDER_ACCOUNTS_FILE", "/etc/router/provider-accounts.yaml")
+	s.T().Setenv("ROUTER_PROVIDER_ACCOUNTS_ENFORCE_APPS", "app-1,app-2")
+	s.T().Setenv("ROUTER_PROVIDER_ACCOUNTS_ENFORCE_REGIONS", "us,eu")
+	s.T().Setenv("ROUTER_PROVIDER_ACCOUNTS_ENFORCE_OPERATIONS", "llm.generate,stt.realtime")
+
+	config, _, err = Load("")
+	s.Require().NoError(err)
+	s.Equal(ProviderAccountsShadow, config.ProviderAccounts.Mode)
+	s.Equal("/etc/router/provider-accounts.yaml", config.ProviderAccounts.File)
+	s.Equal([]string{"app-1", "app-2"}, config.ProviderAccounts.EnforceApps)
+	s.Equal([]string{"us", "eu"}, config.ProviderAccounts.EnforceRegions)
+	s.Equal([]string{"llm.generate", "stt.realtime"}, config.ProviderAccounts.EnforceOperations)
+}
+
+func (s *ConfigSuite) TestProviderAccountsRefusesBothFileAndInlineYAML() {
+	s.T().Setenv("ROUTER_PROVIDER_ACCOUNTS_FILE", "/etc/router/provider-accounts.yaml")
+	s.T().Setenv("ROUTER_PROVIDER_ACCOUNTS_YAML", "accounts: {}\nprofiles: {}\n")
+
+	_, _, err := Load("")
+	s.ErrorContains(err, "cannot both be set")
+}
+
+func (s *ConfigSuite) TestProviderAccountsRefusesInvalidModeOrRegion() {
+	s.T().Setenv("ROUTER_PROVIDER_ACCOUNTS_MODE", "bogus")
+	_, _, err := Load("")
+	s.ErrorContains(err, "provider_accounts.mode")
+
+	s.T().Setenv("ROUTER_PROVIDER_ACCOUNTS_MODE", "enforce")
+	s.T().Setenv("ROUTER_PROVIDER_ACCOUNTS_ENFORCE_REGIONS", "bad region")
+	_, _, err = Load("")
+	s.ErrorContains(err, "invalid region")
+}

@@ -197,9 +197,9 @@ func (r *Router) Start(ctx context.Context, request Request) (*Session, error) {
 			if ctx.Err() != nil {
 				return nil, stack.Wrap(ctx.Err())
 			}
-			// The model on the other key is another instance: on the customer's key failing,
-			// the deployment's is asked next, as any next candidate is.
-			key := candidateKey{name: candidate.Config.Name(), byok: candidate.Config.BYOK}
+			// The model on another binding or key is another instance: on one failing,
+			// the next policy-compliant binding or candidate is asked.
+			key := candidateKeyOf(candidate.Config)
 			if _, seen := tried[key]; seen {
 				continue
 			}
@@ -265,12 +265,16 @@ func calling(candidates []routing.Candidate, params llm.ResponseParams) []routin
 // per provider tried. It still holds the limiter, because whichever provider ends up
 // answering is the one whose tokens have to be debited.
 func (r *Router) child(ctx context.Context, core routing.Request, parent *Session, candidate routing.ProviderConfig) (*Session, error) {
-	// The list would win over the target, so it is cleared to ask this one alone, on the key the
-	// candidate is built with: a model's instance on the customer's key shares its name.
+	// The list would win over the target, so it is cleared to ask this exact candidate alone,
+	// pinned to its BYOK flag and (when explicit) exact compiled binding ID so retries and
+	// hedges never cross account or policy boundaries.
 	alternative := core
 	alternative.Target = candidate.Name()
 	alternative.Providers = nil
 	alternative.BYOK = &candidate.BYOK
+	if !candidate.BYOK && candidate.Binding.Explicit && candidate.Binding.ID != "" {
+		alternative.BindingID = candidate.Binding.ID
+	}
 	provider, selected, err := r.Select(ctx, alternative)
 	if err != nil {
 		return nil, err

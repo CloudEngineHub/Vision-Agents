@@ -1,0 +1,138 @@
+# Illustrative non-secret provider-accounts.yaml overlay.
+# Deployments supply their real overlay via ROUTER_PROVIDER_ACCOUNTS_FILE or
+# ROUTER_PROVIDER_ACCOUNTS_YAML. Never commit raw API keys or credentials here.
+revision: example-v1
+
+accounts:
+  openai_general_us:
+    provider: openai
+    service: openai
+    quota_group: openai_general_us
+    invoice_account_ref: inv_openai_general_us
+    cost_card: openai_us_general
+    auth:
+      type: api_key
+      api_key_env: OPENAI_API_KEY_GENERAL_US
+      # Permitted ONLY on non-HIPAA general accounts during Rocky secret migration.
+      legacy_api_key_env: OPENAI_API_KEY
+    allowed_uses: [general]
+    handling:
+      hipaa: false
+      trains_on_data: no
+      retention: 30d
+
+  openai_hipaa_us:
+    provider: openai
+    service: openai
+    quota_group: openai_hipaa_us
+    invoice_account_ref: inv_openai_hipaa_us
+    cost_card: openai_us_hipaa
+    evidence_ref: baa-openai-2026
+    evidence_expires_at: 2028-01-01T00:00:00Z
+    auth:
+      type: api_key
+      # HIPAA accounts NEVER declare legacy_api_key_env and fail closed when unset.
+      api_key_env: OPENAI_API_KEY_HIPAA_US
+    allowed_uses: [approved_hipaa]
+    handling:
+      hipaa: true
+      trains_on_data: no
+      retention: none
+
+  deepgram_us:
+    provider: deepgram
+    service: deepgram
+    quota_group: deepgram_us
+    invoice_account_ref: inv_deepgram_us
+    cost_card: deepgram_us_standard
+    evidence_ref: baa-deepgram-2026
+    evidence_expires_at: 2028-01-01T00:00:00Z
+    auth:
+      type: api_key
+      api_key_env: DEEPGRAM_API_KEY_US
+    allowed_uses: [general, approved_hipaa]
+    handling:
+      hipaa: true
+      trains_on_data: no
+      retention: none
+
+  vertex_eu_hipaa:
+    provider: vertex
+    service: gcp_vertex_ai
+    quota_group: vertex_eu_hipaa
+    invoice_account_ref: inv_gcp_vertex_eu_hipaa
+    cost_card: vertex_eu_hipaa
+    evidence_ref: baa-gcp-2026
+    evidence_expires_at: 2028-01-01T00:00:00Z
+    auth:
+      type: workload_identity
+      project_env: VERTEX_PROJECT_ID_EU_HIPAA
+    allowed_uses: [approved_hipaa]
+    handling:
+      hipaa: true
+      trains_on_data: no
+      retention: none
+
+profiles:
+  openai_llm:
+    operation: llm.generate
+    regions:
+      us:
+        endpoint: https://api.openai.com/v1
+        processing: us
+        storage: us
+        routes:
+          - account: openai_general_us
+          - account: openai_hipaa_us
+            # OpenAI US data-residency endpoint (+10% surcharge on post-2026-03-05 models).
+            # price_attributes selects the matching customer sell SKU and vendor cost card.
+            endpoint: https://us.api.openai.com/v1
+            price_attributes:
+              data_residency: us
+            controls:
+              store: false
+              background: false
+
+  deepgram_stt:
+    operation: stt.realtime
+    regions:
+      us:
+        endpoint: https://api.deepgram.com
+        processing: us
+        storage: us
+        accounts: [deepgram_us]
+    modes:
+      - name: standard
+        allowed_uses: [general]
+        handling:
+          hipaa: false
+          trains_on_data: yes
+          retention: 30d
+      - name: hipaa_opt_out
+        allowed_uses: [approved_hipaa]
+        controls:
+          mip_opt_out: true
+        handling:
+          hipaa: true
+          trains_on_data: no
+          retention: none
+
+  vertex_llm:
+    operation: llm.generate
+    regions:
+      eu:
+        endpoint: https://aiplatform.eu.rep.googleapis.com
+        processing: eu
+        storage: eu
+        accounts: [vertex_eu_hipaa]
+
+  openai_embed:
+    operation: knowledge.embed
+    regions:
+      us:
+        endpoint: https://api.openai.com
+        processing: us
+        storage: us
+        routes:
+          - account: openai_general_us
+          - account: openai_hipaa_us

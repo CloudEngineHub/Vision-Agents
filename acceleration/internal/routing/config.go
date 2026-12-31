@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -339,6 +340,12 @@ type ProviderConfig struct {
 	// picks the instance matching the request's region. Cannot be combined with Region,
 	// Endpoint or APIKeyEnv on the same entry.
 	Regions map[string]RegionEndpoint `yaml:"regions"`
+	// Profiles names a serving profile in the private provider-accounts overlay. Parsing
+	// expands it into one compiled Binding per authorized regional route and mode. Cannot be
+	// combined with Region, Endpoint, APIKeyEnv or Regions on the same entry.
+	Profiles string `yaml:"profiles"`
+	// Binding is the immutable compiled route attached to this ProviderConfig when loaded.
+	Binding Binding `yaml:"-"`
 	// BYOK is an instance built with the customer's own key, whose vendor bills the customer:
 	// its work is priced by the BYOK entries. It is never read from a file.
 	BYOK bool `yaml:"-"`
@@ -732,13 +739,20 @@ func (c ModalityConfig) liveAdvice(vendor string) string {
 
 // Meets reports whether any model here could serve a request asking for that data policy,
 // in the region it names. A policy nothing meets is worth refusing when it is written down,
-// since every request made under it afterwards would be refused anyway.
+// since every request made under it afterwards would be refused anyway. Each binding is
+// evaluated on its own guarantees — never unioning guarantees across separate bindings.
 func (c ModalityConfig) Meets(policy options.DataPolicy) bool {
 	if !policy.Asks() {
 		return true
 	}
+	now := time.Now().UTC()
 	return slices.ContainsFunc(c.Providers, func(provider ProviderConfig) bool {
-		return provider.Permits(policy) && (policy.Region == "" || regionOf(provider) == policy.Region)
+		region := policy.Region
+		if region == "" {
+			region = regionOf(provider)
+		}
+		eff := EffectivePolicyFor(region, policy, policy.NeedsBAA(), "")
+		return EvaluateBinding(provider, eff, now).Allowed
 	})
 }
 
@@ -767,10 +781,16 @@ func (c ModalityConfig) validate() error {
 	}
 
 	seen := make(map[instance]struct{}, len(c.Providers))
+	seenBindings := make(map[string]struct{}, len(c.Providers))
+	modelExplicit := make(map[string]bool, len(c.Providers))
 	for _, provider := range c.Providers {
 		if provider.Provider == "" || provider.Model == "" {
 			return errors.New("every provider needs a provider and a model")
 		}
+		if prev, seenStyle := modelExplicit[provider.Name()]; seenStyle && prev != provider.Binding.Explicit {
+			return fmt.Errorf("%s mixes legacy region declarations and serving profiles", provider.Name())
+		}
+		modelExplicit[provider.Name()] = provider.Binding.Explicit
 		if len(provider.Languages) == 0 {
 			return fmt.Errorf("%s declares no languages", provider.Name())
 		}
@@ -822,10 +842,20 @@ func (c ModalityConfig) validate() error {
 		if defaults > 1 {
 			return fmt.Errorf("%s declares %d default voices, at most one is allowed", provider.Name(), defaults)
 		}
-		if _, duplicate := seen[instanceOf(provider)]; duplicate {
-			return fmt.Errorf("%s is declared twice", instanceOf(provider))
+		if provider.Binding.Explicit {
+			if provider.Binding.ID == "" {
+				return fmt.Errorf("%s declares an explicit binding with no id", instanceOf(provider))
+			}
+			if _, duplicate := seenBindings[provider.Binding.ID]; duplicate {
+				return fmt.Errorf("%s declares duplicate binding %q", instanceOf(provider), provider.Binding.ID)
+			}
+			seenBindings[provider.Binding.ID] = struct{}{}
+		} else {
+			if _, duplicate := seen[instanceOf(provider)]; duplicate {
+				return fmt.Errorf("%s is declared twice", instanceOf(provider))
+			}
+			seen[instanceOf(provider)] = struct{}{}
 		}
-		seen[instanceOf(provider)] = struct{}{}
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(c.Aliases)) {
@@ -918,6 +948,10 @@ func parseConfig(raw []byte) (Config, error) {
 
 // parseFile is a config and the vendors its hipaa_providers names.
 func parseFile(raw []byte) (Config, BAAs, error) {
+	return parseFileWithAccounts(raw, nil)
+}
+
+func parseFileWithAccounts(raw []byte, accounts *ProviderAccountsConfig) (Config, BAAs, error) {
 	var file struct {
 		BAAs     BAAs                      `yaml:"hipaa_providers"`
 		Sections map[string]ModalityConfig `yaml:",inline"`
@@ -927,7 +961,7 @@ func parseFile(raw []byte) (Config, BAAs, error) {
 	}
 	config := make(Config, len(file.Sections))
 	for modality, section := range file.Sections {
-		expanded, err := expandRegions(section.Providers)
+		expanded, err := expandProvidersWithAccounts(Modality(modality), section.Providers, accounts)
 		if err != nil {
 			return nil, nil, fmt.Errorf("routing: %s: %w", modality, err)
 		}
@@ -980,14 +1014,18 @@ func expandRegions(providers []ProviderConfig) ([]ProviderConfig, error) {
 	return expanded, nil
 }
 
-// coverByBAA marks every model of vendor as under a business associate agreement, and reports
-// whether there is one.
+// coverByBAA marks every legacy model of vendor as under a business associate agreement, and
+// reports whether vendor serves any model in this config. Explicit bindings carry their own
+// verified BAA status from provider accounts and never inherit vendor-wide BAA coverage.
 func (c Config) coverByBAA(vendor string) bool {
 	found := false
 	for _, section := range c {
 		for i := range section.Providers {
 			if section.Providers[i].Provider == vendor {
-				section.Providers[i].BAA, found = true, true
+				found = true
+				if !section.Providers[i].Binding.Explicit {
+					section.Providers[i].BAA = true
+				}
 			}
 		}
 	}

@@ -1262,6 +1262,23 @@ TABLE price_list_entries
     CREATE INDEX price_list_entries_item_idx ON public.price_list_entries USING btree (modality, provider, model, region, byok, effective_at DESC)
     CREATE TRIGGER price_entries_guard BEFORE INSERT OR DELETE OR UPDATE ON public.price_list_entries FOR EACH ROW EXECUTE FUNCTION price_entries_guard()
 
+TABLE provider_cost_card_entries
+    attributes jsonb
+    change text NOT NULL
+    cost_card text NOT NULL
+    created_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+    effective_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+    id bigint NOT NULL DEFAULT nextval('provider_cost_card_entries_id_seq'::regclass)
+    modality text NOT NULL
+    model text NOT NULL
+    provider text NOT NULL
+    rates jsonb
+    region text NOT NULL
+    tiers jsonb
+    withdrawn boolean NOT NULL DEFAULT false
+    CONSTRAINT provider_cost_card_entries_pkey PRIMARY KEY (id)
+    CREATE INDEX provider_cost_card_entries_lookup_idx ON public.provider_cost_card_entries USING btree (cost_card, modality, provider, model, region, effective_at DESC, id DESC)
+
 TABLE provider_keys
     api_key_data_key_version integer
     api_key_sealed bytea NOT NULL

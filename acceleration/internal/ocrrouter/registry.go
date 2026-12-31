@@ -29,9 +29,9 @@ func DefaultRegistry() *Registry {
 		var overrides []routing.Override
 		switch name {
 		case openai.ProviderName:
-			overrides = []routing.Override{routing.OverrideAPIKey, routing.OverrideBaseURL}
+			overrides = []routing.Override{routing.OverrideAPIKey, routing.OverrideBaseURL, routing.OverrideControls}
 		case vertex.ProviderName:
-			overrides = []routing.Override{routing.OverrideBaseURL}
+			overrides = []routing.Override{routing.OverrideBaseURL, routing.OverrideProjectID}
 		}
 		registry.Register(name, func(spec routing.Spec) (ocr.Provider, error) {
 			model, err := models.Build(name, spec)

@@ -105,6 +105,18 @@ type Request struct {
 	// BaseCostMicros is the cost at the vendor's rates, for reference, so the margin on the
 	// row is CostMicros - BaseCostMicros.
 	BaseCostMicros int64 `bun:"base_cost_micros,notnull"`
+	// Internal provider account binding and private cost-card attribution. Never shown to
+	// customers or written to customer Tags.
+	BindingID         string `bun:"binding_id,notnull"`
+	BindingRevision   string `bun:"binding_revision,notnull"`
+	Processor         string `bun:"processor,notnull"`
+	InvoiceAccountRef string `bun:"invoice_account_ref,notnull"`
+	CostCard          string `bun:"cost_card,notnull"`
+	CostVersion       string `bun:"cost_version,notnull"`
+	CostRegion        string `bun:"cost_region,notnull"`
+	Operation         string `bun:"operation,notnull"`
+	LogicalWorkID     string `bun:"logical_work_id,notnull"`
+	AttemptID         string `bun:"attempt_id,notnull"`
 	// Billable is false for free and local work, which counts toward no spend.
 	Billable     bool   `bun:"billable,notnull"`
 	Success      bool   `bun:"success,notnull"`

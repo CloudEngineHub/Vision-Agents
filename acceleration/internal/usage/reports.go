@@ -11,6 +11,7 @@ import (
 const (
 	PathUsageDays  = "/v1/reports/usage-days"
 	PathCreditDays = "/v1/reports/credit-days"
+	PathCostDays   = "/v1/reports/cost-days"
 )
 
 // The tiers a usage report can be narrowed to: the two the gateway sends, from the organization's Agents
@@ -89,4 +90,37 @@ type CreditDayPage struct {
 	Items      []CreditDay `json:"items"`
 	HasMore    bool        `json:"has_more"`
 	NextCursor string      `json:"next_cursor,omitempty"`
+}
+
+// CostDay is one operator finance/margin row per UTC day grouped by provider account
+// invoice attribution, private cost card, region, binding, meter, provider, model and BYOK.
+// Available only on the manage-key report endpoint.
+type CostDay struct {
+	Day                      string `json:"day" format:"date" doc:"The UTC day, as YYYY-MM-DD."`
+	Processor                string `json:"processor" doc:"The legal data processor or vendor service name."`
+	InvoiceAccountRef        string `json:"invoice_account_ref" doc:"Opaque vendor invoice account reference."`
+	CostCard                 string `json:"cost_card" doc:"Private operator cost card identifier."`
+	CostRegion               string `json:"cost_region" doc:"Routing/cost region of the binding."`
+	BindingID                string `json:"binding_id" doc:"Opaque compiled binding identifier."`
+	Meter                    string `json:"meter" doc:"The kind of work, such as llm, stt, tts, sts or phone."`
+	Provider                 string `json:"provider"`
+	Model                    string `json:"model"`
+	BYOK                     bool   `json:"byok" doc:"If true, the work ran on the organization's own provider key."`
+	ChargedMicros            int64  `json:"charged_micros" doc:"Customer-billed amount for billable events, in micros of a US dollar."`
+	VendorCostMicros         int64  `json:"vendor_cost_micros" doc:"Operator vendor cost across all events (including absorbed free retries/hedges), in micros of a US dollar."`
+	AbsorbedVendorCostMicros int64  `json:"absorbed_vendor_cost_micros" doc:"Operator vendor cost of non-billable absorbed work (retries, hedges, free work), in micros of a US dollar."`
+	InputTokens              int64  `json:"input_tokens"`
+	CachedInputTokens        int64  `json:"cached_input_tokens"`
+	CacheWriteInputTokens    int64  `json:"cache_write_input_tokens"`
+	OutputTokens             int64  `json:"output_tokens"`
+	AudioMs                  int64  `json:"audio_ms"`
+	Characters               int64  `json:"characters"`
+	Requests                 int64  `json:"requests"`
+}
+
+// CostDayPage is one page of the manage-only operator cost attribution report.
+type CostDayPage struct {
+	Items      []CostDay `json:"items"`
+	HasMore    bool      `json:"has_more"`
+	NextCursor string    `json:"next_cursor,omitempty"`
 }

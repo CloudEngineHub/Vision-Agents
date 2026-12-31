@@ -234,11 +234,20 @@ func (s *Session) reserve(ctx context.Context, params llm.ResponseParams, unfund
 // errClosed is what a session answers once it has been closed.
 var errClosed = errors.New("llmrouter: session is closed")
 
-// candidateKey identifies one provider instance tried for a response so multi-hop stream
-// failover skips models and key types that already failed.
+// candidateKey identifies one provider binding instance tried for a response so multi-hop
+// stream failover skips exact models, bindings and key types that already failed.
 type candidateKey struct {
-	name string
-	byok bool
+	name      string
+	bindingID string
+	byok      bool
+}
+
+func candidateKeyOf(cfg routing.ProviderConfig) candidateKey {
+	return candidateKey{
+		name:      cfg.Name(),
+		bindingID: cfg.Binding.ID,
+		byok:      cfg.BYOK,
+	}
 }
 
 // Session is a live model attached to one customer. It hands out the provider's streams
@@ -792,7 +801,7 @@ func (s *Session) Create(ctx context.Context, params llm.ResponseParams) (*llm.S
 	// design, which is not the router's own time.
 	routing.ObserveLLMStage(s.config, routing.StageRouter, time.Since(enteredAt))
 	tried := map[candidateKey]struct{}{
-		{name: s.config.Name(), byok: s.config.BYOK}: {},
+		candidateKeyOf(s.config): {},
 	}
 	passedOver := s.passesOver(params)
 	if passedOver {

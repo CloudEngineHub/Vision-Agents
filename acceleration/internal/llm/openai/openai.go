@@ -176,6 +176,13 @@ type Options struct {
 	// SafetyIdentifier is sent as every response's safety_identifier, so OpenAI can block one
 	// end user rather than the whole organization. Empty sends none.
 	SafetyIdentifier string
+	// Store sets OpenAI Responses `store` when non-nil; nil defaults to false.
+	Store *bool
+	// Background sets OpenAI Responses `background` when non-nil.
+	Background *bool
+	// DisableEnvFallback refuses falling back to ambient OPENAI_API_KEY when APIKey is empty
+	// (enforced for explicit provider-account bindings).
+	DisableEnvFallback bool
 	// Timeout bounds one response.
 	Timeout    time.Duration
 	HTTPClient option.HTTPClient
@@ -197,11 +204,20 @@ type LLM struct {
 	closed   bool
 }
 
-// New builds the provider, reading the API key from the environment when it is not given.
+// New builds the provider, reading the API key from the environment when it is not given
+// unless DisableEnvFallback is set.
 func New(options Options) (*LLM, error) {
 	// Pinned, because a cached prompt prefix is only read back within the organisation that
 	// wrote it, and a pool can hold keys from more than one.
-	keys := keypool.FromEnv(options.APIKey, apiKeyEnvVar).Pin()
+	var keys *keypool.Pool
+	if options.DisableEnvFallback {
+		if strings.TrimSpace(options.APIKey) == "" {
+			return nil, stack.Wrap(errors.New("openai: explicit account API key is required"))
+		}
+		keys = keypool.FromEnv(options.APIKey, "").Pin()
+	} else {
+		keys = keypool.FromEnv(options.APIKey, apiKeyEnvVar).Pin()
+	}
 	if keys.Len() == 0 {
 		return nil, stack.Wrap(errors.New("openai: " + apiKeyEnvVar + " is required"))
 	}
@@ -596,8 +612,16 @@ func (l *LLM) params(request llm.ResponseParams) responses.ResponseNewParams {
 		}
 	}
 	// Nothing continues from a response, and with store left out OpenAI keeps it as
-	// application state for at least 30 days.
-	params.Store = param.NewOpt(false)
+	// application state for at least 30 days. Honor explicit account controls when set,
+	// defaulting to store=false.
+	storeVal := false
+	if l.options.Store != nil {
+		storeVal = *l.options.Store
+	}
+	params.Store = param.NewOpt(storeVal)
+	if l.options.Background != nil {
+		params.Background = param.NewOpt(*l.options.Background)
+	}
 	// PromptCacheKey is intentionally omitted for OpenAI: automatic prefix caching hashes the
 	// prompt prefix across the serving pool, whereas a shared prompt_cache_key pins all
 	// sessions of an agent to a single shard and introduces severe queuing spikes under load.

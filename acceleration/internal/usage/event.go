@@ -83,9 +83,21 @@ type Event struct {
 	// Region and BYOK are the priced item's, named whether or not an entry priced it: where
 	// the work ran, such as us or eu, and whether on the customer's own key. Empty and false
 	// on events from a producer that names neither.
-	Region    string            `json:"region,omitempty"`
-	BYOK      bool              `json:"byok,omitempty"`
-	Billable  bool              `json:"billable"`
+	Region string `json:"region,omitempty"`
+	BYOK   bool   `json:"byok,omitempty"`
+	// Internal provider binding and cost-card attribution for finance/margin reconciliation.
+	// Optional and never exposed to customers.
+	BindingID         string `json:"binding_id,omitempty"`
+	BindingRevision   string `json:"binding_revision,omitempty"`
+	Processor         string `json:"processor,omitempty"`
+	InvoiceAccountRef string `json:"invoice_account_ref,omitempty"`
+	CostCard          string `json:"cost_card,omitempty"`
+	CostVersion       string `json:"cost_version,omitempty"`
+	CostRegion        string `json:"cost_region,omitempty"`
+	Operation         string `json:"operation,omitempty"`
+	LogicalWorkID     string `json:"logical_work_id,omitempty"`
+	AttemptID         string `json:"attempt_id,omitempty"`
+	Billable          bool   `json:"billable"`
 	Success   bool              `json:"success"`
 	ErrorCode string            `json:"error_code,omitempty"`
 	Tags      map[string]string `json:"tags,omitempty"`

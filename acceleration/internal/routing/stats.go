@@ -72,10 +72,12 @@ type Stat struct {
 	// it is written once. Zero gives the row an id of its own.
 	UsageID     uuid.UUID
 	StartedAt   time.Time
-	OperationID string
-	Purpose     string
-	TurnID      string
-	DurationMs  float64
+	OperationID   string
+	Purpose       string
+	TurnID        string
+	LogicalWorkID string
+	AttemptID     string
+	DurationMs    float64
 	Usage
 	// InputParts is what an LLM's prompt was made of. Zero for every other modality.
 	InputParts store.InputParts
@@ -259,9 +261,10 @@ const ErrorKeyRefused = errcode.KeyRefused
 // off the request path. A conversation must never wait on a database, so recording only
 // queues.
 type Recorder struct {
-	modality Modality
-	pricer   pricing.Pricer
-	logger   *slog.Logger
+	modality   Modality
+	pricer     pricing.Pricer
+	costPricer pricing.CostPricer
+	logger     *slog.Logger
 	// gate is where the tags a customer's policies lay over every row come from. Nil lays
 	// none.
 	gate Gate
@@ -309,11 +312,20 @@ func newRecorder(modality Modality, pgStore *store.Store, liveClient *live.Clien
 	return r
 }
 
+// SetCostPricer attaches the private operator CostPricer used to price vendor cost on
+// bindings that name a cost_card, independently of customer sell prices.
+func (r *Recorder) SetCostPricer(costPricer pricing.CostPricer) {
+	if r == nil {
+		return
+	}
+	r.costPricer = costPricer
+}
+
 // For is a recorder of another modality writing through this one's writer, gate and prices,
 // for work one session does in a modality of its own, such as the text model a voice session
 // hands its reasoning to. Closing it leaves the writer open.
 func (r *Recorder) For(modality Modality) *Recorder {
-	return &Recorder{modality: modality, pricer: r.pricer, logger: r.logger, gate: r.gate, writer: r.writer}
+	return &Recorder{modality: modality, pricer: r.pricer, costPricer: r.costPricer, logger: r.logger, gate: r.gate, writer: r.writer}
 }
 
 // Quote is what that usage of the provider costs, priced as Record prices a row.
@@ -460,9 +472,48 @@ func (r *Recorder) price(config ProviderConfig, entry Stat) (store.Request, pric
 	if entry.CostMicros != 0 {
 		pricedBy = quoteBesideQuoted
 	}
-	priced := pricedBy(r.pricer, r.modality, config, entry.Attributes, request.Quantities())
+	quantities := request.Quantities()
+	priced := pricedBy(r.pricer, r.modality, config, entry.Attributes, quantities)
 	request.CostMicros, request.OutputCostMicros, request.Billable = priced.CostMicros, priced.OutputCostMicros, priced.Billable
 	request.BaseCostMicros, request.PriceVersion, request.SKU = priced.BaseCostMicros, priced.Version, priced.SKU
+
+	// Separate private operator cost-card pricing: never mutates customer sell CostMicros or
+	// SKU, keeps BYOK managed vendor cost at 0, and preserves actual vendor cost on absorbed
+	// free work (retries, hedges, abandoned turns) unless CostElsewhere is set.
+	if config.BYOK {
+		request.BaseCostMicros = 0
+		request.CostCard = ""
+		request.CostVersion = ""
+		request.InvoiceAccountRef = ""
+		request.BindingID = ""
+		request.BindingRevision = ""
+	} else if config.Binding.CostCard != "" && r.costPricer != nil {
+		costItem := CostItemOf(r.modality, config, entry.Attributes)
+		costQuote := r.costPricer.QuoteCost(costItem, quantities)
+		switch {
+		case costQuote.Matched:
+			request.BaseCostMicros = costQuote.VendorCostMicros
+			request.CostVersion = costQuote.Version
+			countCostCardEvent(r.modality, "matched")
+		case costQuote.Withdrawn:
+			request.BaseCostMicros = 0
+			request.CostVersion = costQuote.Version
+			countCostCardEvent(r.modality, "withdrawn")
+			if r.logger != nil {
+				r.logger.Warn("cost card entry is withdrawn; vendor cost recorded as 0",
+					"modality", r.modality, "provider", config.Provider, "model", config.Model,
+					"cost_card", costItem.CostCard, "region", costItem.Region)
+			}
+		default:
+			countCostCardEvent(r.modality, "missing")
+			if r.logger != nil {
+				r.logger.Warn("cost card entry missing; falling back to reference vendor cost",
+					"modality", r.modality, "provider", config.Provider, "model", config.Model,
+					"cost_card", costItem.CostCard, "region", costItem.Region)
+			}
+		}
+	}
+
 	if entry.CostMicros != 0 {
 		// Quoted outright by the vendor, such as a number's monthly charge, which no price
 		// prices: it is resold at pricing.PriceFactorBps, and what the vendor charged is the
@@ -539,6 +590,15 @@ func row(modality Modality, config ProviderConfig, entry Stat) store.Request {
 		Model:             config.Model,
 		Region:            regionOf(config),
 		BYOK:              config.BYOK,
+		BindingID:         config.Binding.ID,
+		BindingRevision:   config.Binding.Revision,
+		Processor:         cmp.Or(config.Binding.Processor, config.Provider),
+		InvoiceAccountRef: config.Binding.InvoiceAccountRef,
+		CostCard:          config.Binding.CostCard,
+		CostRegion:        cmp.Or(config.Binding.CostRegion, regionOf(config)),
+		Operation:         config.Binding.Operation,
+		LogicalWorkID:     entry.LogicalWorkID,
+		AttemptID:         entry.AttemptID,
 		StartedAt:         entry.StartedAt,
 		OperationID:       entry.OperationID,
 		Purpose:           entry.Purpose,
@@ -551,14 +611,16 @@ func row(modality Modality, config ProviderConfig, entry Stat) store.Request {
 		InputParts:        entry.InputParts,
 		Images:            entry.Images,
 		Meters:            entry.meters(),
-		Attributes:        entry.Attributes,
+		Attributes:        pricingAttributes(config, entry.Attributes),
 		Success:           entry.Success,
 		ErrorCode:         entry.ErrorCode,
 		ErrorMessage:      store.SafeLogText(entry.ErrorMessage),
 	}
 	if entry.CallerKind != "" {
 		// A copy: the stat's map may be shared with whatever recorded it.
-		request.Attributes = maps.Clone(entry.Attributes)
+		if len(config.Binding.PriceAttributes) == 0 {
+			request.Attributes = maps.Clone(entry.Attributes)
+		}
 		if request.Attributes == nil {
 			request.Attributes = map[string]string{}
 		}

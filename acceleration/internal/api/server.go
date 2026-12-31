@@ -1967,17 +1967,33 @@ func (s *Server) listProviders(ctx context.Context, request *listProvidersReques
 	shares := s.popularity.shares(ctx, string(request.Modality))
 	regionsByModel := modelRegions(candidates)
 	providers := make([]Provider, 0, len(candidates))
+	type publicKey struct{ name, region string }
+	indexByKey := make(map[publicKey]int, len(candidates))
 	for _, candidate := range candidates {
 		name := candidate.Config.Name()
+		region := cmp.Or(candidate.Config.Region, pricing.DefaultRegion)
+		key := publicKey{name: name, region: region}
+		// Keep one public discovery row per logical model and region, independent of how many
+		// internal serving profiles back it. Account and binding IDs are never exposed.
+		if idx, seen := indexByKey[key]; seen {
+			if candidate.Config.BAA && !candidate.Config.Binding.Revoked {
+				providers[idx].Hipaa = true
+			}
+			if candidate.Health.Available && !providers[idx].Health.Available {
+				providers[idx].Health = providerHealth(candidate.Health)
+			}
+			continue
+		}
 		share := shares[name]
+		indexByKey[key] = len(providers)
 		providers = append(providers, Provider{
 			Provider:    candidate.Config.Provider,
 			Model:       candidate.Config.Model,
 			Description: &candidate.Config.Description,
-			Hipaa:       candidate.Config.BAA,
+			Hipaa:       candidate.Config.BAA && !candidate.Config.Binding.Revoked,
 			Languages:   candidate.Config.Languages,
 			Realtime:    candidate.Config.Realtime,
-			Region:      cmp.Or(candidate.Config.Region, pricing.DefaultRegion),
+			Region:      region,
 			Regions:     regionsByModel[name],
 			Supports:    supportedTerms(candidate.Config.Terms),
 			Tier:        toTier(candidate.Config),

@@ -185,3 +185,92 @@ func dayRange(from, to time.Time) (start, end time.Time) {
 	_, end = usage.Window(usage.Daily, to)
 	return start, end
 }
+
+// CostDayKey is what a cost day groups events by. Days are UTC dates, at midnight UTC.
+type CostDayKey struct {
+	Day               time.Time `bun:"day" json:"d"`
+	Processor         string    `bun:"processor" json:"pr"`
+	InvoiceAccountRef string    `bun:"invoice_account_ref" json:"ia"`
+	CostCard          string    `bun:"cost_card" json:"cc"`
+	CostRegion        string    `bun:"cost_region" json:"cr"`
+	BindingID         string    `bun:"binding_id" json:"bi"`
+	Meter             string    `bun:"meter" json:"mt"`
+	Provider          string    `bun:"provider" json:"p"`
+	Model             string    `bun:"model" json:"m"`
+	BYOK              bool      `bun:"byok" json:"b"`
+}
+
+// CostDay is the operator cost and margin reconciliation total of one CostDayKey.
+type CostDay struct {
+	CostDayKey
+	ChargedMicros            int64 `bun:"charged_micros"`
+	VendorCostMicros         int64 `bun:"vendor_cost_micros"`
+	AbsorbedVendorCostMicros int64 `bun:"absorbed_vendor_cost_micros"`
+	InputTokens              int64 `bun:"input_tokens"`
+	CachedInputTokens        int64 `bun:"cached_input_tokens"`
+	CacheWriteInputTokens    int64 `bun:"cache_write_input_tokens"`
+	OutputTokens             int64 `bun:"output_tokens"`
+	AudioMs                  int64 `bun:"audio_ms"`
+	Characters               int64 `bun:"characters"`
+	Requests                 int64 `bun:"requests"`
+}
+
+// Contract returns the day as the usage.CostDay that the manage API sends.
+func (d CostDay) Contract() usage.CostDay {
+	return usage.CostDay{
+		Day: d.Day.UTC().Format(time.DateOnly), Processor: d.Processor, InvoiceAccountRef: d.InvoiceAccountRef,
+		CostCard: d.CostCard, CostRegion: d.CostRegion, BindingID: d.BindingID,
+		Meter: d.Meter, Provider: d.Provider, Model: d.Model, BYOK: d.BYOK,
+		ChargedMicros: d.ChargedMicros, VendorCostMicros: d.VendorCostMicros, AbsorbedVendorCostMicros: d.AbsorbedVendorCostMicros,
+		InputTokens: d.InputTokens, CachedInputTokens: d.CachedInputTokens, CacheWriteInputTokens: d.CacheWriteInputTokens,
+		OutputTokens: d.OutputTokens, AudioMs: d.AudioMs, Characters: d.Characters, Requests: d.Requests,
+	}
+}
+
+// CostDayFilter picks operator cost attribution days. From and To are UTC days, both included.
+type CostDayFilter struct {
+	From, To time.Time
+	After    *CostDayKey
+	Limit    int
+}
+
+const (
+	costDayColumns = "processor, invoice_account_ref, cost_card, cost_region, binding_id, meter, provider, model, byok"
+	costDayKey     = usageDay + ", " + costDayColumns
+)
+
+// CostDays returns the operator cost attribution days the filter picks, in full composite
+// key order, at most Limit of them. It also returns true when more rows follow.
+func (l *Ledger) CostDays(ctx context.Context, filter CostDayFilter) ([]CostDay, bool, error) {
+	var rows []CostDay
+	if err := l.costDaysQuery(filter).Scan(ctx, &rows); err != nil {
+		return nil, false, fmt.Errorf("ledger: cost days: %w", err)
+	}
+	more := len(rows) > filter.Limit
+	return rows[:min(len(rows), filter.Limit)], more, nil
+}
+
+func (l *Ledger) costDaysQuery(filter CostDayFilter) *bun.SelectQuery {
+	start, end := dayRange(filter.From, filter.To)
+	query := l.db.NewSelect().Model((*UsageEvent)(nil)).
+		ColumnExpr(usageDay+asDay+costDayColumns).
+		ColumnExpr("(SUM(cost_micros) FILTER (WHERE billable))::bigint AS charged_micros").
+		ColumnExpr("SUM(base_cost_micros)::bigint AS vendor_cost_micros").
+		ColumnExpr("(SUM(base_cost_micros) FILTER (WHERE NOT billable))::bigint AS absorbed_vendor_cost_micros").
+		ColumnExpr("SUM((quantities->>'input_tokens')::bigint)::bigint AS input_tokens").
+		ColumnExpr("SUM((quantities->>'cached_input_tokens')::bigint)::bigint AS cached_input_tokens").
+		ColumnExpr("(COALESCE(SUM((quantities->>'cache_write_input_tokens')::bigint), 0) + COALESCE(SUM((quantities->>'cache_write_1h_input_tokens')::bigint), 0))::bigint AS cache_write_input_tokens").
+		ColumnExpr("SUM((quantities->>'output_tokens')::bigint)::bigint AS output_tokens").
+		ColumnExpr("SUM((quantities->>'audio_ms')::bigint)::bigint AS audio_ms").
+		ColumnExpr("SUM((quantities->>'characters')::bigint)::bigint AS characters").
+		ColumnExpr("count(*) AS requests").
+		Where("occurred_at >= ? AND occurred_at < ?", start, end)
+	if after := filter.After; after != nil {
+		query = query.Where("occurred_at >= ?", afterStart(after.Day))
+		query = query.Where("("+costDayKey+") > (?::date, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			after.Day.UTC().Format(time.DateOnly),
+			after.Processor, after.InvoiceAccountRef, after.CostCard, after.CostRegion, after.BindingID,
+			after.Meter, after.Provider, after.Model, after.BYOK)
+	}
+	return query.GroupExpr(costDayKey).OrderExpr(costDayKey).Limit(filter.Limit + 1)
+}

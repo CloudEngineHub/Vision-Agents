@@ -99,21 +99,21 @@ func DefaultRegistry() *Registry {
 			options.LanguageHints = spec.LanguageHints
 		}
 		return deepgram.New(options)
-	}, instanced...)
+	}, append(instanced, routing.OverrideControls)...)
 
 	registry.Register(gemini.ProviderName, func(spec routing.Spec) (stt.STT, error) {
 		return gemini.New(geminiOptions(spec))
 	})
 
 	registry.Register(vertex.ProviderName, func(spec routing.Spec) (stt.STT, error) {
-		endpoint, err := vertex.New(spec.BaseURL)
+		endpoint, err := vertex.NewWithProject(spec.BaseURL, spec.ProjectID)
 		if err != nil {
 			return nil, err
 		}
 		options := geminiOptions(spec)
 		options.Vertex = endpoint
 		return gemini.New(options)
-	}, routing.OverrideBaseURL)
+	}, routing.OverrideBaseURL, routing.OverrideProjectID)
 
 	registry.Register(parakeet.ProviderName, func(spec routing.Spec) (stt.STT, error) {
 		return parakeet.New(parakeet.Options{Model: spec.Model, Logger: spec.Logger})
@@ -450,8 +450,17 @@ type fishSettings struct {
 // refuses training, names any retention, or requires HIPAA sends it. The declaration in
 // router.yaml is what promises the request carries it.
 func optsOut(spec routing.Spec) bool {
+	if spec.Controls.MIPOptOut != nil && *spec.Controls.MIPOptOut {
+		return true
+	}
 	allowed := spec.DataPolicy.AllowTraining
-	return allowed != nil && !*allowed || spec.DataPolicy.Retention != "" || spec.DataPolicy.NeedsBAA()
+	if allowed != nil && !*allowed || spec.DataPolicy.Retention != "" || spec.DataPolicy.NeedsBAA() {
+		return true
+	}
+	if spec.Controls.MIPOptOut != nil {
+		return *spec.Controls.MIPOptOut
+	}
+	return false
 }
 
 // fluxEagerThreshold is Deepgram's suggested starting point for eager_eot_threshold.

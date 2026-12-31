@@ -145,8 +145,9 @@ type Config struct {
 	Twilio      Twilio      `koanf:"twilio"`
 	Usage       Usage       `koanf:"usage"`
 	Knowledge   Knowledge   `koanf:"knowledge"`
-	Limits      Limits      `koanf:"limits"`
-	Permissions Permissions `koanf:"permissions"`
+	Limits           Limits           `koanf:"limits"`
+	Permissions      Permissions      `koanf:"permissions"`
+	ProviderAccounts ProviderAccounts `koanf:"provider_accounts"`
 	// Async configures background task queueing, in-process or standalone worker pools,
 	// queue selection, concurrency, and periodic scheduling.
 	Async Async `koanf:"async"`
@@ -226,6 +227,19 @@ type LimitsMode string
 
 // PermissionsMode says whether the router refuses end-user devices that lack a permission.
 type PermissionsMode string
+
+// ProviderAccountsMode controls rollout of profile-backed provider account routing.
+type ProviderAccountsMode string
+
+const (
+	// ProviderAccountsLegacy keeps pre-profile selection active.
+	ProviderAccountsLegacy ProviderAccountsMode = "legacy"
+	// ProviderAccountsShadow compares profile-backed selection against legacy without
+	// sending a second upstream call or writing a second usage event.
+	ProviderAccountsShadow ProviderAccountsMode = "shadow"
+	// ProviderAccountsEnforce routes matching traffic through the compiled account bindings.
+	ProviderAccountsEnforce ProviderAccountsMode = "enforce"
+)
 
 const (
 	// PermissionsEnforce refuses them.
@@ -321,6 +335,23 @@ type Permissions struct {
 	// EnforceApps are the apps the router runs in enforce when Mode is shadow, so enforce can be
 	// turned on one app at a time. Mode off checks none of them.
 	EnforceApps []string `koanf:"enforce_apps"`
+}
+
+// ProviderAccounts configures the private per-deployment account and serving profile overlay.
+type ProviderAccounts struct {
+	// File is the path to provider-accounts.yaml. Mutually exclusive with YAML.
+	File string `koanf:"file"`
+	// YAML carries the inline provider-accounts.yaml document (ROUTER_PROVIDER_ACCOUNTS_YAML).
+	// Mutually exclusive with File.
+	YAML string `koanf:"yaml"`
+	// Mode is legacy (default), shadow or enforce.
+	Mode ProviderAccountsMode `koanf:"mode"`
+	// EnforceApps limits enforcement to specific app IDs when non-empty.
+	EnforceApps []string `koanf:"enforce_apps"`
+	// EnforceRegions limits enforcement to specific routing regions when non-empty.
+	EnforceRegions []string `koanf:"enforce_regions"`
+	// EnforceOperations limits enforcement to specific profile operations when non-empty.
+	EnforceOperations []string `koanf:"enforce_operations"`
 }
 
 // Limits is what the router does about an organization's money before its work: a suspension,
@@ -895,6 +926,13 @@ var variables = map[string]string{
 	"limits.mode":              "ROUTER_LIMITS_MODE",
 	"permissions.mode":         "ROUTER_PERMISSIONS_MODE",
 	"permissions.enforce_apps": "ROUTER_PERMISSIONS_ENFORCE_APPS",
+
+	"provider_accounts.file":               "ROUTER_PROVIDER_ACCOUNTS_FILE",
+	"provider_accounts.yaml":               "ROUTER_PROVIDER_ACCOUNTS_YAML",
+	"provider_accounts.mode":               "ROUTER_PROVIDER_ACCOUNTS_MODE",
+	"provider_accounts.enforce_apps":       "ROUTER_PROVIDER_ACCOUNTS_ENFORCE_APPS",
+	"provider_accounts.enforce_regions":    "ROUTER_PROVIDER_ACCOUNTS_ENFORCE_REGIONS",
+	"provider_accounts.enforce_operations": "ROUTER_PROVIDER_ACCOUNTS_ENFORCE_OPERATIONS",
 	"limits.slack_token":       "ROUTER_LIMITS_SLACK_TOKEN",
 	"limits.slack_channel":     "ROUTER_LIMITS_SLACK_CHANNEL",
 	"limits.app_url":           "ROUTER_LIMITS_APP_URL",
@@ -934,7 +972,10 @@ var lists = map[string]bool{
 	"chat.bridge_peers":        true,
 	"shards":                   true,
 	"async.worker.queues":      true,
-	"permissions.enforce_apps": true,
+	"permissions.enforce_apps":             true,
+	"provider_accounts.enforce_apps":       true,
+	"provider_accounts.enforce_regions":    true,
+	"provider_accounts.enforce_operations": true,
 
 	"limits.refusals_by_app_organizations": true,
 }
@@ -1011,8 +1052,9 @@ func Defaults() Config {
 			string(pricing.BytesWritten):  {USD: 2, Per: 1_000_000_000, Minimum: 10_000},
 			string(pricing.ByteHours):     {USD: 0.33, Per: 730_000_000_000},
 		}, MinChunk: ingest.DefaultLimits.MinChunk, MaxHeading: ingest.DefaultLimits.MaxHeading},
-		Limits:      Limits{Mode: LimitsEnforce},
-		Permissions: Permissions{Mode: PermissionsShadow},
+		Limits:           Limits{Mode: LimitsEnforce},
+		Permissions:      Permissions{Mode: PermissionsShadow},
+		ProviderAccounts: ProviderAccounts{Mode: ProviderAccountsLegacy},
 		Async: Async{
 			Backend: AsyncBackendAsynq,
 			Scope:   AsyncScopeBoth,
@@ -1122,6 +1164,9 @@ func Load(path string) (Config, string, error) {
 	}
 	if config.Limits.Mode == "" {
 		config.Limits.Mode = LimitsEnforce
+	}
+	if config.ProviderAccounts.Mode == "" {
+		config.ProviderAccounts.Mode = ProviderAccountsLegacy
 	}
 	// Every reader puts a path after it, so a trailing slash would make it "//v1/...".
 	config.RegionPublicURL = strings.TrimRight(config.RegionPublicURL, "/")
@@ -1449,6 +1494,23 @@ func (c Config) validate() error {
 	}
 	if err := checkIDs("permissions.enforce_apps", "app id", c.Permissions.EnforceApps); err != nil {
 		return err
+	}
+	switch c.ProviderAccounts.Mode {
+	case ProviderAccountsLegacy, ProviderAccountsShadow, ProviderAccountsEnforce:
+	default:
+		return fmt.Errorf("config: provider_accounts.mode (ROUTER_PROVIDER_ACCOUNTS_MODE) is %s, %s or %s, got %q",
+			ProviderAccountsLegacy, ProviderAccountsShadow, ProviderAccountsEnforce, c.ProviderAccounts.Mode)
+	}
+	if strings.TrimSpace(c.ProviderAccounts.File) != "" && strings.TrimSpace(c.ProviderAccounts.YAML) != "" {
+		return errors.New("config: provider_accounts.file (ROUTER_PROVIDER_ACCOUNTS_FILE) and provider_accounts.yaml (ROUTER_PROVIDER_ACCOUNTS_YAML) cannot both be set")
+	}
+	if err := checkIDs("provider_accounts.enforce_apps", "app id", c.ProviderAccounts.EnforceApps); err != nil {
+		return err
+	}
+	for _, region := range c.ProviderAccounts.EnforceRegions {
+		if !pricing.ValidRegion(region) {
+			return fmt.Errorf("config: provider_accounts.enforce_regions (ROUTER_PROVIDER_ACCOUNTS_ENFORCE_REGIONS) names invalid region %q", region)
+		}
 	}
 	if err := checkIDs("limits.refusals_by_app_organizations", "organization id", c.Limits.RefusalsByAppOrganizations); err != nil {
 		return err
@@ -1922,6 +1984,13 @@ func (c Config) export() error {
 		"limits.mode":              string(c.Limits.Mode),
 		"permissions.mode":         string(c.Permissions.Mode),
 		"permissions.enforce_apps": strings.Join(c.Permissions.EnforceApps, ","),
+
+		"provider_accounts.file":               c.ProviderAccounts.File,
+		"provider_accounts.yaml":               c.ProviderAccounts.YAML,
+		"provider_accounts.mode":               string(c.ProviderAccounts.Mode),
+		"provider_accounts.enforce_apps":       strings.Join(c.ProviderAccounts.EnforceApps, ","),
+		"provider_accounts.enforce_regions":    strings.Join(c.ProviderAccounts.EnforceRegions, ","),
+		"provider_accounts.enforce_operations": strings.Join(c.ProviderAccounts.EnforceOperations, ","),
 		"limits.slack_token":       c.Limits.SlackToken,
 		"limits.slack_channel":     c.Limits.SlackChannel,
 		"limits.app_url":           c.Limits.AppURL,

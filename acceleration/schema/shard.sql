@@ -409,15 +409,21 @@ TABLE recordings
 TABLE requests
     agent_id text
     api_key text NOT NULL DEFAULT ''::text
+    attempt_id text NOT NULL DEFAULT ''::text
     attributes jsonb NOT NULL DEFAULT '{}'::jsonb
     audio_ms bigint NOT NULL DEFAULT 0
     base_cost_micros bigint NOT NULL DEFAULT 0
     billable boolean NOT NULL DEFAULT true
+    binding_id text NOT NULL DEFAULT ''::text
+    binding_revision text NOT NULL DEFAULT ''::text
     byok boolean NOT NULL DEFAULT false
     cached_input_tokens bigint NOT NULL DEFAULT 0
     call_id text
     characters bigint NOT NULL DEFAULT 0
+    cost_card text NOT NULL DEFAULT ''::text
     cost_micros bigint NOT NULL DEFAULT 0
+    cost_region text NOT NULL DEFAULT ''::text
+    cost_version text NOT NULL DEFAULT ''::text
     customer_id text NOT NULL
     duration_ms double precision
     error_code text
@@ -431,17 +437,21 @@ TABLE requests
     input_tool_definition_tokens bigint NOT NULL DEFAULT 0
     input_tool_use_tokens bigint NOT NULL DEFAULT 0
     input_video_tokens bigint NOT NULL DEFAULT 0
+    invoice_account_ref text NOT NULL DEFAULT ''::text
     latency_ms double precision
     limit_grants bigint[] NOT NULL DEFAULT '{}'::bigint[]
+    logical_work_id text NOT NULL DEFAULT ''::text
     meters jsonb NOT NULL DEFAULT '{}'::jsonb
     modality text NOT NULL
     model text NOT NULL
+    operation text NOT NULL DEFAULT ''::text
     operation_id text
     organization_id text NOT NULL DEFAULT ''::text
     organization_tier text NOT NULL DEFAULT ''::text
     output_cost_micros bigint NOT NULL DEFAULT 0
     output_tokens bigint NOT NULL DEFAULT 0
     price_version text NOT NULL DEFAULT ''::text
+    processor text NOT NULL DEFAULT ''::text
     provider text NOT NULL
     purpose text
     region text NOT NULL DEFAULT ''::text

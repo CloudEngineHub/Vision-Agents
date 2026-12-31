@@ -24,6 +24,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge/ingest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/metered"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -178,6 +179,14 @@ func (b *base) Stored(context.Context, string) (knowledge.Billed, error) {
 }
 
 func (b *base) MinimumQueried() int64 { return 0 }
+
+// healthData is the policy of an app that sets hipaa.
+type healthData struct{}
+
+func (healthData) DataPolicy(context.Context, string) (options.DataPolicy, error) {
+	yes := true
+	return options.DataPolicy{HIPAA: &yes}, nil
+}
 
 func (b *base) Provider() string { return "kept" }
 
@@ -522,6 +531,45 @@ func (s *URLsSuite) TestAPageOfACustomerWhoMayNotPayIsNeverRead() {
 	s.Equal("the organization has no credit left", page.Error)
 	s.Equal(errcode.InsufficientCredits, page.ErrorCode, "the customer adds credit")
 	s.Zero(s.readsMade(), "a read nobody can be billed for is never made")
+	s.Empty(s.base.ids())
+}
+
+func (s *URLsSuite) TestAPageOfAnAppWhoseWorkNeedsABAAIsNeverRead() {
+	s.Require().NoError(s.service.Close())
+	base := metered.NewKnowledge(s.base, s.recorder, nil).WithBAAs(metered.BAAs{Policies: healthData{}})
+	service, err := New(Options{Store: s.store, Redis: s.redis, Queue: s.queuePrefix, Reader: s.reader, PublicURL: exampleOrPublic,
+		Knowledge: base, Limits: ingest.DefaultLimits, CheckInterval: 10 * time.Millisecond})
+	s.Require().NoError(err)
+	s.service = service
+	s.Require().NoError(service.Start())
+
+	page := s.added(Subscription{Namespace: "docs", URL: "https://example.com/pricing"})
+
+	s.Equal(store.KnowledgeURLFailed, page.State)
+	s.Contains(page.Error, "a knowledge base is not available with hipaa", "the customer's own to fix")
+	s.Equal(errcode.InvalidRequest, page.ErrorCode)
+	s.Zero(s.readsMade())
+	s.Empty(s.base.ids())
+}
+
+func (s *URLsSuite) TestAPageOfAnAppWhoseWorkNeedsABAAIsNeverReadEvenWhenKnowledgeStoreHasABAA() {
+	s.Require().NoError(s.service.Close())
+	base := metered.NewKnowledge(s.base, s.recorder, nil).WithBAAs(metered.BAAs{
+		Signed:   routing.BAAs{s.base.Provider()},
+		Policies: healthData{},
+	})
+	service, err := New(Options{Store: s.store, Redis: s.redis, Queue: s.queuePrefix, Reader: s.reader, PublicURL: exampleOrPublic,
+		Knowledge: base, Limits: ingest.DefaultLimits, CheckInterval: 10 * time.Millisecond})
+	s.Require().NoError(err)
+	s.service = service
+	s.Require().NoError(service.Start())
+
+	page := s.added(Subscription{Namespace: "docs", URL: "https://example.com/pricing"})
+
+	s.Equal(store.KnowledgeURLFailed, page.State)
+	s.Contains(page.Error, "reading web pages into a knowledge base is not available with hipaa")
+	s.Equal(errcode.InvalidRequest, page.ErrorCode)
+	s.Zero(s.readsMade())
 	s.Empty(s.base.ids())
 }
 

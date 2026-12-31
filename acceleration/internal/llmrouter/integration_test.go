@@ -156,7 +156,7 @@ func (s *LLMRouterIntegrationSuite) ask(session *Session, params llm.ResponsePar
 func (s *LLMRouterIntegrationSuite) TestFailoverSkipsTheBrokenProviderAndRecordsWhy() {
 	router := s.newRouter()
 
-	session, err := router.Start(s.ctx, Request{CustomerID: s.customerID, Target: "llm-fast"})
+	session, err := router.Start(s.ctx, testRequest(s.customerID, "llm-fast"))
 	s.Require().NoError(err, "the second candidate should serve the request")
 	s.Equal(s.working, session.Provider())
 	s.Require().NoError(session.Close())
@@ -185,10 +185,7 @@ func (s *LLMRouterIntegrationSuite) TestFailoverSkipsTheBrokenProviderAndRecords
 func (s *LLMRouterIntegrationSuite) TestCompletedTurnsAreRecordedWithTheirTokens() {
 	router := s.newRouter()
 
-	session, err := router.Start(s.ctx, Request{
-		CustomerID: s.customerID,
-		Target:     s.working + "/" + flashModel,
-	})
+	session, err := router.Start(s.ctx, testRequest(s.customerID, s.working+"/"+flashModel))
 	s.Require().NoError(err)
 
 	complete := s.ask(session, llm.ResponseParams{
@@ -254,10 +251,7 @@ func (s *LLMRouterIntegrationSuite) TestCompletedTurnsAreRecordedWithTheirTokens
 func (s *LLMRouterIntegrationSuite) TestOneSessionAnswersManyTurns() {
 	router := s.newRouter()
 
-	session, err := router.Start(s.ctx, Request{
-		CustomerID: s.customerID,
-		Target:     s.working + "/" + flashModel,
-	})
+	session, err := router.Start(s.ctx, testRequest(s.customerID, s.working+"/"+flashModel))
 	s.Require().NoError(err)
 
 	for _, id := range []string{"c1", "c2", "c3"} {

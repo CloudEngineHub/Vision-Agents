@@ -88,7 +88,7 @@ func answeredFor(ctx context.Context, t *testing.T, router *Router, customerID s
 
 // answeredIn is answeredFor for work done in region.
 func answeredIn(ctx context.Context, t *testing.T, router *Router, customerID, region string) llm.Response {
-	session, err := router.Start(ctx, Request{CustomerID: customerID, Region: region, Target: router.Config().Providers[0].Name()})
+	session, err := router.Start(ctx, testRegionalRequest(customerID, region, router.Config().Providers[0].Name()))
 	require.NoError(t, err)
 	defer session.Close()
 	stream, err := session.Create(ctx, llm.ResponseParams{Input: []llm.Message{{Role: llm.User, Content: "hello"}}})

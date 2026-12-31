@@ -122,7 +122,7 @@ func (s *HarnessChargeSuite) session(provider *stubLLM, owner routing.Caller) *l
 	})
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
-	session, err := router.Start(s.ctx, llmrouter.Request{CustomerID: "acme", Caller: owner, Target: "en-low-latency"})
+	session, err := router.Start(s.ctx, testLLMRequest("acme", "en-low-latency").WithCaller(owner))
 	s.Require().NoError(err)
 	return session
 }

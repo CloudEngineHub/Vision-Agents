@@ -119,7 +119,7 @@ func newHedgeRig(t *testing.T, hedges Options, candidates ...string) *rig {
 	config.Aliases = map[string]routing.Alias{"voice": {Prefer: members[0], Only: members}}
 	router, err := New(Options{Config: config, Registry: registry, ReplyHedge: hedges.ReplyHedge, FlowHedge: hedges.FlowHedge})
 	require.NoError(t, err)
-	r.session, err = router.Start(context.Background(), Request{CustomerID: "acme", Target: "voice"})
+	r.session, err = router.Start(context.Background(), testRequest("acme", "voice"))
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		require.NoError(t, r.session.Close())

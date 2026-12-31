@@ -127,7 +127,7 @@ func (s *LLMRouterSuite) TestAModelWithoutItsKeyIsListedUnavailableAndNotCounted
 
 	// Asking for the unconfigured model directly must refuse naming the missing variable
 	// without blaming the vendor (ErrVendorsFailed).
-	_, err = router.Start(s.ctx, Request{CustomerID: "acme", Target: togetherModel})
+	_, err = router.Start(s.ctx, testRequest("acme", togetherModel))
 	s.Require().Error(err)
 	s.ErrorContains(err, "TOGETHER_API_KEY")
 	s.NotErrorIs(err, routing.ErrVendorsFailed, "a missing deployment key is not a vendor failure")

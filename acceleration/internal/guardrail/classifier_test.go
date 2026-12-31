@@ -379,3 +379,18 @@ func (s *ClassifierSuite) TestAClassifierThatRunsPastItsTimeoutFailsWithDeadline
 		require.ErrorIs(t, err, context.DeadlineExceeded)
 	})
 }
+
+func (s *ClassifierSuite) TestClassifierTargetMatchesRuntimeDefault() {
+	withGuardrail := routing.ModalityConfig{
+		Providers: []routing.ProviderConfig{{Provider: "stub", Model: "judge", Languages: []string{"en"}, Realtime: true}},
+		Aliases:   map[string]routing.Alias{DefaultClassifierTarget: {Only: []string{"stub/judge"}}},
+	}
+	withoutGuardrail := routing.ModalityConfig{
+		Providers: []routing.ProviderConfig{{Provider: "stub", Model: "judge", Languages: []string{"en"}, Realtime: true}},
+		Aliases:   map[string]routing.Alias{"classify-fast": {Only: []string{"stub/judge"}}},
+	}
+
+	s.Equal("stub/judge", ClassifierTarget(Policy{Target: "stub/judge"}, withGuardrail))
+	s.Equal(DefaultClassifierTarget, ClassifierTarget(Policy{}, withGuardrail))
+	s.Equal("classify-fast", ClassifierTarget(Policy{}, withoutGuardrail))
+}

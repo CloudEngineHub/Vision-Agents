@@ -44,7 +44,7 @@ func newChainRig(t *testing.T, hedge time.Duration, providers ...string) *rig {
 	}}
 	router, err := New(Options{Config: config, Registry: registry, Models: ownModels{}, ReplyHedge: hedge})
 	require.NoError(t, err)
-	r.session, err = router.Start(context.Background(), Request{CustomerID: "acme", Target: "custom/own", Providers: providers})
+	r.session, err = router.Start(context.Background(), testRequest("acme", "custom/own").WithProviders(providers))
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		require.NoError(t, r.session.Close())

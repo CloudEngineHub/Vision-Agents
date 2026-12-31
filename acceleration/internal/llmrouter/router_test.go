@@ -500,7 +500,7 @@ func (s *LLMRouterSuite) TestStartFailsWhenNoCandidateCanBeBuilt() {
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
 
-	_, err = router.Start(s.ctx, Request{CustomerID: "acme", Target: "llm-fast"})
+	_, err = router.Start(s.ctx, testRequest("acme", "llm-fast"))
 
 	s.Error(err)
 	s.ErrorContains(err, "llm-fast")
@@ -526,7 +526,7 @@ func (s *LLMRouterSuite) TestStartFailsOverToTheNextCandidate() {
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
 
-	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "llm-fast"})
+	session, err := router.Start(s.ctx, testRequest("acme", "llm-fast"))
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { session.Close() })
 
@@ -553,7 +553,7 @@ func (s *LLMRouterSuite) TestTheBuiltInOpusEntrySeesWhatItDeclares() {
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
 
-	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "anthropic/claude-opus-5-5", InputModalities: []string{llm.ModalityImage}})
+	session, err := router.Start(s.ctx, testRequest("acme", "anthropic/claude-opus-5-5").WithInputModalities([]string{llm.ModalityImage}))
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { session.Close() })
 	stream, err := session.Create(s.ctx, llm.ResponseParams{ID: "c1", Input: []llm.Message{{
@@ -590,7 +590,7 @@ func (s *LLMRouterSuite) TestTheBuiltInDeepSeekV41FlashEntrySeesWhatItDeclares()
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
 
-	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "deepseek/DeepSeek-V4.1-Flash-1214", InputModalities: []string{llm.ModalityImage}})
+	session, err := router.Start(s.ctx, testRequest("acme", "deepseek/DeepSeek-V4.1-Flash-1214").WithInputModalities([]string{llm.ModalityImage}))
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { session.Close() })
 	stream, err := session.Create(s.ctx, llm.ResponseParams{ID: "c1", Input: []llm.Message{{
@@ -631,10 +631,10 @@ func (s *LLMRouterSuite) TestDeepSeekV41FlashTakesNoImageThroughAShortcut() {
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
 
-	_, err = router.Start(s.ctx, Request{CustomerID: "acme", Target: "vlm", InputModalities: []string{llm.ModalityImage}})
+	_, err = router.Start(s.ctx, testRequest("acme", "vlm").WithInputModalities([]string{llm.ModalityImage}))
 	s.ErrorContains(err, `the target "vlm" has no model`, "an image shortcut does not reach it")
 
-	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "fast"})
+	session, err := router.Start(s.ctx, testRequest("acme", "fast"))
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { session.Close() })
 	s.False(session.Capabilities().Accepts(llm.ModalityImage), "reached through a shortcut, it is text-only")
@@ -655,7 +655,7 @@ func (s *LLMRouterSuite) TestDeepSeekV41FlashTakesNoImageThroughAShortcut() {
 	}, Registry: registry})
 	s.Require().NoError(err)
 	s.T().Cleanup(failing.Close)
-	session, err = failing.Start(s.ctx, Request{CustomerID: "acme", Target: "fast"})
+	session, err = failing.Start(s.ctx, testRequest("acme", "fast"))
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { session.Close() })
 	s.Equal("down", session.Provider())
@@ -685,7 +685,7 @@ func (s *LLMRouterSuite) TestClaudesCacheIsCountedAndPricedLikeAnyOtherCache() {
 	router, err := New(Options{Config: config[routing.LLM], Registry: registry})
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
-	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "anthropic/claude-opus-5-5"})
+	session, err := router.Start(s.ctx, testRequest("acme", "anthropic/claude-opus-5-5"))
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { session.Close() })
 
@@ -728,7 +728,7 @@ func (s *LLMRouterSuite) TestVisionFailoverRejectsContradictoryAdapterCapabiliti
 	router, err := New(Options{Config: config, Registry: registry})
 	s.Require().NoError(err)
 	defer router.Close()
-	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "vlm"})
+	session, err := router.Start(s.ctx, testRequest("acme", "vlm"))
 	s.Require().NoError(err)
 	defer session.Close()
 	s.Equal("vision", session.Provider())
@@ -761,7 +761,7 @@ func (s *LLMRouterSuite) TestDirectModelSendsConfiguredReasoningToProvider() {
 	})
 	s.Require().NoError(err)
 	defer router.Close()
-	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "deepseek/DeepSeek-V4-Pro-0813", LanguageHints: []string{"en"}})
+	session, err := router.Start(s.ctx, testRequest("acme", "deepseek/DeepSeek-V4-Pro-0813").WithLanguageHints([]string{"en"}))
 	s.Require().NoError(err)
 	defer session.Close()
 	stream, err := session.Create(s.T().Context(), llm.ResponseParams{Input: []llm.Message{{Role: llm.User, Content: "Hello"}}})

@@ -17,6 +17,8 @@ import (
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -31,7 +33,7 @@ const (
 	analysedCalls = 100
 	// analysisTarget is a quality tier rather than a fast one, as the review itself is:
 	// somebody is waiting, but for a judgement, not for a turn.
-	analysisTarget   = "multilingual-high-accuracy"
+	analysisTarget   = "llm-smart"
 	analysisTokens   = 3000
 	analysisDeadline = 2 * time.Minute
 	// maxCauses keeps the answer to what a person would act on. The instructions ask for
@@ -97,10 +99,11 @@ func (s *Server) analyzeReviews(ctx context.Context, request *analyzeReviewsRequ
 	if target == "" {
 		target = analysisTarget
 	}
-	session, err := s.streams.LLM.Start(ctx, llmrouter.Request{
-		CustomerID: customerID,
-		Target:     target,
-	})
+	llmRequest, err := s.reviewAnalysisRequest(ctx, customerID, calls, target)
+	if err != nil {
+		return nil, err
+	}
+	session, err := s.streams.LLM.Start(ctx, llmRequest)
 	if err != nil {
 		return nil, analysisFailed(ctx, err)
 	}
@@ -167,6 +170,85 @@ func (s *Server) analyzeReviews(ctx context.Context, request *analyzeReviewsRequ
 	return &analyzeReviewsResponse{Body: analysis}, nil
 }
 
+// reviewAnalysisRequest resolves the region and strictest data policy of the agent configs
+// behind calls, so an aggregate analysis never sends review text outside its agents' region or
+// to a vendor one of those agents forbids.
+func (s *Server) reviewAnalysisRequest(ctx context.Context, customerID string, calls []store.Call, target string) (llmrouter.Request, error) {
+	sessionIDs := uniqueSessionIDs(calls)
+	sessionConfigs, err := s.store.Sessions.ConfigIDs(ctx, customerID, sessionIDs)
+	if err != nil {
+		return llmrouter.Request{}, err
+	}
+	configIDs := uniqueMapValues(sessionConfigs)
+	configs, err := s.store.AgentConfigs.GetMany(ctx, customerID, configIDs)
+	if err != nil {
+		return llmrouter.Request{}, err
+	}
+	return buildReviewAnalysisRequest(customerID, calls, sessionConfigs, configs, target)
+}
+
+func buildReviewAnalysisRequest(
+	customerID string,
+	calls []store.Call,
+	sessionConfigs map[string]string,
+	configs map[string]store.AgentConfig,
+	target string,
+) (llmrouter.Request, error) {
+	var (
+		region string
+		policy options.DataPolicy
+	)
+	for _, call := range calls {
+		callRegion := pricing.DefaultRegion
+		if configID := sessionConfigs[call.SessionID]; configID != "" {
+			config, ok := configs[configID]
+			if !ok {
+				return llmrouter.Request{}, invalidRequest("an agent config behind these calls could not be found")
+			}
+			callRegion = cmp.Or(config.Region, pricing.DefaultRegion)
+			policy = policy.Stricter(config.LanguagePolicy())
+		}
+		if region == "" {
+			region = callRegion
+		} else if region != callRegion {
+			return llmrouter.Request{}, invalidRequest("calls in this range span more than one region")
+		}
+	}
+	return llmrouter.ForAgent(customerID, region, policy, target), nil
+}
+
+func uniqueSessionIDs(calls []store.Call) []string {
+	seen := make(map[string]struct{}, len(calls))
+	ids := make([]string, 0, len(calls))
+	for _, call := range calls {
+		if call.SessionID == "" {
+			continue
+		}
+		if _, ok := seen[call.SessionID]; ok {
+			continue
+		}
+		seen[call.SessionID] = struct{}{}
+		ids = append(ids, call.SessionID)
+	}
+	return ids
+}
+
+func uniqueMapValues(entries map[string]string) []string {
+	seen := make(map[string]struct{}, len(entries))
+	values := make([]string, 0, len(entries))
+	for _, value := range entries {
+		if value == "" {
+			continue
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		values = append(values, value)
+	}
+	return values
+}
+
 // analysisFailed is the answer to a model that did not analyse the reviews. A refusal of the
 // caller's target or money says why; any other failure names the vendor's URL and body, so it
 // is told without them and left for the request log.
@@ -226,7 +308,7 @@ type analyzeReviewsResponse struct {
 type AnalyzeReviewsRequest struct {
 	From   time.Time `json:"from" doc:"The start of the period. The analysis includes the calls that started at this time or later."`
 	To     time.Time `json:"to" doc:"The end of the period. The analysis includes only the calls that started before this time. It must be after from."`
-	Target *string   `json:"target,omitempty" doc:"The model of the analysis, as a provider/model or a shortcut. Defaults to multilingual-high-accuracy."`
+	Target *string   `json:"target,omitempty" doc:"The model of the analysis, as a provider/model or a shortcut. Defaults to llm-smart."`
 }
 
 // ReviewAnalysis is what caused the calls the agents handled badly.

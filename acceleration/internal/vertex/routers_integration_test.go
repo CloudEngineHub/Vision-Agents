@@ -57,7 +57,7 @@ func (s *RoutersIntegrationSuite) TestAHealthAgentsModelAnswersInItsRegion() {
 
 	for _, region := range []string{pricing.RegionUS, pricing.RegionEU} {
 		for _, target := range []string{"vertex/gemini-3.8-flash", "llm-fast", "llm-flow", "en-low-latency"} {
-			session, err := router.Start(s.ctx, llmrouter.Request{CustomerID: "acme", Region: region, Target: target})
+			session, err := router.Start(s.ctx, llmrouter.ForAgent("acme", region, options.DataPolicy{}, target))
 			s.Require().NoError(err, "%s in %s", target, region)
 			s.approved(session.Provider(), session.Model(), target, region)
 
@@ -186,5 +186,5 @@ func (s *RoutersIntegrationSuite) spoken(events <-chan tts.Event) int {
 // approved holds the vendor picked to the BAAs the configuration names.
 func (s *RoutersIntegrationSuite) approved(provider, model, target, region string) {
 	s.T().Logf("%s in %s: %s/%s", target, region, provider, model)
-	s.Contains([]string{"openai", vertex.ProviderName}, provider, "%s in %s", target, region)
+	s.Contains([]string{"openai", vertex.ProviderName, "deepgram"}, provider, "%s in %s", target, region)
 }

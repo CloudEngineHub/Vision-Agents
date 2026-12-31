@@ -267,9 +267,7 @@ func (s *GuardrailSimulationSuite) runOnce(policy, question, assertion string) (
 	}()
 	over.(*written).within = 2 * time.Second
 
-	persona, err := newCaller(s.ctx, s.llm, llmrouter.Request{
-		CustomerID: "customer-1", Target: "scripted/scripted-model",
-	}, "Ask: "+question)
+	persona, err := newCaller(s.ctx, s.llm, llmrouter.ForConfig(store.AgentConfig{CustomerID: "customer-1"}, "scripted/scripted-model"), "Ask: "+question)
 	s.Require().NoError(err)
 	defer func() { _ = persona.Close() }()
 
@@ -277,9 +275,7 @@ func (s *GuardrailSimulationSuite) runOnce(policy, question, assertion string) (
 	s.Require().NoError(err)
 	s.Equal(store.EndedComplete, why)
 
-	ruled, err := rule(s.ctx, s.llm, llmrouter.Request{
-		CustomerID: "customer-1", Target: "scripted/scripted-model",
-	}, "judge-guardrail", assertion, nil, transcript)
+	ruled, err := rule(s.ctx, s.llm, llmrouter.ForConfig(store.AgentConfig{CustomerID: "customer-1"}, "scripted/scripted-model"), "judge-guardrail", assertion, nil, transcript)
 	s.Require().NoError(err)
 	return transcript, ruled
 }

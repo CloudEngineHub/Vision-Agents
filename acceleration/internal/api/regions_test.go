@@ -569,6 +569,7 @@ func (s *RegionsSuite) TestTheProvidersListNamesEachInstancesRegion() {
 	for _, provider := range listed {
 		if provider.Provider+"/"+provider.Model == haiku {
 			regions = append(regions, provider.Region)
+			s.Equal([]string{pricing.RegionUS, pricing.RegionEU}, provider.Regions)
 		}
 	}
 	s.Equal([]string{pricing.RegionUS, pricing.RegionEU}, regions)

@@ -277,7 +277,7 @@ func (s *AgentSuite) joinSwappable() *swappable {
 		defer w.mu.Unlock()
 		w.speech = append(w.speech, opened)
 		return opened, nil
-	})
+	}, routing.OverrideBaseURL, routing.OverrideAPIKey)
 	conversing, err := stsrouter.New(stsrouter.Options{Config: config[routing.STS], Registry: models, Logger: logger})
 	s.Require().NoError(err)
 	s.T().Cleanup(conversing.Close)

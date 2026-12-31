@@ -45,7 +45,7 @@ func (s *SummarySuite) TestAModelThatThinksBeforeItSummarisesStillWritesTheWhole
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
 
-	written, err := (&Closer{llm: router}).ask(context.Background(), store.AgentConfig{},
+	written, err := (&Closer{llm: router}).ask(context.Background(), store.AgentConfig{CustomerID: "customer-1"},
 		store.ClosedEpisode{ID: "episode-thought-over", CustomerID: "customer-1"}, told{Source: "thread"})
 
 	s.Require().NoError(err)

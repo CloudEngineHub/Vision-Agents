@@ -6130,13 +6130,8 @@ func (a *Agent) openSubagent(target string) func(context.Context) (*llmrouter.Se
 		}
 	}
 	return func(ctx context.Context) (*llmrouter.Session, error) {
-		return a.options.LLM.Start(routing.WithAttribution(ctx, a.options.Attribution), llmrouter.Request{
-			CustomerID: a.options.CustomerID, Caller: a.options.Caller,
-			AgentID: a.options.AgentID, CallID: a.options.CallID, Region: a.options.Region,
-			Tags: a.options.Tags, Target: target,
-			LanguageHints: a.options.LanguageHints, InputModalities: modalities,
-			DataPolicy: a.options.LLMDataPolicy,
-		})
+		return a.options.LLM.Start(routing.WithAttribution(ctx, a.options.Attribution),
+			a.llmRequest(target).WithInputModalities(modalities))
 	}
 }
 

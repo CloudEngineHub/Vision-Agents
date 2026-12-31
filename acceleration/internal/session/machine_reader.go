@@ -14,7 +14,6 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/goroutine"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 )
@@ -281,15 +280,8 @@ func (r *machineReader) observe(event Event) {
 
 // readMachine asks a fast model who picked up, billed as the session's own models are.
 func (m *Manager) readMachine(ctx context.Context, spec Spec, said string) (string, error) {
-	session, err := m.options.LLM.Start(routing.WithAttribution(ctx, spec.Attribution), llmrouter.Request{
-		CustomerID: spec.CustomerID,
-		AgentID:    spec.AgentID,
-		CallID:     spec.CallID,
-		Region:     spec.Region,
-		Tags:       spec.Tags,
-		Target:     spec.controllerTarget(),
-		DataPolicy: spec.LLMDataPolicy,
-	})
+	session, err := m.options.LLM.Start(routing.WithAttribution(ctx, spec.Attributed()),
+		spec.llmRequest(spec.controllerTarget()))
 	if err != nil {
 		return "", err
 	}

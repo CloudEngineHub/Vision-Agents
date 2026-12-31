@@ -25,5 +25,10 @@ agent uses what no vendor with a signed business associate agreement provides, w
 Both fields are also on the create, update and patch of an agent config, and in its answer.
 `llm.data_policy` is new on a router config and on the start frame of the LLM socket.
 
-The `data_policy` of a router config, a direct call, and an app or organization policy takes
-`hipaa` too, since none of them has an agent.
+The `data_policy` of a router config, a direct call and an app policy takes `hipaa` too. An
+organization policy that sends it is refused.
+
+With `hipaa` in the app policy, every agent of the app has it: an answer says `hipaa: true` whatever
+the agent was saved with, and a create, update, patch or sync that sends `false` is a 400
+`validation_failed` on `hipaa`. So `hipaa` that is left out must stay out of the sync, not go as
+`false`.

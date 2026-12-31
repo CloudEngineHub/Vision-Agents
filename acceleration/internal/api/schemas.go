@@ -659,12 +659,14 @@ type Provider struct {
 	Benchmark   *ProviderBenchmark `json:"benchmark,omitempty"`
 	Description *string            `json:"description,omitempty" doc:"A short description of the model, for example its strengths and speed. It is empty if the deployment has no description for the model."`
 	Health      ProviderHealth     `json:"health"`
+	Hipaa       bool               `json:"hipaa" doc:"If true, this deployment has a signed business associate agreement (BAA) with the provider for this model."`
 	Languages   []string           `json:"languages" nullable:"false"`
 	Model       string             `json:"model" example:"eleven_flash_v2_5"`
 	Price       *ProviderPrice     `json:"price,omitempty"`
 	Provider    string             `json:"provider" example:"elevenlabs"`
 	Realtime    bool               `json:"realtime"`
 	Region      string             `json:"region" example:"us" doc:"The region where this instance of the model runs. Available regions: \"us\", \"eu\". A model that runs in more than one region has one item for each region. A request uses only the instances in the region of its agent or of its data policy. The default region is \"us\". All instances of a model have the same health."`
+	Regions     []string           `json:"regions" nullable:"false" example:"[\"us\",\"eu\"]" doc:"The regions where this model is available. Available regions: \"us\", \"eu\"."`
 	Supports    []string           `json:"supports,omitempty" nullable:"false" example:"[\"keyterms\",\"diarize\"]" doc:"The options that the model supports, for example \"keyterms\", \"diarize\" or \"semantic_turns\". If a request sets an option, the router uses only the models that support it. If no model supports it, the request fails. It is absent if the model supports no options."`
 	Tier        Tier               `json:"tier"`
 	UsageShare  *float64           `json:"usage_share,omitempty" doc:"The share of this model in the requests of the modality from all customers in the last 7 days, from 0 to 1. It is 0 if the model served no requests or the deployment has no statistics."`

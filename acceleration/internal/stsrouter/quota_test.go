@@ -187,7 +187,7 @@ func (s *STSQuotaSuite) router(limiter *quota.Limiter, built *[]routing.Spec) *R
 			stub := newStubSTS()
 			stub.capabilities, _ = capabilitiesFor(name, spec.Model)
 			return stub, nil
-		})
+		}, routing.OverrideBaseURL, routing.OverrideAPIKey)
 	}
 	router, err := New(Options{Config: config[routing.STS], Registry: registry, Quota: limiter})
 	s.Require().NoError(err)

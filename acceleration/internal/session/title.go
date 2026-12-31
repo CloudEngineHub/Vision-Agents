@@ -172,14 +172,8 @@ func (s *Session) retitle(ctx context.Context, said []spoken) error {
 }
 
 func (t *titler) ask(ctx context.Context, spec Spec, id string, said []spoken) (title, error) {
-	session, err := t.llm.Start(routing.WithAttribution(ctx, spec.Attribution), llmrouter.Request{
-		CustomerID: spec.CustomerID,
-		AgentID:    spec.AgentID,
-		Region:     spec.Region,
-		Tags:       spec.Tags,
-		Target:     spec.internalTarget(titleTarget),
-		DataPolicy: spec.LLMDataPolicy,
-	})
+	session, err := t.llm.Start(routing.WithAttribution(ctx, spec.Attributed()),
+		spec.llmRequest(spec.internalTarget(titleTarget)).WithCall(""))
 	if err != nil {
 		return title{}, err
 	}

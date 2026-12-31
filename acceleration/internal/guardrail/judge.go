@@ -65,15 +65,8 @@ func newJudge(ctx context.Context, policy Policy, deps Deps) (Guardrail, error) 
 		target = "llm-fast"
 	}
 
-	session, err := deps.LLM.Start(routing.WithAttribution(ctx, deps.Owner.Attribution), llmrouter.Request{
-		CustomerID: deps.Owner.CustomerID,
-		AgentID:    deps.Owner.AgentID,
-		CallID:     deps.Owner.CallID,
-		Region:     deps.Owner.Region,
-		Tags:       deps.Owner.Tags,
-		Target:     target,
-		DataPolicy: deps.DataPolicy,
-	})
+	session, err := deps.LLM.Start(routing.WithAttribution(ctx, deps.Owner.Attribution),
+		llmrouter.ForOwner(deps.Owner, deps.DataPolicy, target))
 	if err != nil {
 		return nil, err
 	}

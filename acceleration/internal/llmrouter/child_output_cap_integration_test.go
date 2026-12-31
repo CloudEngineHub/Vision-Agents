@@ -145,7 +145,7 @@ func routed(t *testing.T, money *policytest.Money, owner routing.Owner, hedge ti
 	router, err := New(Options{Config: config, Registry: registry, Gate: money.Enforcer, Writer: money.Writer, ReplyHedge: hedge})
 	require.NoError(t, err)
 	t.Cleanup(router.Close)
-	session, err := router.Start(routing.WithAttribution(t.Context(), owner.Attribution), Request{CustomerID: owner.CustomerID, Target: "target"})
+	session, err := router.Start(routing.WithAttribution(t.Context(), owner.Attribution), testRequest(owner.CustomerID, "target"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = session.Close() })
 	return session

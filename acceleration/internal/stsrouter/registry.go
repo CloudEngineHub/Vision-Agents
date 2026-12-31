@@ -34,6 +34,8 @@ func DefaultRegistry() *Registry {
 			return nil, err
 		}
 		return openailive.New(openailive.Options{
+			APIKey:            spec.APIKey,
+			URL:               spec.BaseURL,
 			Model:             spec.Model,
 			Voice:             spec.Voice,
 			Instructions:      spec.STS.Instructions,
@@ -43,7 +45,7 @@ func DefaultRegistry() *Registry {
 			IncludeInputAudio: settings.IncludeInputAudio,
 			Logger:            spec.Logger,
 		})
-	})
+	}, routing.OverrideAPIKey, routing.OverrideBaseURL)
 	registry.Register(openairealtime.XAI.Provider, realtime(openairealtime.XAI))
 	registry.Register(openairealtime.Qwen.Provider, realtime(openairealtime.Qwen))
 	registry.Register(openairealtime.Fish.Provider, realtime(openairealtime.Fish))
@@ -116,6 +118,8 @@ func realtime(vendor openairealtime.Vendor) routing.Factory[sts.STS] {
 		}
 		return openairealtime.New(openairealtime.Options{
 			Vendor:             vendor,
+			APIKey:             spec.APIKey,
+			URL:                spec.BaseURL,
 			Model:              spec.Model,
 			Voice:              spec.Voice,
 			Language:           firstLanguage(spec),

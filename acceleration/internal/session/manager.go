@@ -535,8 +535,13 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 	if spec.Attribution.APIKey == "" {
 		spec.Attribution = routing.AttributionFrom(ctx)
 	}
+	required, err := m.options.Policies.DataPolicy(ctx, spec.CustomerID)
+	if err != nil {
+		return nil, stack.Wrap(fmt.Errorf("session: reading the app's data policy: %w", err))
+	}
+	spec.HIPAA = spec.HIPAA || required.NeedsBAA()
 	spec.Attribution = spec.Attributed()
-	if err := spec.uncovered(); err != nil {
+	if err := m.covered(ctx, spec); err != nil {
 		return nil, err
 	}
 	spec.opener, _ = routing.ClientFrom(ctx)
@@ -1433,7 +1438,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 			// here and lands on the row whenever it comes back.
 			// A session whose row the store refused (idTaken) has no call row to land on.
 			if !spec.NoReview && !created.idTaken.Load() {
-				m.reviews.Review(row(created), spec.Attribution, spec.Region, spec.reviewTarget(), spec.LLMDataPolicy, spec.ReviewInstructions, created.conversation())
+				m.reviews.Review(row(created), spec.Attributed(), spec.Region, spec.reviewTarget(), spec.llmDataPolicy(), spec.ReviewInstructions, created.conversation())
 			}
 		})
 		m.calls.Started(row(created))
@@ -2585,6 +2590,31 @@ func (m *Manager) heldByAnother(customerID, id string) bool {
 		}
 	}
 	return false
+}
+
+// covered refuses a session that needs a business associate agreement a feature whose vendor has
+// signed none. The models are left to routing, which picks a vendor that has.
+func (m *Manager) covered(ctx context.Context, spec Spec) error {
+	if spec.Memory.UserID != "" && m.options.Memory != nil {
+		if err := m.options.Memory.Covered(ctx, owner(spec)); err != nil {
+			return err
+		}
+	}
+	if m.options.Knowledge != nil && spec.KnowledgeNamespace != "" {
+		if err := m.options.Knowledge.For(owner(spec)).Covered(ctx, spec.KnowledgeNamespace); err != nil {
+			return err
+		}
+	}
+	if spec.Sandbox != "" {
+		return m.SandboxCovered(ctx, owner(spec))
+	}
+	return nil
+}
+
+// SandboxCovered refuses owner's work a sandbox when it needs a business associate agreement the
+// vendor has not signed. An agent that would run into it is refused as it is saved.
+func (m *Manager) SandboxCovered(ctx context.Context, owner routing.Owner) error {
+	return m.options.Sandboxes.Covered(ctx, owner)
 }
 
 // SandboxesIn reports whether a session's sandbox can be made in region: a config naming a

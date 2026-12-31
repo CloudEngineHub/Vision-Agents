@@ -76,7 +76,7 @@ func refusalTakes(t *testing.T, judged bool, first, second *stubLLM) time.Durati
 	})
 	require.NoError(t, err)
 	t.Cleanup(router.Close)
-	model, err := router.Start(t.Context(), llmrouter.Request{CustomerID: "acme", Target: "llm-flow"})
+	model, err := router.Start(t.Context(), testLLMRequest("acme", "llm-flow"))
 	require.NoError(t, err)
 	options := Options{Model: model, Controller: model}
 	if judged {

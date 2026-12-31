@@ -32,8 +32,8 @@ func DefaultRegistry() *Registry {
 		return gemini.New(gemini.Options{Model: spec.Model})
 	})
 	registry.Register(openai.ProviderName, func(spec routing.Spec) (decisionmodel.Provider, error) {
-		return openai.New(openai.Options{Model: spec.Model})
-	})
+		return openai.New(openai.Options{Model: spec.Model, APIKey: spec.APIKey, BaseURL: spec.BaseURL})
+	}, routing.OverrideAPIKey, routing.OverrideBaseURL)
 	registry.Register(nvidia.ProviderName, func(spec routing.Spec) (decisionmodel.Provider, error) {
 		return nvidia.New(nvidia.Options{Model: spec.Model})
 	})

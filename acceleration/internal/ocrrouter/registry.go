@@ -8,6 +8,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/ocr"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/ocr/mistral"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/vertex"
 )
 
 // NewRegistry returns an empty registry.
@@ -24,14 +25,21 @@ func DefaultRegistry() *Registry {
 	})
 
 	models := llmrouter.DefaultRegistry()
-	for _, name := range []string{gemini.ProviderName, openai.ProviderName, anthropic.ProviderName} {
+	for _, name := range []string{gemini.ProviderName, vertex.ProviderName, openai.ProviderName, anthropic.ProviderName} {
+		var overrides []routing.Override
+		switch name {
+		case openai.ProviderName:
+			overrides = []routing.Override{routing.OverrideAPIKey, routing.OverrideBaseURL}
+		case vertex.ProviderName:
+			overrides = []routing.Override{routing.OverrideBaseURL}
+		}
 		registry.Register(name, func(spec routing.Spec) (ocr.Provider, error) {
 			model, err := models.Build(name, spec)
 			if err != nil {
 				return nil, err
 			}
 			return newVision(model)
-		})
+		}, overrides...)
 	}
 
 	return registry

@@ -1965,16 +1965,20 @@ func (s *Server) listProviders(ctx context.Context, request *listProvidersReques
 
 	candidates := router.Providers(ctx)
 	shares := s.popularity.shares(ctx, string(request.Modality))
+	regionsByModel := modelRegions(candidates)
 	providers := make([]Provider, 0, len(candidates))
 	for _, candidate := range candidates {
-		share := shares[candidate.Config.Name()]
+		name := candidate.Config.Name()
+		share := shares[name]
 		providers = append(providers, Provider{
 			Provider:    candidate.Config.Provider,
 			Model:       candidate.Config.Model,
 			Description: &candidate.Config.Description,
+			Hipaa:       candidate.Config.BAA,
 			Languages:   candidate.Config.Languages,
 			Realtime:    candidate.Config.Realtime,
 			Region:      cmp.Or(candidate.Config.Region, pricing.DefaultRegion),
+			Regions:     regionsByModel[name],
 			Supports:    supportedTerms(candidate.Config.Terms),
 			Tier:        toTier(candidate.Config),
 			Health:      providerHealth(candidate.Health),
@@ -1985,6 +1989,30 @@ func (s *Server) listProviders(ctx context.Context, request *listProvidersReques
 		})
 	}
 	return &listProvidersResponse{Body: providers}, nil
+}
+
+// modelRegions maps each provider/model to the sorted regions it runs in, default region first.
+func modelRegions(candidates []routing.Candidate) map[string][]string {
+	byModel := make(map[string][]string, len(candidates))
+	for _, candidate := range candidates {
+		name := candidate.Config.Name()
+		region := cmp.Or(candidate.Config.Region, pricing.DefaultRegion)
+		if !slices.Contains(byModel[name], region) {
+			byModel[name] = append(byModel[name], region)
+		}
+	}
+	for _, regions := range byModel {
+		slices.SortFunc(regions, func(a, b string) int {
+			if a == pricing.DefaultRegion && b != pricing.DefaultRegion {
+				return -1
+			}
+			if b == pricing.DefaultRegion && a != pricing.DefaultRegion {
+				return 1
+			}
+			return cmp.Compare(a, b)
+		})
+	}
+	return byModel
 }
 
 // toModelVoices renders a model's built-in voices for the wire, nil when it declares none.

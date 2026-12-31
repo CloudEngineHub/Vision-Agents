@@ -77,6 +77,7 @@ type Knowledge struct {
 	// keys and account reach a customer's own account. Nil keeps every base in the deployment's.
 	keys    routing.CustomerKeys
 	account AccountBackend
+	baas    BAAs
 }
 
 // NewKnowledge meters a backend in the default region, recording through recorder as knowledge
@@ -104,6 +105,19 @@ func (k *Knowledge) WithCustomerAccounts(keys routing.CustomerKeys, account Acco
 		k.keys, k.account = keys, account
 	}
 	return k
+}
+
+// WithBAAs keeps what needs a business associate agreement from being looked up or written under
+// baas. It is set before the first call.
+func (k *Knowledge) WithBAAs(baas BAAs) *Knowledge {
+	k.baas = baas
+	return k
+}
+
+// covered refuses owner's work a knowledge base kept at place when it needs a business associate
+// agreement the vendor's account there is not under.
+func (k *Knowledge) covered(ctx context.Context, owner routing.Owner, place store.KnowledgePlace) error {
+	return k.baas.refuse(ctx, owner, "a knowledge base", k.Provider(), place.Account == store.KnowledgeAccountCustomer)
 }
 
 // For is the knowledge base as owner reads and writes it: every call is a row of owner's.
@@ -275,6 +289,9 @@ func (o OwnedKnowledge) Search(ctx context.Context, query knowledge.Query) ([]kn
 	if err != nil {
 		return nil, err
 	}
+	if err := o.knowledge.covered(ctx, o.owner, place); err != nil {
+		return nil, err
+	}
 	meter := o.knowledge.lookup(o.owner, backend, place, 1)
 	if err := o.admitRead(ctx, meter); err != nil {
 		return nil, err
@@ -407,11 +424,37 @@ func (o OwnedKnowledge) Keep(ctx context.Context, namespace string) error {
 	return err
 }
 
-// Admit refuses a write the owner may not pay for: writing is most of what knowledge costs,
-// and its rows are only recorded once the provider has billed them. Deletes are not admitted,
-// so data can always be removed. Upsert admits itself; a caller that pays for work before
-// the write, such as reading the page it is for, admits that work first.
+// Covered refuses a knowledge base to work that needs a business associate agreement the account
+// it is kept in, or would be, is not under.
+func (o OwnedKnowledge) Covered(ctx context.Context, namespace string) error {
+	place, kept, err := o.knowledge.keptAt(ctx, o.owner.CustomerID, namespace)
+	if err != nil {
+		return err
+	}
+	if !kept {
+		if place, err = o.unwritten(ctx, o.region()); err != nil {
+			return err
+		}
+	}
+	return o.knowledge.covered(ctx, o.owner, place)
+}
+
+// CoveredFeature refuses a feature whose work goes through vendor when the owner's work needs a
+// business associate agreement the deployment has not signed with vendor.
+func (o OwnedKnowledge) CoveredFeature(ctx context.Context, feature, vendor string) error {
+	return o.knowledge.baas.refuse(ctx, o.owner, feature, vendor, false)
+}
+
+// Admit refuses a write the owner may not pay for, and one to a vendor without the business
+// associate agreement the owner's work needs; Covered also asks whose account the base is in.
+// Writing is most of what knowledge costs, and its rows are only recorded once the provider has
+// billed them. Deletes are not admitted, so data can always be removed. Upsert admits itself; a
+// caller that pays for work before the write, such as reading the page it is for, admits that
+// work first.
 func (o OwnedKnowledge) Admit(ctx context.Context) error {
+	if err := o.knowledge.covered(ctx, o.owner, store.KnowledgePlace{}); err != nil {
+		return err
+	}
 	if o.knowledge.gate == nil {
 		return nil
 	}
@@ -483,8 +526,14 @@ func (o OwnedKnowledge) reading(ctx context.Context, namespace string) (knowledg
 // found it would be.
 func (o OwnedKnowledge) writing(ctx context.Context, namespace string) (knowledge.Backend, store.KnowledgePlace, error) {
 	backend, place, err := o.reading(ctx, namespace)
-	if err != nil || o.knowledge.places == nil || strings.TrimSpace(namespace) == "" {
-		return backend, place, err
+	if err != nil {
+		return nil, store.KnowledgePlace{}, err
+	}
+	if err := o.knowledge.covered(ctx, o.owner, place); err != nil {
+		return nil, store.KnowledgePlace{}, err
+	}
+	if o.knowledge.places == nil || strings.TrimSpace(namespace) == "" {
+		return backend, place, nil
 	}
 	kept, err := o.knowledge.places.Claim(ctx, o.owner.CustomerID, namespace, place)
 	if err != nil {
@@ -496,6 +545,9 @@ func (o OwnedKnowledge) writing(ctx context.Context, namespace string) (knowledg
 		return nil, store.KnowledgePlace{}, o.elsewhere(namespace, kept.Region, place.Region)
 	// Or in another account: a key put or deleted while the two were written.
 	case kept.Account != place.Account:
+		if err := o.knowledge.covered(ctx, o.owner, kept); err != nil {
+			return nil, store.KnowledgePlace{}, err
+		}
 		backend, err = o.knowledge.at(ctx, o.owner.CustomerID, namespace, kept)
 		return backend, kept, err
 	}

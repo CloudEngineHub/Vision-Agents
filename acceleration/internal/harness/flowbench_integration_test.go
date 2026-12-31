@@ -280,9 +280,7 @@ func (s *FlowBenchmarkSuite) modelArms() []arm {
 
 	var arms []arm
 	for _, target := range targets(config, envOr(modelsEnvVar, defaultModels)) {
-		session, err := router.Start(s.ctx, llmrouter.Request{
-			CustomerID: "flow-benchmark", Target: target,
-		})
+		session, err := router.Start(s.ctx, testLLMRequest("flow-benchmark", target))
 		if err != nil {
 			s.T().Logf("skipping %s, it is out of reach: %v", target, err)
 			continue

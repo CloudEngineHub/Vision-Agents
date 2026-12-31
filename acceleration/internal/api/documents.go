@@ -214,7 +214,14 @@ func (s *Server) readDocumentPictures(ctx context.Context, spec session.Spec, re
 		return nil
 	}
 	ctx = routing.WithAttribution(ctx, spec.Attributed())
-	request := ocrrouter.Request{CustomerID: spec.CustomerID, Tags: spec.Tags, Target: files.FiguresTarget}
+	request := ocrrouter.Request{
+		CustomerID: spec.CustomerID,
+		AgentID:    spec.AgentID,
+		CallID:     spec.CallID,
+		Region:     spec.Region,
+		Tags:       spec.Tags,
+		Target:     files.FiguresTarget,
+	}
 	refused := func(err error) bool { _, money := moneyError(err); return money }
 	err := files.ReadPictures(ctx, s.streams.OCR, request, read,
 		files.PictureLimits{Scanned: maxDocumentScans, Reads: maxDocumentPictures}, refused,

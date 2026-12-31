@@ -30,7 +30,9 @@
 # hipaa_providers are the vendors this deployment has signed a business associate agreement
 # with, which HIPAA asks for before a vendor may handle health data. A data policy with
 # hipaa is routed only to their models, on this deployment's account: never on a
-# customer's own key and never to a customer's own model. It is a claim about a signed
+# customer's own key and never to a customer's own model. The list also takes the vendors that
+# serve no model here, mem0 (memory), turbopuffer (knowledge bases) and daytona (sandboxes):
+# while one is not in it, work with hipaa is refused that feature. It is a claim about a signed
 # contract, so a vendor is added when theirs is signed and not before, and a deployment that
 # is not Stream's replaces the list with its own.
 #
@@ -41,14 +43,14 @@
 # one, and require_tools keeps a shortcut free of them. A response offering tools is also
 # failed over and hedged only to models that call them, whatever its target.
 
-hipaa_providers: [openai, vertex]
+hipaa_providers: [openai, vertex, turbopuffer, typesafe, deepgram]
 
 stt:
   providers:
     # Deepgram do not store transcripts, and a request whose data policy, its own or its
-    # customer's, refuses training or names a retention carries mip_opt_out=true, which is
-    # what excludes it from the Model Improvement Partnership Program - their only route
-    # from an API request into a training set.
+    # customer's, refuses training, names a retention, or requires HIPAA carries
+    # mip_opt_out=true, which is what excludes it from the Model Improvement Partnership
+    # Program - their only route from an API request into a training set.
     # Opted-out requests are "retained only for the duration necessary to process the
     # request", and show as opted out in their own usage logs, so this is auditable
     # rather than taken on trust.
@@ -1662,7 +1664,7 @@ stt:
         - cartesia/ink-2
         - inworld/inworld-stt-1
         - together-nemotron/nvidia/nemotron-3-asr-streaming-0.6b
-        # For an agent with hipaa, which none of the others may serve.
+        # Failover for an agent with hipaa, alongside Deepgram.
         - vertex/gemini-transcribe-live-1
 
     # Accurate: the same live path, ordered by how well it hears rather than how quickly.
@@ -1707,7 +1709,7 @@ stt:
         - assemblyai/assemblyai-stt-3-7-realtime-agent
         - grok/grok-stt
         - muse/muse-voice-transcribe-1.0
-        # For an agent with hipaa, which none of the others may serve.
+        # Failover for an agent with hipaa, alongside Deepgram.
         - vertex/gemini-transcribe-live-1
 
     multilingual-low-latency:
@@ -3562,6 +3564,11 @@ sts:
     # enterprise setting.
     - provider: openai
       model: gpt-realtime-2.1
+      regions:
+        us: {}
+        eu:
+          endpoint: wss://eu.api.openai.com/v1/realtime
+          api_key_env: OPENAI_EU_API_KEY
       description: "OpenAI's realtime voice, and what Vision prefers. Semantic turn detection, sees images. Among the dearest."
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       voices:
@@ -3588,6 +3595,11 @@ sts:
     # rather than a failover. Same rates and data terms as 2.1.
     - provider: openai
       model: gpt-realtime-2
+      regions:
+        us: {}
+        eu:
+          endpoint: wss://eu.api.openai.com/v1/realtime
+          api_key_env: OPENAI_EU_API_KEY
       description: "OpenAI's previous realtime voice. Semantic turn detection, sees images. GPT-Realtime-2.1 is better at the same price."
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       voices:
@@ -3623,6 +3635,11 @@ sts:
     # OpenAI do not train on API traffic; Live API retention is unknown.
     - provider: openai
       model: gpt-live-1.2
+      regions:
+        us: {}
+        eu:
+          endpoint: wss://eu.api.openai.com/v1/live/sessions
+          api_key_env: OPENAI_EU_API_KEY
       description: "OpenAI's full-duplex Live voice model, replacing GPT-Live-1 at the same active audio rate. Keeps talking while a tool runs; WebSocket sessions are audio-only and backend tokens are billed on top."
       languages: [ar, de, en, es, fr, hi, ja, ko, pt, tr, zh]
       voices:
@@ -3697,6 +3714,11 @@ sts:
     # from their per-endpoint table, and what the backend calls it makes keep is not said.
     - provider: openai
       model: gpt-live-1
+      regions:
+        us: {}
+        eu:
+          endpoint: wss://eu.api.openai.com/v1/live/sessions
+          api_key_env: OPENAI_EU_API_KEY
       description: "OpenAI's previous full-duplex Live voice, now deprecated (sunset 2027-06-01). Replaced by GPT-Live-1.2 at the same price; backend tokens are billed on top."
       languages: [de, en, fr, hi, ja, ko, pt]
       voices:
@@ -4056,6 +4078,11 @@ llm:
     # rates and logged.
     - provider: openai
       model: gpt-5.6-luna
+      regions:
+        us: {}
+        eu:
+          endpoint: https://eu.api.openai.com/v1
+          api_key_env: OPENAI_EU_API_KEY
       description: "OpenAI's small, fast model. Reads images, and costs little."
       benchmark: { intelligence_index: 16, output_tokens_per_second: 120 }
       context_window: 1000000
@@ -4084,6 +4111,11 @@ llm:
     # section. A customer's own key is their organisation's, so there it is the 30 days.
     - provider: openai
       model: gpt-6-luna
+      regions:
+        us: {}
+        eu:
+          endpoint: https://eu.api.openai.com/v1
+          api_key_env: OPENAI_EU_API_KEY
       description: "OpenAI's most efficient model, and what Vision prefers. Reads images, and the cheapest OpenAI model here."
       benchmark: { intelligence_index: 18, output_tokens_per_second: 124 }
       context_window: 1000000
@@ -4203,6 +4235,11 @@ llm:
     # than a failover.
     - provider: openai
       model: gpt-5.6-terra
+      regions:
+        us: {}
+        eu:
+          endpoint: https://eu.api.openai.com/v1
+          api_key_env: OPENAI_EU_API_KEY
       description: "OpenAI's previous middle tier. GPT-6.1 Terra is stronger and half the price."
       benchmark: { intelligence_index: 21, output_tokens_per_second: 85 }
       context_window: 1000000
@@ -4223,6 +4260,11 @@ llm:
     # whole request. The same data policy as GPT-6 Luna above.
     - provider: openai
       model: gpt-6.1-terra
+      regions:
+        us: {}
+        eu:
+          endpoint: https://eu.api.openai.com/v1
+          api_key_env: OPENAI_EU_API_KEY
       description: "OpenAI's middle tier, for visual reasoning and writing. Reads images, and can answer without thinking first."
       benchmark: { intelligence_index: 33, output_tokens_per_second: 91 }
       context_window: 1050000
@@ -4242,6 +4284,11 @@ llm:
     # they replace is $5 in, $0.50 cached and $30 out.
     - provider: openai
       model: gpt-5.6-sol
+      regions:
+        us: {}
+        eu:
+          endpoint: https://eu.api.openai.com/v1
+          api_key_env: OPENAI_EU_API_KEY
       description: "OpenAI's previous frontier model. GPT-6 Sol is stronger and cheaper."
       benchmark: { intelligence_index: 28, output_tokens_per_second: 69 }
       context_window: 1000000
@@ -4453,6 +4500,11 @@ llm:
     # policy as GPT-6 Luna above.
     - provider: openai
       model: gpt-6-sol
+      regions:
+        us: {}
+        eu:
+          endpoint: https://eu.api.openai.com/v1
+          api_key_env: OPENAI_EU_API_KEY
       description: "OpenAI's previous model for coding and agentic work. Reads images, and can answer without thinking first."
       benchmark: { intelligence_index: 28, output_tokens_per_second: 86 }
       context_window: 872000
@@ -4475,6 +4527,11 @@ llm:
     # the whole request. The same data policy as GPT-6 Luna above.
     - provider: openai
       model: gpt-6.1-sol
+      regions:
+        us: {}
+        eu:
+          endpoint: https://eu.api.openai.com/v1
+          api_key_env: OPENAI_EU_API_KEY
       description: "OpenAI's previous model for coding and agentic work. Reads images, and always thinks first."
       benchmark: { intelligence_index: 42, output_tokens_per_second: 60 }
       context_window: 1050000
@@ -4498,6 +4555,11 @@ llm:
     # The same data policy as GPT-6 Luna above.
     - provider: openai
       model: gpt-6.2-sol
+      regions:
+        us: {}
+        eu:
+          endpoint: https://eu.api.openai.com/v1
+          api_key_env: OPENAI_EU_API_KEY
       description: "OpenAI's model for coding and agentic work, and what llm-thinking prefers in the EU. Reads images, and always thinks first."
       benchmark: { intelligence_index: 36, output_tokens_per_second: 73 }
       context_window: 1050000
@@ -4517,6 +4579,11 @@ llm:
     # as failover in the quality tier. The same data policy as GPT-6 Luna above.
     - provider: openai
       model: gpt-6-astra
+      regions:
+        us: {}
+        eu:
+          endpoint: https://eu.api.openai.com/v1
+          api_key_env: OPENAI_EU_API_KEY
       description: "OpenAI's previous most capable model, for the hardest reasoning. Always thinks first. The dearest here."
       benchmark: { intelligence_index: 46, output_tokens_per_second: 53 }
       context_window: 1000000
@@ -4540,6 +4607,11 @@ llm:
     # policy as GPT-6 Luna above.
     - provider: openai
       model: gpt-6.2-astra
+      regions:
+        us: {}
+        eu:
+          endpoint: https://eu.api.openai.com/v1
+          api_key_env: OPENAI_EU_API_KEY
       description: "OpenAI's previous most capable model, for the hardest reasoning. Always thinks first."
       benchmark: { output_tokens_per_second: 50 }
       context_window: 1050000
@@ -4563,6 +4635,11 @@ llm:
     # elsewhere. The same data policy as GPT-6 Luna above.
     - provider: openai
       model: gpt-6.3-astra
+      regions:
+        us: {}
+        eu:
+          endpoint: https://eu.api.openai.com/v1
+          api_key_env: OPENAI_EU_API_KEY
       description: "OpenAI's most capable model, for the hardest reasoning. Always thinks first."
       benchmark: { intelligence_index: 39, output_tokens_per_second: 53 }
       context_window: 1050000
@@ -5132,41 +5209,8 @@ llm:
         trains_on_data: "no"
         retention: none
 
-    # EU regional LLM instances (OpenAI EU, Vertex AI eu for Gemini, xAI EU, Mistral EU).
-    - provider: openai
-      model: gpt-5.6-luna
-      region: eu
-      endpoint: https://eu.api.openai.com/v1
-      api_key_env: OPENAI_EU_API_KEY
-      description: "OpenAI's small, fast model. Reads images, and costs little."
-      benchmark: { intelligence_index: 16, output_tokens_per_second: 120 }
-      context_window: 1000000
-      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
-      realtime: true
-      tier: low-latency
-      input_modalities: [image]
-      data_policy:
-        trains_on_data: "no"
-        retention: none
-        own_key_retention: 30d
-
-    - provider: openai
-      model: gpt-6-luna
-      region: eu
-      endpoint: https://eu.api.openai.com/v1
-      api_key_env: OPENAI_EU_API_KEY
-      description: "OpenAI's most efficient model, and what Vision prefers. Reads images, and the cheapest OpenAI model here."
-      benchmark: { intelligence_index: 18, output_tokens_per_second: 124 }
-      context_window: 1000000
-      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
-      realtime: true
-      tier: low-latency
-      input_modalities: [image]
-      data_policy:
-        trains_on_data: "no"
-        retention: none
-        own_key_retention: 30d
-
+    # EU regional LLM instances (Vertex AI eu for Gemini, xAI EU, Mistral EU; OpenAI EU
+    # is declared via regions: on each OpenAI model above).
     - provider: gemini
       model: gemini-3.8-flash
       region: eu
@@ -5182,57 +5226,6 @@ llm:
         trains_on_data: "no"
         retention: unspecified
 
-    - provider: openai
-      model: gpt-5.6-terra
-      region: eu
-      endpoint: https://eu.api.openai.com/v1
-      api_key_env: OPENAI_EU_API_KEY
-      description: "OpenAI's previous middle tier. GPT-6.1 Terra is stronger and half the price."
-      benchmark: { intelligence_index: 21, output_tokens_per_second: 85 }
-      context_window: 1000000
-      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
-      realtime: true
-      tier: high-quality
-      input_modalities: [image]
-      data_policy:
-        trains_on_data: "no"
-        retention: none
-        own_key_retention: 30d
-
-    - provider: openai
-      model: gpt-6.1-terra
-      region: eu
-      endpoint: https://eu.api.openai.com/v1
-      api_key_env: OPENAI_EU_API_KEY
-      description: "OpenAI's middle tier, for visual reasoning and writing. Reads images, and can answer without thinking first."
-      benchmark: { intelligence_index: 33, output_tokens_per_second: 91 }
-      context_window: 1050000
-      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
-      realtime: true
-      tier: high-quality
-      input_modalities: [image]
-      data_policy:
-        trains_on_data: "no"
-        retention: none
-        own_key_retention: 30d
-
-    - provider: openai
-      model: gpt-5.6-sol
-      region: eu
-      endpoint: https://eu.api.openai.com/v1
-      api_key_env: OPENAI_EU_API_KEY
-      description: "OpenAI's previous frontier model. GPT-6 Sol is stronger and cheaper."
-      benchmark: { intelligence_index: 28, output_tokens_per_second: 69 }
-      context_window: 1000000
-      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
-      realtime: true
-      tier: high-quality
-      input_modalities: [image]
-      data_policy:
-        trains_on_data: "no"
-        retention: none
-        own_key_retention: 30d
-
     - provider: xai
       model: grok-4.7
       region: eu
@@ -5247,108 +5240,6 @@ llm:
       data_policy:
         trains_on_data: "no"
         retention: 30d
-
-    - provider: openai
-      model: gpt-6-sol
-      region: eu
-      endpoint: https://eu.api.openai.com/v1
-      api_key_env: OPENAI_EU_API_KEY
-      description: "OpenAI's previous model for coding and agentic work. Reads images, and can answer without thinking first."
-      benchmark: { intelligence_index: 28, output_tokens_per_second: 86 }
-      context_window: 872000
-      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
-      realtime: true
-      tier: high-quality
-      input_modalities: [image]
-      data_policy:
-        trains_on_data: "no"
-        retention: none
-        own_key_retention: 30d
-
-    - provider: openai
-      model: gpt-6.1-sol
-      region: eu
-      endpoint: https://eu.api.openai.com/v1
-      api_key_env: OPENAI_EU_API_KEY
-      description: "OpenAI's previous model for coding and agentic work. Reads images, and always thinks first."
-      benchmark: { intelligence_index: 42, output_tokens_per_second: 60 }
-      context_window: 1050000
-      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
-      realtime: true
-      tier: high-quality
-      input_modalities: [image]
-      data_policy:
-        trains_on_data: "no"
-        retention: none
-        own_key_retention: 30d
-
-    - provider: openai
-      model: gpt-6.2-sol
-      region: eu
-      endpoint: https://eu.api.openai.com/v1
-      api_key_env: OPENAI_EU_API_KEY
-      description: "OpenAI's model for coding and agentic work, and what llm-thinking prefers in the EU. Reads images, and always thinks first."
-      benchmark: { intelligence_index: 36, output_tokens_per_second: 73 }
-      context_window: 1050000
-      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
-      realtime: true
-      tier: high-quality
-      input_modalities: [image]
-      data_policy:
-        trains_on_data: "no"
-        retention: none
-        own_key_retention: 30d
-
-    - provider: openai
-      model: gpt-6-astra
-      region: eu
-      endpoint: https://eu.api.openai.com/v1
-      api_key_env: OPENAI_EU_API_KEY
-      description: "OpenAI's previous most capable model, for the hardest reasoning. Always thinks first. The dearest here."
-      benchmark: { intelligence_index: 46, output_tokens_per_second: 53 }
-      context_window: 1000000
-      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
-      realtime: true
-      tier: high-quality
-      input_modalities: [image]
-      data_policy:
-        trains_on_data: "no"
-        retention: none
-        own_key_retention: 30d
-
-    - provider: openai
-      model: gpt-6.2-astra
-      region: eu
-      endpoint: https://eu.api.openai.com/v1
-      api_key_env: OPENAI_EU_API_KEY
-      description: "OpenAI's previous most capable model, for the hardest reasoning. Always thinks first."
-      benchmark: { output_tokens_per_second: 50 }
-      context_window: 1050000
-      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
-      realtime: true
-      tier: high-quality
-      input_modalities: [image]
-      data_policy:
-        trains_on_data: "no"
-        retention: none
-        own_key_retention: 30d
-
-    - provider: openai
-      model: gpt-6.3-astra
-      region: eu
-      endpoint: https://eu.api.openai.com/v1
-      api_key_env: OPENAI_EU_API_KEY
-      description: "OpenAI's most capable model, for the hardest reasoning. Always thinks first."
-      benchmark: { intelligence_index: 39, output_tokens_per_second: 53 }
-      context_window: 1050000
-      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
-      realtime: true
-      tier: high-quality
-      input_modalities: [image]
-      data_policy:
-        trains_on_data: "no"
-        retention: none
-        own_key_retention: 30d
 
     - provider: gemini
       model: gemini-4-argon
@@ -5735,6 +5626,7 @@ llm:
         - gemma/gemma-4-26B-A4B-it
         - meta/muse-ember-1.0
         - openai/gpt-5.6-luna
+        - vertex/gemini-3.5-flash-lite
 
     # A fast answer, in whatever language. The shorthand a caller reaches for when the only
     # thing that matters is that the answer starts arriving.
@@ -5983,11 +5875,12 @@ search:
 # German is not refused by routing for a reason that has nothing to do with the model.
 decision_model:
   providers:
-    # Zero retention and no training are what TypeSafe's terms say for API traffic. Like
-    # every other data_policy here this is config rather than fact: it is worth re-reading
-    # their terms rather than trusting this line.
+    # Zero retention and no training are what TypeSafe's terms say for API traffic under
+    # ZDR. The client calls TypeSafe's US-pinned endpoint (https://api.us.typesafe.ai,
+    # 1.1x the global rate = $0.0462/1M input tokens), so EU-only agents stay off it.
     - provider: typesafe
       model: jev-latest
+      region: us
       description: "TypeSafe's Jev, the model the protocol was written for and every guardrail threshold here was tuned against."
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true
@@ -6120,19 +6013,28 @@ decision_model:
         trains_on_data: "no"
         retention: unspecified
 
-    # OpenAI's own Decisions API (POST /v1/decisions, OPENAI_API_KEY) serving GPT-6 Luna
-    # directly without OpenRouter in the middle, at $0.10/1M uncached input, $0.01/1M cached
-    # input, $0.125/1M cache write, 2x above 272K tokens, and $0 output
-    # (developers.openai.com/api/docs/guides/decisions, read 2026-12-22).
+    # OpenAI's own Decisions API (POST /v1/decisions, OPENAI_API_KEY / OPENAI_EU_API_KEY)
+    # serving GPT-6 Luna directly without OpenRouter in the middle, at $0.10/1M uncached
+    # input, $0.01/1M cached input, $0.125/1M cache write, 2x above 272K tokens, and $0
+    # output (developers.openai.com/api/docs/guides/decisions, read 2026-12-30). Supports
+    # ZDR (enforced on Stream's OpenAI org), HIPAA under our BAA, and regional processing
+    # in both US and EU. A customer's own key is their organisation's, so own_key_retention
+    # stays 30d.
     - provider: openai
       model: gpt-6-luna
+      regions:
+        us: {}
+        eu:
+          endpoint: https://eu.api.openai.com
+          api_key_env: OPENAI_EU_API_KEY
       description: "GPT-6 Luna on OpenAI's own Decisions API. Direct path with OpenAI's data policy and a million-token context."
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true
       tier: low-latency
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     # NVIDIA Nemotron 3.5 Decision 8B on NVIDIA's hosted System One preview endpoint
     # (integrate.api.nvidia.com/v1/systemone, NVIDIA_API_KEY) or a self-hosted llama-server,
@@ -6169,14 +6071,16 @@ decision_model:
       tier: high-quality
 
     # The shorthand a guardrail gets when nobody said which model should judge. Every
-    # threshold in use was tuned against Jev, so failover stays on Jev across its two hosts
-    # rather than switching to another model whose probabilities sit on a different scale.
+    # threshold in use was tuned against Jev, so non-HIPAA US traffic prefers Jev across
+    # its two hosts, and falls back to OpenAI's GPT-6 Luna — which also gives US HIPAA
+    # agents a BAA-covered failover and EU agents a regional guardrail model.
     classify-guardrail:
       require_realtime: true
       tier: low-latency
       only:
         - typesafe/jev-latest
         - openrouter/typesafe/jev-1.13
+        - openai/gpt-6-luna
       prefer: typesafe/jev-latest
       prefer_next: openrouter/typesafe/jev-1.13
 
@@ -6365,6 +6269,11 @@ ocr:
     # their llm entries give.
     - provider: openai
       model: gpt-6-luna
+      regions:
+        us: {}
+        eu:
+          endpoint: https://eu.api.openai.com/v1
+          api_key_env: OPENAI_EU_API_KEY
       description: "GPT-6 Luna asked to transcribe the page. Cheap, and a fallback for Mistral OCR."
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: false
@@ -6372,7 +6281,8 @@ ocr:
       input_modalities: [image]
       data_policy:
         trains_on_data: "no"
-        retention: 30d
+        retention: none
+        own_key_retention: 30d
 
     # Claude Haiku 5.5 at Luna's rates, a fallback that sees for the pages and pictures read
     # with their figures summarised. It thinks before it answers, so a page takes more
@@ -6399,13 +6309,30 @@ ocr:
         trains_on_data: "no"
         retention: unspecified
 
+    - provider: vertex
+      model: gemini-3.8-flash
+      hipaa_only: true
+      regions:
+        us:
+          endpoint: https://aiplatform.us.rep.googleapis.com
+        eu:
+          endpoint: https://aiplatform.eu.rep.googleapis.com
+      description: "Gemini 3.8 Flash on Google Cloud asked to transcribe the page or summarise its figures, for HIPAA workloads."
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: false
+      tier: low-latency
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: 90d
+
   aliases:
-    # The default: Mistral OCR, failing over to the two vision models and nothing else, so a
+    # The default: Mistral OCR, failing over to the vision models and nothing else, so a
     # page never goes to a model that cannot read one.
     ocr-default:
       title: OCR
       description: "Mistral OCR, with GPT-6 Luna and Gemini 3.8 Flash as fallbacks."
-      only: [mistral/mistral-ocr-4-1, openai/gpt-6-luna, gemini/gemini-3.8-flash]
+      only: [mistral/mistral-ocr-4-1, openai/gpt-6-luna, gemini/gemini-3.8-flash, vertex/gemini-3.8-flash]
       prefer: mistral/mistral-ocr-4-1
 
     ocr-vision:
@@ -6422,7 +6349,7 @@ ocr:
     ocr-figures:
       title: OCR with figures summarised
       description: "GPT-6 Luna reads the page and summarises its charts, diagrams and pictures, with Claude Haiku 5.5, Gemini 3.8 Flash and then Mistral OCR as fallbacks."
-      only: [openai/gpt-6-luna, anthropic/claude-haiku-5-5, gemini/gemini-3.8-flash, mistral/mistral-ocr-4-1]
+      only: [openai/gpt-6-luna, anthropic/claude-haiku-5-5, gemini/gemini-3.8-flash, vertex/gemini-3.8-flash, mistral/mistral-ocr-4-1]
       prefer: openai/gpt-6-luna
 
     # The four shortcuts every modality answers to.

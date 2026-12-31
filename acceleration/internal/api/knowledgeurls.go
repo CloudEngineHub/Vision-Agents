@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
@@ -76,6 +77,17 @@ func (s *Server) addKnowledgeUrl(ctx context.Context, request *addKnowledgeUrlRe
 		wanted.RefreshHours = *request.Body.RefreshHours
 	}
 
+	// The page is read later, by a worker, so what it could not keep is refused here.
+	if s.knowledge != nil {
+		namespace := strings.TrimSpace(wanted.Namespace)
+		owner, err := s.knowledgeOwner(ctx, customerID, "", namespace)
+		if err != nil {
+			return nil, err
+		}
+		if err := knowledgeRefusal(s.pages.Covered(ctx, owner, namespace)); err != nil {
+			return nil, err
+		}
+	}
 	page, err := s.pages.Add(ctx, customerID, wanted)
 	if errors.Is(err, urls.ErrRefused) {
 		return nil, invalidRequest(err.Error())
@@ -175,6 +187,19 @@ func (s *Server) indexKnowledgeUrl(ctx context.Context, request *indexKnowledgeU
 		return nil, errNoKnowledgeURLs
 	}
 
+	if s.knowledge != nil {
+		held, err := s.pages.Get(ctx, customerID, request.Id)
+		if err != nil {
+			return nil, unknownOr(err, store.ErrNoKnowledgeURL, knowledgeURLNotFound(request.Id))
+		}
+		owner, err := s.knowledgeOwner(ctx, customerID, "", held.Namespace)
+		if err != nil {
+			return nil, err
+		}
+		if err := knowledgeRefusal(s.pages.Covered(ctx, owner, held.Namespace)); err != nil {
+			return nil, err
+		}
+	}
 	page, err := s.pages.Reindex(ctx, customerID, request.Id)
 	if err != nil {
 		return nil, unknownOr(err, store.ErrNoKnowledgeURL, knowledgeURLNotFound(request.Id))

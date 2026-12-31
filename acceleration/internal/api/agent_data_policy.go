@@ -11,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/guardrail"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/metered"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
@@ -51,10 +52,10 @@ func llmDataPolicyFor(stored store.PolicyDataPolicy) *LlmDataPolicy {
 	return &LlmDataPolicy{AllowTraining: stored.AllowTraining, Retention: optional(string(stored.Retention))}
 }
 
-// dataRulesRefusal refuses an agent whose own data rules, llm_data_policy and hipaa, rule out
-// something it is configured with: a model that does not meet them in the agent's region, a
-// shortcut with no such model, or, under hipaa, a feature whose vendor has signed no
-// agreement. A session would be refused it once it is used, so the save is refused instead. A
+// dataRulesRefusal refuses an agent whose data rules, its llm_data_policy and the hipaa of its own
+// or of its app's policy, rule out something it is configured with: a model that does not meet
+// them in the agent's region, a shortcut with no such model, or, under hipaa, a feature whose
+// vendor has signed no agreement. A session would be refused it once it is used, so the save is refused instead. A
 // model setting left empty is asked about as the shortcut a session defaults to.
 //
 // was is the agent before this save, nil for a new one. A model the save leaves as it was, under
@@ -66,6 +67,12 @@ func (s *Server) dataRulesRefusal(ctx context.Context, config store.AgentConfig,
 		return bodyFieldRefusal("llm_data_policy.retention", `must be "none" or a duration such as "30d" or "24h"`,
 			string(policy.Retention)), true, nil
 	}
+	byApp, err := s.appRequiresBAA(ctx, config.CustomerID)
+	if err != nil {
+		return APIError{}, false, err
+	}
+	byApp = byApp && !config.HIPAA
+	config.HIPAA = config.HIPAA || byApp
 	if !config.LanguagePolicy().Asks() {
 		return APIError{}, false, nil
 	}
@@ -77,8 +84,11 @@ func (s *Server) dataRulesRefusal(ctx context.Context, config store.AgentConfig,
 			!reflect.DeepEqual(was.Models.LLMDataPolicy, config.Models.LLMDataPolicy)
 	}
 	broken, err := s.brokenDataRule(ctx, config, prior, changed)
-	if err != nil || broken != nil {
-		return refusalOf(broken), broken != nil, err
+	if err != nil {
+		return APIError{}, false, err
+	}
+	if broken != nil {
+		return refusalOf(broken, byApp), true, nil
 	}
 
 	// A child of its own config is told what this agent was, so it is held to this agent's rules
@@ -104,21 +114,69 @@ func (s *Server) dataRulesRefusal(ctx context.Context, config store.AgentConfig,
 		if broken != nil {
 			return refusalOf(&brokenRule{field: fmt.Sprintf("agents[%d].config", i), path: fmt.Sprintf("agents.%d.config", i),
 				problem: fmt.Sprintf("the agent %q does not meet the data rules of this agent: %s: %s",
-					quote.Value(child.Config), broken.field, broken.problem)}), true, nil
+					quote.Value(child.Config), broken.field, broken.problem)}, byApp), true, nil
 		}
 	}
 	return APIError{}, false, nil
+}
+
+// appRequiresBAA reports whether the app's policy sets hipaa, which holds every agent of the app
+// to it whatever the agent says.
+func (s *Server) appRequiresBAA(ctx context.Context, customerID string) (bool, error) {
+	policy, err := s.policies.DataPolicy(ctx, customerID)
+	return policy.NeedsBAA(), err
+}
+
+// hipaaOffRefusal refuses a save that turns hipaa off for an agent of an app whose policy sets it.
+// One that leaves it out is held to the policy without saying so.
+func (s *Server) hipaaOffRefusal(ctx context.Context, customerID string, sent *bool) (APIError, bool, error) {
+	if sent == nil || *sent {
+		return APIError{}, false, nil
+	}
+	required, err := s.appRequiresBAA(ctx, customerID)
+	if err != nil || !required {
+		return APIError{}, false, err
+	}
+	const problem = "must not be false: the app policy sets data_policy.hipaa, which applies to every agent of the app"
+	return modelRefusal(modelTarget{field: "hipaa", path: "hipaa"}, problem), true, nil
+}
+
+// shownAgentConfigs are configs as a caller reads them: hipaa is true under an app policy that sets
+// it. The row keeps the agent's own value, which holds again once the policy no longer does, so
+// the audit log is written from toAgentConfig.
+func (s *Server) shownAgentConfigs(ctx context.Context, customerID string, configs ...store.AgentConfig) ([]AgentConfig, error) {
+	required, err := s.appRequiresBAA(ctx, customerID)
+	if err != nil {
+		return nil, err
+	}
+	shown := make([]AgentConfig, 0, len(configs))
+	for _, config := range configs {
+		config.HIPAA = config.HIPAA || required
+		shown = append(shown, toAgentConfig(config))
+	}
+	return shown, nil
+}
+
+func (s *Server) shownAgentConfig(ctx context.Context, config store.AgentConfig) (AgentConfig, error) {
+	shown, err := s.shownAgentConfigs(ctx, config.CustomerID, config)
+	if err != nil {
+		return AgentConfig{}, err
+	}
+	return shown[0], nil
 }
 
 // brokenRule is one setting of an agent its data rules rule out: field as the request spells it,
 // path as an exception field names it.
 type brokenRule struct{ field, path, problem string }
 
-func refusalOf(broken *brokenRule) APIError {
-	if broken == nil {
-		return APIError{}
+// refusalOf is the refusal of broken. byApp says that hipaa is the app policy's, which the agent
+// itself does not show.
+func refusalOf(broken *brokenRule, byApp bool) APIError {
+	problem := broken.problem
+	if byApp {
+		problem += ": the app policy sets data_policy.hipaa for every agent of the app"
 	}
-	return modelRefusal(modelTarget{field: broken.field, path: broken.path}, broken.problem)
+	return modelRefusal(modelTarget{field: broken.field, path: broken.path}, problem)
 }
 
 // brokenDataRule is the first setting of config that its own data rules rule out, nil when none is.
@@ -141,12 +199,24 @@ func (s *Server) brokenDataRule(ctx context.Context, config, prior store.AgentCo
 	if !config.HIPAA {
 		return nil, nil
 	}
-	const unsigned = "is not available with hipaa, because its provider has no signed BAA"
-	if config.KnowledgeNamespace != "" {
-		return &brokenRule{field: "knowledge", path: "knowledge_namespace", problem: "a knowledge base " + unsigned}, nil
+	owner := routing.Owner{CustomerID: config.CustomerID, Region: region, Attribution: routing.Attribution{HIPAA: true}}
+	if namespace := strings.TrimSpace(config.KnowledgeNamespace); namespace != "" && s.knowledge != nil {
+		err := s.knowledge.For(owner).Covered(ctx, namespace)
+		if errors.Is(err, metered.ErrNoBAA) {
+			return &brokenRule{field: "knowledge", path: "knowledge_namespace", problem: err.Error()}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
-	if config.Sandbox.Provider != "" {
-		return &brokenRule{field: "sandbox", path: "sandbox", problem: "a sandbox " + unsigned}, nil
+	if config.Sandbox.Provider != "" && s.sessions != nil {
+		err := s.sessions.SandboxCovered(ctx, owner)
+		if errors.Is(err, metered.ErrNoBAA) {
+			return &brokenRule{field: "sandbox", path: "sandbox", problem: err.Error()}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
 	return nil, nil
 }
@@ -181,11 +251,19 @@ func (s *Server) ruledTargets(config, prior store.AgentConfig) []modelTarget {
 	model := modelTarget{field: "guardrail", path: "guardrail", stored: config.Guardrail == prior.Guardrail}
 	switch screening.Kind {
 	case guardrail.KindDecisionModel:
-		model.modality, model.target = routing.DecisionModel, cmp.Or(screening.Target, options.Classifier{}.Route())
+		model.modality, model.target = routing.DecisionModel, s.guardrailClassifierTarget(screening)
 	case guardrail.KindLLM:
 		model.modality, model.target = routing.LLM, cmp.Or(screening.Target, llmDefaultTarget)
 	}
 	return append(named, model)
+}
+
+func (s *Server) guardrailClassifierTarget(screening guardrail.Policy) string {
+	var classifierConfig routing.ModalityConfig
+	if router, ok := s.routers[routing.DecisionModel]; ok {
+		classifierConfig = router.Config()
+	}
+	return guardrail.ClassifierTarget(screening, classifierConfig)
 }
 
 // unmetRule says why no model named routes to in region meets config's data rules, empty when one
@@ -210,7 +288,12 @@ func (s *Server) unmetRule(ctx context.Context, config store.AgentConfig, named 
 	if _, shortcut := router.Config().Aliases[named.target]; shortcut {
 		subject = fmt.Sprintf("no model of the shortcut %q meets", quote.Value(named.target))
 	}
-	return fmt.Sprintf("%s %s in the region %q", subject, asked(policy), region), nil
+	if region != pricing.DefaultRegion {
+		if metDefault, err := router.Meets(ctx, config.CustomerID, named.target, pricing.DefaultRegion, policy); err == nil && metDefault {
+			return fmt.Sprintf("%s %s in the region %q", subject, asked(policy), region), nil
+		}
+	}
+	return fmt.Sprintf("%s %s", subject, asked(policy)), nil
 }
 
 // unknownTarget says that this deployment has no model or shortcut that named names, and the
@@ -257,7 +340,7 @@ func asked(policy options.DataPolicy) string {
 		settings = append(settings, "llm_data_policy ("+strings.Join(rules, " and ")+")")
 	}
 	if policy.NeedsBAA() {
-		settings = append(settings, "hipaa (a provider with a signed BAA)")
+		settings = append(settings, "hipaa")
 	}
 	return strings.Join(settings, " and ")
 }

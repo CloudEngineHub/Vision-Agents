@@ -96,15 +96,11 @@ func rule(
 	tools []string,
 	so said,
 ) (verdict, error) {
-	if request.Target == "" {
-		request.Target = defaultJudgeTarget
-	}
-
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, judgeTimeout)
 	defer cancel()
 
-	session, err := router.Start(ctx, request)
+	session, err := router.Start(ctx, request.WithDefaultTarget(defaultJudgeTarget))
 	if err != nil {
 		return verdict{}, judgeFailed(parent, fmt.Errorf("simulation: open the judge: %w", err))
 	}

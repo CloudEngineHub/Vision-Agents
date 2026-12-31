@@ -37,7 +37,7 @@ func (s *LLMRouterSuite) failingOver(errs ...error) (*Session, []string) {
 	router, err := New(Options{Registry: registry, Config: routing.ModalityConfig{Providers: providers}})
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
-	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Providers: targets})
+	session, err := router.Start(s.ctx, testRequest("acme", "").WithProviders(targets))
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { session.Close() })
 	s.Require().Equal(vendors[0], session.Provider())

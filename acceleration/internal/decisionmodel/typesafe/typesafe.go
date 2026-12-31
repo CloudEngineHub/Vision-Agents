@@ -15,12 +15,12 @@ const ProviderName = "typesafe"
 // ships, so anything with thresholds tuned against one version should name that version.
 const DefaultModel = "jev-latest"
 
-// Endpoint is TypeSafe's own API, the one the protocol was written for.
+// Endpoint is TypeSafe's US-pinned API, keeping inference in the United States.
 var Endpoint = systemone.Endpoint{
 	Provider:      ProviderName,
 	APIKeyEnvVar:  "TYPESAFE_API_KEY",
 	BaseURLEnvVar: "TYPESAFE_BASE_URL",
-	BaseURL:       "https://api.typesafe.ai",
+	BaseURL:       "https://api.us.typesafe.ai",
 	Path:          "/v1/systemone",
 	DefaultModel:  DefaultModel,
 }

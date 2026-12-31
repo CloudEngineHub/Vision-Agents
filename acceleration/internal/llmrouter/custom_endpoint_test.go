@@ -51,7 +51,7 @@ func TestACustomModelAnsweringWithAWebPageIsServedByTheNextEntry(t *testing.T) {
 	}}
 	router, err := New(Options{Config: config, Registry: registry, Models: servedAt{baseURL: page.URL}})
 	require.NoError(t, err)
-	session, err := router.Start(context.Background(), Request{CustomerID: "acme", Target: "custom/own", Providers: []string{"custom/own", "beta/steady"}})
+	session, err := router.Start(context.Background(), testRequest("acme", "custom/own").WithProviders([]string{"custom/own", "beta/steady"}))
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		require.NoError(t, session.Close())

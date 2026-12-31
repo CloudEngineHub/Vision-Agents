@@ -446,12 +446,12 @@ type fishSettings struct {
 // optsOut reports whether this request has to carry Deepgram's mip_opt_out.
 //
 // Deepgram takes it per request rather than per account. It is what keeps the request out
-// of training, and also what their retention promise applies to, so a policy that refuses
-// training or names any retention sends it. The declaration in router.yaml is what
-// promises the request carries it.
+// of training, and also what their retention promise and BAA require, so a policy that
+// refuses training, names any retention, or requires HIPAA sends it. The declaration in
+// router.yaml is what promises the request carries it.
 func optsOut(spec routing.Spec) bool {
 	allowed := spec.DataPolicy.AllowTraining
-	return allowed != nil && !*allowed || spec.DataPolicy.Retention != ""
+	return allowed != nil && !*allowed || spec.DataPolicy.Retention != "" || spec.DataPolicy.NeedsBAA()
 }
 
 // fluxEagerThreshold is Deepgram's suggested starting point for eager_eot_threshold.

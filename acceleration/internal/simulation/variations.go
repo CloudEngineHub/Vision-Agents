@@ -51,14 +51,11 @@ func expand(
 	if count <= 0 {
 		return nil, nil
 	}
-	if request.Target == "" {
-		request.Target = defaultCallerTarget
-	}
 
 	ctx, cancel := context.WithTimeout(ctx, expandTimeout)
 	defer cancel()
 
-	session, err := router.Start(ctx, request)
+	session, err := router.Start(ctx, request.WithDefaultTarget(defaultCallerTarget))
 	if err != nil {
 		return nil, stack.Wrap(fmt.Errorf("simulation: open the rewriter: %w", err))
 	}

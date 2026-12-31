@@ -4,6 +4,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"image"
+	"image/png"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -11,6 +14,12 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge/extract"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge/files"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/ocr"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/ocrrouter"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 )
 
 // DocumentFailureSuite covers how a refused file is answered to the person who sent it.
@@ -124,4 +133,120 @@ func (s *DocumentFailureSuite) TestAWordFileOverThePageLimitIsToldHowManyPagesAr
 	s.Require().ErrorAs(failure, &refused)
 	s.Equal(codeDocumentTooLarge, refused.Code)
 	s.Contains(refused.Message, "the file must have 100 pages or fewer")
+}
+
+type documentOCRStub struct {
+	provider string
+	model    string
+	region   string
+	called   *[]string
+}
+
+func (d *documentOCRStub) Provider() string            { return d.provider }
+func (d *documentOCRStub) Model() string               { return d.model }
+func (d *documentOCRStub) Start(context.Context) error { return nil }
+func (d *documentOCRStub) Close() error                { return nil }
+func (d *documentOCRStub) Read(context.Context, ocr.Request) (ocr.Result, error) {
+	*d.called = append(*d.called, d.provider+"/"+d.model+"@"+d.region)
+	return ocr.Result{Markdown: "read by " + d.provider + "@" + d.region}, nil
+}
+
+func (s *DocumentFailureSuite) TestReadDocumentPicturesHonoursSessionRegionAndHIPAA() {
+	var called []string
+	registry := ocrrouter.NewRegistry()
+	for _, name := range []string{"unsigned", "signed"} {
+		provider := name
+		registry.Register(provider, func(spec routing.Spec) (ocr.Provider, error) {
+			return &documentOCRStub{provider: provider, model: spec.Model, region: spec.Region, called: &called}, nil
+		}, routing.OverrideRegion)
+	}
+	router, err := ocrrouter.New(ocrrouter.Options{
+		Config: routing.ModalityConfig{
+			Providers: []routing.ProviderConfig{
+				{Provider: "unsigned", Model: "m", Region: pricing.RegionUS, Languages: []string{"en"}, InputModalities: []string{"image"}},
+				{Provider: "unsigned", Model: "m", Region: pricing.RegionEU, Languages: []string{"en"}, InputModalities: []string{"image"}},
+				{Provider: "signed", Model: "m", Region: pricing.RegionUS, Languages: []string{"en"}, InputModalities: []string{"image"}, BAA: true},
+				{Provider: "signed", Model: "m", Region: pricing.RegionEU, Languages: []string{"en"}, InputModalities: []string{"image"}, BAA: true},
+			},
+			Aliases: map[string]routing.Alias{
+				files.FiguresTarget: {Only: []string{"unsigned/m", "signed/m"}, Prefer: "unsigned/m"},
+			},
+		},
+		Registry: registry,
+		Logger:   slog.New(slog.DiscardHandler),
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(router.Close)
+
+	var encoded bytes.Buffer
+	s.Require().NoError(png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 1, 1))))
+	server := &Server{streams: &Streams{OCR: router}, logger: slog.New(slog.DiscardHandler)}
+
+	doc := extract.Document{
+		Format:   extract.DOCX,
+		Pictures: []extract.Picture{{MIME: "image/png", Data: encoded.Bytes()}},
+	}
+	err = server.readDocumentPictures(s.T().Context(), session.Spec{
+		CustomerID: "acme",
+		AgentID:    "agent-eu",
+		CallID:     "call-1",
+		Region:     pricing.RegionEU,
+		HIPAA:      true,
+	}, &doc)
+	s.Require().NoError(err)
+	s.Equal([]string{"signed/m@eu"}, called)
+	s.Equal("read by signed@eu", doc.Pictures[0].Text)
+
+	called = nil
+	nonHIPAADoc := extract.Document{
+		Format:   extract.DOCX,
+		Pictures: []extract.Picture{{MIME: "image/png", Data: encoded.Bytes()}},
+	}
+	err = server.readDocumentPictures(s.T().Context(), session.Spec{
+		CustomerID: "acme",
+		AgentID:    "agent-eu",
+		CallID:     "call-2",
+		Region:     pricing.RegionEU,
+	}, &nonHIPAADoc)
+	s.Require().NoError(err)
+	s.Equal([]string{"unsigned/m@eu"}, called)
+	s.Equal("read by unsigned@eu", nonHIPAADoc.Pictures[0].Text)
+}
+
+func (s *DocumentFailureSuite) TestReadDocumentPicturesRefusesScannedPDFWhenSessionRegionHasNoOCR() {
+	var called []string
+	registry := ocrrouter.NewRegistry()
+	registry.Register("usonly", func(spec routing.Spec) (ocr.Provider, error) {
+		return &documentOCRStub{provider: "usonly", model: spec.Model, region: spec.Region, called: &called}, nil
+	}, routing.OverrideRegion)
+	router, err := ocrrouter.New(ocrrouter.Options{
+		Config: routing.ModalityConfig{
+			Providers: []routing.ProviderConfig{
+				{Provider: "usonly", Model: "m", Region: pricing.RegionUS, Languages: []string{"en"}, InputModalities: []string{"image"}, BAA: true},
+			},
+			Aliases: map[string]routing.Alias{
+				files.FiguresTarget: {Only: []string{"usonly/m"}, Prefer: "usonly/m"},
+			},
+		},
+		Registry: registry,
+		Logger:   slog.New(slog.DiscardHandler),
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(router.Close)
+
+	pdf, err := os.ReadFile("../knowledge/extract/testdata/scanned.pdf")
+	s.Require().NoError(err)
+	doc, err := NewDocumentReader(extract.Options{}).Extract(s.T().Context(), "scanned.pdf", pdf)
+	s.Require().NoError(err)
+
+	server := &Server{streams: &Streams{OCR: router}, logger: slog.New(slog.DiscardHandler)}
+	err = server.readDocumentPictures(s.T().Context(), session.Spec{
+		CustomerID: "acme",
+		AgentID:    "agent-eu",
+		CallID:     "call-3",
+		Region:     pricing.RegionEU,
+		HIPAA:      true,
+	}, &doc)
+	s.Require().Error(err)
+	s.Empty(called, "an EU agent's scanned PDF must never fall back to a US OCR provider")
 }

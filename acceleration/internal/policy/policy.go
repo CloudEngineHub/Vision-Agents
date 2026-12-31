@@ -574,6 +574,17 @@ func (e *Enforcer) RequiresOwnStreamApp(ctx context.Context, customerID string) 
 	return decided.ownApp, nil
 }
 
+// DataPolicy is what a customer's app and organization require of what happens to the data of all
+// their work. It fails closed, as RequiresOwnStreamApp does: a policy that could not be read is
+// an error, since the other answer hands health data to a vendor the customer ruled out.
+func (e *Enforcer) DataPolicy(ctx context.Context, customerID string) (options.DataPolicy, error) {
+	if e == nil || customerID == "" {
+		return options.DataPolicy{}, nil
+	}
+	decided := e.decide(ctx, customerID)
+	return decided.floor, decided.unread
+}
+
 // ToolOutputRetention is the longest a customer's sessions may keep what their tools were
 // given and gave back: the shorter of the app's and the organization's, empty when neither
 // says. It fails closed, as RequiresOwnStreamApp does: a policy that could not be read keeps

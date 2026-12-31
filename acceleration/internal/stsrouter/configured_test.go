@@ -14,6 +14,7 @@ var configuration = map[string]string{
 	"GOOGLE_API_KEY":    "key",
 	"META_API_KEY":      "key",
 	"OPENAI_API_KEY":    "key",
+	"OPENAI_EU_API_KEY": "key",
 	"XAI_API_KEY":       "key",
 }
 

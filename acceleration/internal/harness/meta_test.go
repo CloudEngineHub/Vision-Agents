@@ -61,7 +61,7 @@ func (s *HarnessSuite) buildOnMeta(wire *metaWire) {
 	})
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
-	session, err := router.Start(s.ctx, llmrouter.Request{CustomerID: "acme", Target: "en-low-latency"})
+	session, err := router.Start(s.ctx, testLLMRequest("acme", "en-low-latency"))
 	s.Require().NoError(err)
 
 	harness, err := New(Options{Model: session, Tools: s.tools, Logger: slog.New(slog.DiscardHandler)})

@@ -713,7 +713,7 @@ optional. The organization's are a floor its apps can tighten but not loosen.
 
 | Setting | What it does |
 | ------- | ------------ |
-| `data_policy` | `allow_training`, `retention` and `hipaa`, applied to every routed request as a floor under whatever it asked for. The stricter of the two scopes wins. A model that declares no `data_policy` meets no floor, so this narrows LLM, search and image routing to declared models. A policy has no `region`, and one sent is refused: where work is done is the agent's own `region`, or a direct call's `data_policy.region`; see [Regions](#regions) |
+| `data_policy` | `allow_training`, `retention` and `hipaa`, applied to every routed request as a floor under whatever it asked for. The stricter of the two scopes wins. `hipaa` is the app's alone; see [Health data and BAAs](#health-data-and-baas). A model that declares no `data_policy` meets no floor, so this narrows LLM, search and image routing to declared models. A policy has no `region`, and one sent is refused: where work is done is the agent's own `region`, or a direct call's `data_policy.region`; see [Regions](#regions) |
 | `quota` | What one end user may spend in a UTC day, in place of the deployment's default: the organization's for every user of its apps, the app's over it, and a named user's own (`/v1/policies/users/{user_id}`) over both. Unlike the rest, a more specific level wins rather than the stricter. See [Daily limits](#daily-limits) |
 | `tool_output_retention` | How long sessions keep what their tools were given and gave back: `none`, or `1h` to `3650d` such as `30d`. The shortest of the organization's, the app's and the agent config's `tools.output_retention` applies. See [What is recorded](#what-is-recorded) |
 | `prompt_injection` | Screens the newest input of every LLM response (the user's turn and any tool results) for prompt injection. The decision model router reads it on its default route (Jev) while the model answers. Deltas are not held. The end of the response waits for the verdict (at most 2s), and an injection fails the response before its tool calls can be acted on. The decision model reads text only, so a response whose newest input has an image is always refused, even without `prompt_injection_fail_closed`. That covers a photo, a camera or video frame, and a screenshot a tool returns. Each passage a knowledge lookup finds is screened before the model reads it. A flagged passage is left out, and the model is told how many were withheld. With `prompt_injection_fail_closed` on, a passage the screen could not check is left out too |
@@ -994,19 +994,28 @@ Adding a provider or model is a config edit.
 ### Health data and BAAs
 
 `hipaa_providers` at the top of `router.yaml` names the vendors this deployment has signed a
-business associate agreement (BAA) with. A data policy with `hipaa: true` is routed only to
-their models, on the deployment's own account: a model on a customer's own key and a custom
-model are passed over. The list is a claim about signed contracts, and the built-in one is
-Stream's. **A self-hosted router needs its own list**, in the file `ROUTER_CONFIG` names, and a
-vendor's `data_policy` there has to say what your account with it does.
+business associate agreement (BAA) with. Work with `hipaa` goes only to them, on the deployment's
+own account: a model on a customer's own key, a custom model, and a knowledge base or sandbox in a
+customer's own account are not covered. The list takes the vendors of models, and `mem0` (memory),
+`turbopuffer` (knowledge bases) and `daytona` (sandboxes). Any other name fails the start. It is a
+claim about signed contracts, and the built-in one is Stream's. **A self-hosted router needs its
+own list**, in the file `ROUTER_CONFIG` names, and a vendor's `data_policy` there has to say what
+your account with it does.
 
 An agent asks for it with `hipaa: true` on its config, which holds the whole agent. Every
 request its sessions make, of every modality, carries the rule on its attribution
-(`routing.Attribution.HIPAA`), and so do those of the agents it gives work to. A save is
+(`routing.Attribution.HIPAA`), and so do those of the agents it gives work to. A save or a sync is
 refused when a model it names, or the default of one it leaves out, has no such vendor. A search
-it does not name is left out instead. Memory, knowledge bases and sandboxes have one vendor each,
-with no BAA, so the agent cannot use them: the save, or the session that asks for memory, is
-refused. Connectors, webhooks and the customer's own tools are the customer's to cover.
+it does not name is left out instead. A knowledge base or a sandbox whose vendor is not in the list
+is refused as the agent is saved, and memory as the session that asks for it opens
+(`metered.BAAs`). What such a vendor already holds can still be read back and deleted. Connectors,
+webhooks and the customer's own tools are the customer's to cover.
+
+An app asks for it with `data_policy.hipaa: true` in its policy, which makes every agent of the app
+one with `hipaa`, those saved before too. A save or a sync that sends `hipaa: false` is then
+refused, and a sync that changes nothing is checked again. The agent's own value is kept, and holds
+again once the app turns the policy off. The policy also holds direct calls and knowledge written
+without an agent. An organization policy with `data_policy.hipaa` is refused: each app sets its own.
 
 `llm_data_policy` beside it (`allow_training`, `retention`) holds the agent's language models only.
 

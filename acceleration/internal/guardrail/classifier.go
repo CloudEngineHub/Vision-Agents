@@ -10,6 +10,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionmodel"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionrouter"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
@@ -17,9 +18,21 @@ import (
 // violates is the id the one question is asked under.
 const violates = "violates"
 
-// defaultClassifierTarget is the shortcut a guardrail routes to when the policy names none,
+// DefaultClassifierTarget is the shortcut a guardrail routes to when the policy names none,
 // so failover stays on the model thresholds were tuned against rather than switching models.
-const defaultClassifierTarget = "classify-guardrail"
+const DefaultClassifierTarget = "classify-guardrail"
+
+// ClassifierTarget is the decision model target policy routes to on config: the target it names,
+// or DefaultClassifierTarget when config routes it, falling back to the router default otherwise.
+func ClassifierTarget(policy Policy, config routing.ModalityConfig) string {
+	if policy.Target != "" {
+		return policy.Target
+	}
+	if config.CheckTarget(DefaultClassifierTarget) == nil {
+		return DefaultClassifierTarget
+	}
+	return options.Classifier{}.Route()
+}
 
 // DefaultQuestion is what a decision model is asked about a turn when the policy's
 // question key does not say. It names the three things the check sends as state. Only
@@ -48,10 +61,7 @@ func newClassifier(ctx context.Context, policy Policy, deps Deps) (Guardrail, er
 			"guardrail: this deployment routes no decision model, so it cannot judge a turn against a policy"))
 	}
 
-	target := policy.Target
-	if target == "" && deps.Classifier.Config().CheckTarget(defaultClassifierTarget) == nil {
-		target = defaultClassifierTarget
-	}
+	target := ClassifierTarget(policy, deps.Classifier.Config())
 
 	session, err := deps.Classifier.Start(routing.WithAttribution(ctx, deps.Owner.Attribution), decisionrouter.Request{
 		CustomerID: deps.Owner.CustomerID,

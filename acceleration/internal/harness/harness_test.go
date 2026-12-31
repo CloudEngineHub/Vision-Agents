@@ -311,9 +311,13 @@ func stubSession(s *suite.Suite, ctx context.Context, provider *stubLLM) *llmrou
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
 
-	session, err := router.Start(ctx, llmrouter.Request{CustomerID: "acme", Target: "en-low-latency"})
+	session, err := router.Start(ctx, testLLMRequest("acme", "en-low-latency"))
 	s.Require().NoError(err)
 	return session
+}
+
+func testLLMRequest(customerID, target string) llmrouter.Request {
+	return llmrouter.ForAgent(customerID, "", llmoptions.DataPolicy{}, target)
 }
 
 // build returns a harness over two stub models, with or without a subagent. Whatever is in

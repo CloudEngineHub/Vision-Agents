@@ -85,7 +85,7 @@ func startOpenAIFallbackRouter(t *testing.T, primaryHandler, backupHandler http.
 	require.NoError(t, err)
 	t.Cleanup(router.Close)
 
-	session, err := router.Start(t.Context(), Request{CustomerID: "customer", Target: "assistant"})
+	session, err := router.Start(t.Context(), testRequest("customer", "assistant"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = session.Close() })
 	require.Equal(t, primaryVendor, session.Provider())
@@ -361,7 +361,7 @@ func TestOpenAICompatClient400InStreamDoesNotFailOver(t *testing.T) {
 	require.NoError(t, err)
 	defer router.Close()
 
-	session, err := router.Start(t.Context(), Request{CustomerID: "customer", Target: "assistant"})
+	session, err := router.Start(t.Context(), testRequest("customer", "assistant"))
 	require.NoError(t, err)
 	defer session.Close()
 
@@ -463,10 +463,9 @@ func TestMultiHopStreamFailoverMovesPastTwoFailedStreamsToThirdCandidate(t *test
 	require.NoError(t, err)
 	defer router.Close()
 
-	session, err := router.Start(t.Context(), Request{
-		CustomerID: "customer",
-		Providers:  []string{firstVendor + "/gpt-5.6-luna", secondVendor + "/claude-sonnet-5", thirdVendor + "/claude-opus-5"},
-	})
+	session, err := router.Start(t.Context(), testRequest("customer", "").WithProviders(
+		[]string{firstVendor + "/gpt-5.6-luna", secondVendor + "/claude-sonnet-5", thirdVendor + "/claude-opus-5"},
+	))
 	require.NoError(t, err)
 	defer session.Close()
 
@@ -551,7 +550,7 @@ func TestStreamFailoverDoesNotRunForConversationBoundRequests(t *testing.T) {
 	require.NoError(t, err)
 	defer router.Close()
 
-	session, err := router.Start(t.Context(), Request{CustomerID: "customer", Target: "assistant"})
+	session, err := router.Start(t.Context(), testRequest("customer", "assistant"))
 	require.NoError(t, err)
 	defer session.Close()
 
@@ -613,7 +612,7 @@ func TestStreamFailoverNeverReachesAModelThePolicyDoesNotAllow(t *testing.T) {
 	require.NoError(t, err)
 	defer router.Close()
 
-	session, err := router.Start(t.Context(), Request{CustomerID: "customer", Target: "assistant"})
+	session, err := router.Start(t.Context(), testRequest("customer", "assistant"))
 	require.NoError(t, err)
 	defer session.Close()
 
@@ -907,7 +906,7 @@ func startOpenAIFallbackRouterWithQuota(t *testing.T, primaryHandler, backupHand
 	require.NoError(t, err)
 	t.Cleanup(router.Close)
 
-	session, err := router.Start(t.Context(), Request{CustomerID: "customer", Caller: caller, Target: "assistant"})
+	session, err := router.Start(t.Context(), testRequest("customer", "assistant").WithCaller(caller))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = session.Close() })
 	return session

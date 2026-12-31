@@ -147,7 +147,7 @@ func (s *LLMRouterSuite) TestAResponseWithNoEndUserCarriesTheAppsOwnIdentifier()
 // the work is attributed to.
 func (s *LLMRouterSuite) askAsCaller(router *Router, at *openAIVendor, app, kind, name, user string) sentIdentity {
 	ctx := routing.WithAttribution(s.ctx, routing.Attribution{UserID: user, CallerKind: kind})
-	session, err := router.Start(ctx, Request{CustomerID: app, Caller: routing.Caller{UserID: name}, Target: router.Config().Providers[0].Name()})
+	session, err := router.Start(ctx, testRequest(app, router.Config().Providers[0].Name()).WithCaller(routing.Caller{UserID: name}))
 	s.Require().NoError(err)
 	defer session.Close()
 	stream, err := session.Create(ctx, llm.ResponseParams{Input: []llm.Message{{Role: llm.User, Content: "hello"}}})
@@ -244,7 +244,7 @@ func (s *LLMRouterSuite) TestAFallbackOnTheDeploymentsKeyCarriesTheIdentifier() 
 	s.T().Cleanup(router.Close)
 	ctx := routing.WithAttribution(s.ctx, routing.Attribution{UserID: "u1"})
 
-	session, err := router.Start(ctx, Request{CustomerID: "acme", Providers: []string{"openai/" + gptLuna, "openai/gpt-5.5"}})
+	session, err := router.Start(ctx, testRequest("acme", "").WithProviders([]string{"openai/" + gptLuna, "openai/gpt-5.5"}))
 	s.Require().NoError(err)
 	defer session.Close()
 	stream, err := session.Create(ctx, llm.ResponseParams{Input: []llm.Message{{Role: llm.User, Content: "hello"}}})

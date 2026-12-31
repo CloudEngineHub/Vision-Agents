@@ -111,6 +111,40 @@ func (s *MeteredSuite) TestAnOwnerWhoKeepsATurbopufferKeyIsKeptInTheirOwnAccount
 	s.Zero(rows[1].BaseCostMicros)
 }
 
+// The BAA is the deployment's, so it covers the base in the deployment's account and not theirs.
+func (s *MeteredSuite) TestHealthDataIsKeptOutOfACustomersOwnAccount() {
+	keys := keptKeys{}
+	base, _, theirs, _ := s.accounts(keys)
+	base.WithBAAs(BAAs{Signed: routing.BAAs{"turbopuffer"}})
+	owner := s.owner
+	owner.HIPAA = true
+	owned := base.For(owner)
+	s.Require().NoError(owned.Upsert(s.ctx, "docs", passage))
+
+	keys[s.keyOf()] = customerTurbopufferKey
+
+	s.NoError(owned.Covered(s.ctx, "docs"), "it stays in the deployment's account")
+	s.ErrorIs(owned.Covered(s.ctx, "papers"), ErrNoBAA)
+	s.ErrorIs(owned.Upsert(s.ctx, "papers", passage), ErrNoBAA)
+	s.Empty(theirs.credentials(), "nothing was sent there")
+}
+
+func (s *MeteredSuite) TestHealthDataInABaseWithNoBAACanBeDeletedAndNotSearched() {
+	base, _, _, _ := s.accounts(keptKeys{})
+	s.Require().NoError(base.For(s.owner).Upsert(s.ctx, "docs", passage))
+	base.WithBAAs(BAAs{})
+	owner := s.owner
+	owner.HIPAA = true
+	owned := base.For(owner)
+
+	_, err := owned.Search(s.ctx, knowledge.Query{Namespace: "docs", Text: "penny"})
+
+	s.ErrorIs(err, ErrNoBAA)
+	s.NoError(owned.Delete(s.ctx, "docs", []string{passage[0].ID}))
+	_, err = owned.Drop(s.ctx, "docs")
+	s.NoError(err)
+}
+
 func (s *MeteredSuite) TestABaseKeptInTheDeploymentsAccountStaysThereWhenItsOwnerPutsAKey() {
 	keys := keptKeys{}
 	base, ours, theirs, _ := s.accounts(keys)

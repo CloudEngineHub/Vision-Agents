@@ -465,7 +465,7 @@ func (s *StagesSuite) TestEachHedgedAttemptRecordsItsOwnStages() {
 	})
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
-	session, err := router.Start(s.T().Context(), Request{CustomerID: "acme", Target: "voice"})
+	session, err := router.Start(s.T().Context(), testRequest("acme", "voice"))
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = session.Close() })
 

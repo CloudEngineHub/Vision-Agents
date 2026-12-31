@@ -122,6 +122,7 @@ type SandboxesOptions struct {
 // it is deleted, by the state it is in, a slice at a time, priced in the region it runs in.
 type Sandboxes struct {
 	options SandboxesOptions
+	baas    BAAs
 }
 
 // NewSandboxes makes sandboxes as options say.
@@ -183,6 +184,9 @@ func (s *Sandboxes) Open(ctx context.Context, owner routing.Owner, spec SandboxS
 	if err != nil {
 		return nil, err
 	}
+	if err := s.baas.refuse(ctx, owner, "a sandbox", daytona.Provider, byok); err != nil {
+		return nil, err
+	}
 	apiKey, broker := s.options.APIKey, spec.Broker
 	if byok {
 		apiKey, labels[LabelAccount] = key, SandboxAccountCustomer
@@ -197,23 +201,30 @@ func (s *Sandboxes) Open(ctx context.Context, owner routing.Owner, spec SandboxS
 	return daytona.New(daytona.Options{
 		APIKey: apiKey, APIURL: s.options.APIURL, Target: target, Config: spec.Config, Grants: spec.Grants, Broker: broker,
 		Labels: labels, Lifecycle: s.options.Lifecycle, Logger: s.options.Logger, Slots: spec.Slots,
-		Admit: s.admit(owner, meter.config()), AdmitEvery: s.options.Every, Meter: meter,
+		Admit: s.admit(owner, meter.config(), byok), AdmitEvery: s.options.Every, Meter: meter,
 	})
 }
 
-// admit is how owner's sandbox, billed under config, is admitted (Open); nil with no Gate.
-// Spend refuses it as it refuses a model call (llmrouter's Session.Create): when the work is
-// billable, which a BYOK sandbox is, for its fee. With no Recorder to price it, it is: Daytona
-// bills it all the same. A sandbox already running is admitted on what was spent rather than
-// what is set aside (routing.RunningGate), so it is not stopped, its run with it, while its
-// organization has credit that other work, or its own lease, only holds. Money that could not
-// be checked passes again on its own (policy.Transient), so a running sandbox is not stopped
-// for it either.
-func (s *Sandboxes) admit(owner routing.Owner, config routing.ProviderConfig) func(context.Context, bool) error {
-	if s.options.Gate == nil {
+// admit is how owner's sandbox, billed under config, is admitted (Open); nil with neither Gate
+// nor a data policy to re-check. BAAs are checked again so an app turning hipaa on stops a
+// sandbox that was opened before. Spend refuses it as it refuses a model call (llmrouter's
+// Session.Create): when the work is billable, which a BYOK sandbox is, for its fee. With no
+// Recorder to price it, it is: Daytona bills it all the same. A sandbox already running is
+// admitted on what was spent rather than what is set aside (routing.RunningGate), so it is not
+// stopped, its run with it, while its organization has credit that other work, or its own lease,
+// only holds. Money that could not be checked passes again on its own (policy.Transient), so a
+// running sandbox is not stopped for it either.
+func (s *Sandboxes) admit(owner routing.Owner, config routing.ProviderConfig, byok bool) func(context.Context, bool) error {
+	if s.options.Gate == nil && s.baas.Policies == nil {
 		return nil
 	}
 	return func(ctx context.Context, running bool) error {
+		if err := s.baas.refuse(ctx, owner, "a sandbox", daytona.Provider, byok); err != nil {
+			return err
+		}
+		if s.options.Gate == nil {
+			return nil
+		}
 		admit := s.options.Gate.Admit
 		if gate, ok := s.options.Gate.(routing.RunningGate); ok && running {
 			admit = gate.AdmitRunning
@@ -227,6 +238,23 @@ func (s *Sandboxes) admit(owner routing.Owner, config routing.ProviderConfig) fu
 		}
 		return err
 	}
+}
+
+// WithBAAs keeps a session that needs a business associate agreement from being opened a sandbox
+// under baas. It is set before the first call.
+func (s *Sandboxes) WithBAAs(baas BAAs) *Sandboxes {
+	s.baas = baas
+	return s
+}
+
+// Covered refuses owner's work a sandbox when it needs a business associate agreement the
+// Daytona organization it would be made in is not under.
+func (s *Sandboxes) Covered(ctx context.Context, owner routing.Owner) error {
+	_, byok, err := s.customerKey(ctx, owner.CustomerID, cmp.Or(owner.Region, pricing.DefaultRegion))
+	if err != nil {
+		return err
+	}
+	return s.baas.refuse(ctx, owner, "a sandbox", daytona.Provider, byok)
 }
 
 // Serves reports whether sandboxes are made in region: the default one always, any other on

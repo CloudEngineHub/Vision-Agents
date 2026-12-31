@@ -242,7 +242,7 @@ func (s *BYOKSuite) TestAKeyUnderTheAppsDataKeyThatKMSCannotOpenFailsTheWorkRath
 
 // route starts a session for the suite's customer and runs one turn on it.
 func (s *BYOKSuite) route(router *Router) error {
-	session, err := router.Start(s.ctx, Request{CustomerID: s.customerID, Target: router.Config().Providers[0].Name()})
+	session, err := router.Start(s.ctx, testRequest(s.customerID, router.Config().Providers[0].Name()))
 	if err != nil {
 		return err
 	}

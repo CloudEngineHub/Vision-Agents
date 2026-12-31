@@ -73,7 +73,7 @@ func (s *HedgeRecordingSuite) rigOf(candidates ...string) (*rig, *Router) {
 	router, err := New(Options{Config: config, Registry: registry, Store: s.store, ReplyHedge: recordedHedge})
 	s.Require().NoError(err)
 	r.session, err = router.Start(routing.WithAttribution(s.ctx, routing.Attribution{APIKey: "key-hedge"}),
-		Request{CustomerID: s.customer, Target: "voice"})
+		testRequest(s.customer, "voice"))
 	s.Require().NoError(err)
 	return r, router
 }

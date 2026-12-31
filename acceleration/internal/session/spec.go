@@ -21,6 +21,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/mock"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/memory"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/permission"
@@ -301,8 +302,9 @@ type Spec struct {
 	Navigating bool
 
 	// HIPAA keeps the session with vendors under a business associate agreement, from the
-	// config's hipaa. Attributed carries it onto every request the session makes, and Create
-	// refuses the features no such vendor provides (uncovered).
+	// config's hipaa. Create sets it too when the app's policy asks it of every agent. Attributed
+	// carries it onto every request the session makes, and Create refuses the features no such
+	// vendor provides (covered).
 	HIPAA bool
 	// Moderation sends server-side user messages and final assistant replies through Stream
 	// Moderation with force_moderation enabled, from the config's moderation.
@@ -543,27 +545,23 @@ func (s Spec) Attributed() routing.Attribution {
 	return attribution
 }
 
-// uncovered refuses a session held to vendors under a business associate agreement that asks for a
-// feature whose one vendor has signed none. The models are left to routing, which picks a vendor
-// that has.
-func (s Spec) uncovered() error {
-	if !s.HIPAA {
-		return nil
+// llmDataPolicy is the effective language data policy for this session, including HIPAA when
+// set on the spec or its attribution.
+func (s Spec) llmDataPolicy() options.DataPolicy {
+	policy := s.LLMDataPolicy
+	if s.HIPAA || s.Attribution.HIPAA {
+		hipaa := true
+		policy.HIPAA = &hipaa
 	}
-	for _, used := range []struct {
-		feature string
-		on      bool
-	}{
-		{"memory", s.Memory.UserID != ""},
-		{"a knowledge base", s.KnowledgeNamespace != ""},
-		{"a sandbox", s.Sandbox != ""},
-	} {
-		if used.on {
-			return stack.Wrap(invalid(fmt.Errorf("the agent has hipaa, so its sessions cannot use %s: "+
-				"the provider of this feature has no signed BAA", used.feature)))
-		}
-	}
-	return nil
+	return policy
+}
+
+// llmRequest builds a policy-aware LLM request carrying this session's region and data rules.
+func (s Spec) llmRequest(target string) llmrouter.Request {
+	return llmrouter.ForAgent(s.CustomerID, s.Region, s.llmDataPolicy(), target).
+		WithAgent(s.AgentID).
+		WithCall(s.CallID).
+		WithTags(s.Tags)
 }
 
 // FromConfig is what a stored agent config means as a spec: everything a caller would

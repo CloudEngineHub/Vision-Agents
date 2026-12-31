@@ -92,7 +92,7 @@ func (p *Policy) Resolve(_ huma.Context, prefix *huma.PathBuffer) []error {
 type PolicyDataPolicy struct {
 	AllowTraining *bool   `json:"allow_training,omitempty" doc:"If false, the router uses only providers that state that they do not train on the data. A provider with no published statement counts as a provider that trains on the data. By default, there is no training rule."`
 	Retention     *string `json:"retention,omitempty" doc:"The maximum time that a provider can store the data: none, or a duration such as 30d or 24h. By default, there is no retention rule." example:"none"`
-	Hipaa         *bool   `json:"hipaa,omitempty" doc:"If true, the router uses only models of providers that have a signed business associate agreement (BAA) with this deployment. For health data that HIPAA protects, set it to true. A model on your own provider key and a custom model do not count. By default, there is no BAA rule."`
+	Hipaa         *bool   `json:"hipaa,omitempty" doc:"If true, every agent of the app has hipaa, and an agent that sets it to false is refused. The router sends data only to providers that have a signed business associate agreement (BAA) with this deployment: for models, knowledge bases, sandboxes and memory. For health data that HIPAA protects, set it to true. A model on your own provider key, a custom model and your own account at a provider do not count. Only the app policy can have it: the organization policy refuses it. By default, there is no BAA rule."`
 }
 
 func (*PolicyDataPolicy) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -359,17 +359,20 @@ func (s *Server) savePolicy(ctx context.Context, scope store.PolicyScope, id str
 	return s.loadPolicy(ctx, scope, id)
 }
 
-// appPolicyOnly refuses allowed_return_urls and require_consent_confirmation in a policy that is not an app's.
+// appPolicyOnly refuses allowed_return_urls, require_consent_confirmation and data_policy.hipaa in a policy that is not an app's.
 func appPolicyOnly(sent Policy, policy string) error {
 	message := "must be set in the app policy, not in " + policy
-	var returnURLs, confirmation *field.Error
+	var returnURLs, confirmation, hipaa *field.Error
+	if sent.DataPolicy != nil && sent.DataPolicy.Hipaa != nil {
+		hipaa = field.Invalid("body.data_policy.hipaa", message, nil)
+	}
 	if sent.AllowedReturnURLs != nil {
 		returnURLs = field.Invalid("body.allowed_return_urls", message, nil)
 	}
 	if sent.RequireConsentConfirmation != nil {
 		confirmation = field.Invalid("body.require_consent_confirmation", message, nil)
 	}
-	return validationError(field.List(returnURLs, confirmation).Err())
+	return validationError(field.List(returnURLs, confirmation, hipaa).Err())
 }
 
 // loadPolicy reads a scope's policy.

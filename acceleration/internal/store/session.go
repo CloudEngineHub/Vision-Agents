@@ -896,6 +896,33 @@ func searchedFor(text string) (string, []any) {
 // inRegion names the shard a session read from this one lives in.
 func inRegion(session *AgentSession, shard string) { session.Region = shard }
 
+// ConfigIDs returns the stored config id of each session in ids that ran under one, keyed by
+// session id. Sessions opened without a config, or not found, are omitted.
+func (r *Sessions) ConfigIDs(ctx context.Context, customerID string, ids []string) (map[string]string, error) {
+	if customerID == "" {
+		return nil, stack.Wrap(errCustomerRequired)
+	}
+	if len(ids) == 0 {
+		return map[string]string{}, nil
+	}
+	lists, err := indexedLists(ctx, r.store, indexedSessions, func(query *bun.SelectQuery) *bun.SelectQuery {
+		return query.Column("id", "config_id").
+			Where("?TableAlias.customer_id = ?", customerID).
+			Where("?TableAlias.id IN (?)", bun.In(ids)).
+			Where("?TableAlias.config_id <> ''")
+	}, inRegion)
+	if err != nil {
+		return nil, stack.Wrap(fmt.Errorf("store: session configs: %w", err))
+	}
+	found := make(map[string]string, len(ids))
+	for _, list := range lists {
+		for _, session := range list {
+			found[session.ID] = session.ConfigID
+		}
+	}
+	return found, nil
+}
+
 // pageOfSessions merges the pages indexedLists read into one in the filter's order. Each is one
 // longer than asked, so the merged one still tells the caller whether there is more.
 func pageOfSessions(lists [][]AgentSession, filter SessionFilter) []AgentSession {

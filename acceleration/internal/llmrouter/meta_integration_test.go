@@ -47,9 +47,7 @@ func (s *MetaRouterIntegrationSuite) SetupTest() {
 	var err error
 	s.router, err = New(Options{Config: config, Registry: DefaultRegistry()})
 	s.Require().NoError(err)
-	s.session, err = s.router.Start(s.T().Context(), Request{
-		CustomerID: "athena-integration", Target: "meta/" + s.model,
-	})
+	s.session, err = s.router.Start(s.T().Context(), testRequest("athena-integration", "meta/"+s.model))
 	s.Require().NoError(err)
 	s.Equal("meta", s.session.Provider())
 	s.Equal(s.model, s.session.Model())

@@ -30,6 +30,7 @@ const memoryFailed = "memory_failed"
 type Memory struct {
 	backend  memory.Backend
 	recorder *routing.Recorder
+	baas     BAAs
 }
 
 // NewMemory meters a backend, recording through recorder as memory rows. A nil recorder
@@ -39,6 +40,19 @@ func NewMemory(backend memory.Backend, recorder *routing.Recorder) *Memory {
 		recorder = recorder.For(routing.Memory)
 	}
 	return &Memory{backend: backend, recorder: recorder}
+}
+
+// WithBAAs keeps what needs a business associate agreement from being recalled or remembered
+// under baas. It is set before the first call.
+func (m *Memory) WithBAAs(baas BAAs) *Memory {
+	m.baas = baas
+	return m
+}
+
+// Covered refuses owner's work memory when it needs a business associate agreement the
+// backend's vendor has not signed.
+func (m *Memory) Covered(ctx context.Context, owner routing.Owner) error {
+	return m.baas.refuse(ctx, owner, "memory", m.backend.Provider(), false)
 }
 
 // For is the memory store as owner uses it: every call is a row of owner's.
@@ -71,6 +85,9 @@ var _ memory.Store = OwnedMemory{}
 
 // Recall asks what is known.
 func (o OwnedMemory) Recall(ctx context.Context, query memory.Query) ([]memory.Memory, error) {
+	if err := o.memory.Covered(ctx, o.owner); err != nil {
+		return nil, err
+	}
 	recalled, err := routing.Call(ctx, o.memory.meter(o.owner, MemorySearch), func(ctx context.Context) (memory.Recalled, error) {
 		return o.memory.backend.Recall(ctx, query)
 	})
@@ -81,6 +98,9 @@ func (o OwnedMemory) Recall(ctx context.Context, query memory.Query) ([]memory.M
 func (o OwnedMemory) Remember(ctx context.Context, scope memory.Scope, messages []llm.Message) error {
 	if !slices.ContainsFunc(messages, func(said llm.Message) bool { return said.Content != "" }) {
 		return nil
+	}
+	if err := o.memory.Covered(ctx, o.owner); err != nil {
+		return err
 	}
 	_, err := routing.Call(ctx, o.memory.meter(o.owner, MemoryAdd), func(ctx context.Context) (memory.Billed, error) {
 		return o.memory.backend.Remember(ctx, scope, messages)

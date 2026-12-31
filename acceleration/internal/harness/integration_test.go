@@ -53,9 +53,7 @@ func (s *HarnessIntegrationSuite) SetupSuite() {
 
 // session opens a real routed session against a target.
 func (s *HarnessIntegrationSuite) session(target string) *llmrouter.Session {
-	session, err := s.router.Start(s.ctx, llmrouter.Request{
-		CustomerID: "harness-integration", Target: target,
-	})
+	session, err := s.router.Start(s.ctx, testLLMRequest("harness-integration", target))
 	s.Require().NoError(err)
 	return session
 }

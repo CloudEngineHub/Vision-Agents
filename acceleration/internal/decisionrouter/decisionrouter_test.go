@@ -248,18 +248,21 @@ func (s *ClassifierRouterSuite) TestTheGuardrailRouteStaysOnJevWhileJevIsUp() {
 	s.Equal("openrouter/typesafe/jev-1.13", config[routing.DecisionModel].Aliases["classify-fast"].PreferNext)
 }
 
-func (s *ClassifierRouterSuite) TestTheGuardrailRouteFailsOverOnlyBetweenHostsOfJev() {
+func (s *ClassifierRouterSuite) TestTheGuardrailRouteFailsOverAcrossJevAndGPT6Luna() {
 	config, err := routing.DefaultConfig()
 	s.Require().NoError(err)
 
 	section := config[routing.DecisionModel]
 	alias, ok := section.Aliases["classify-guardrail"]
 	s.Require().True(ok, "default config must declare classify-guardrail")
-	s.Equal([]string{"typesafe/jev-latest", "openrouter/typesafe/jev-1.13"}, alias.Only)
+	s.Equal([]string{"typesafe/jev-latest", "openrouter/typesafe/jev-1.13", "openai/gpt-6-luna"}, alias.Only)
 	s.Equal("typesafe/jev-latest", alias.Prefer)
 	s.Equal("openrouter/typesafe/jev-1.13", alias.PreferNext)
 
-	// When TypeSafe fails to start, classify-guardrail fails over to Jev on OpenRouter.
+	s.T().Setenv("OPENAI_EU_API_KEY", "eu-key")
+
+	// When TypeSafe fails to start on an ordinary US request, classify-guardrail fails over
+	// to Jev on OpenRouter first.
 	registry := NewRegistry()
 	for _, provider := range section.Providers {
 		name := provider.Provider
@@ -271,7 +274,7 @@ func (s *ClassifierRouterSuite) TestTheGuardrailRouteFailsOverOnlyBetweenHostsOf
 				return nil, errors.New("TYPESAFE_API_KEY is required")
 			}
 			return &stubClassifier{model: spec.Model, answered: allowed(0.8)}, nil
-		})
+		}, routing.OverrideBaseURL, routing.OverrideAPIKey)
 	}
 	router, err := New(Options{
 		Config:   section,
@@ -286,24 +289,61 @@ func (s *ClassifierRouterSuite) TestTheGuardrailRouteFailsOverOnlyBetweenHostsOf
 	s.Equal("openrouter", session.Provider())
 	s.Equal("typesafe/jev-1.13", session.Model())
 
-	// When both Jev hosts fail, classify-guardrail refuses to silently switch to another
-	// model whose probability scale differs from Jev's.
-	noJev := NewRegistry()
+	// Under HIPAA in the US, OpenRouter is excluded so TypeSafe failing fails over directly
+	// to OpenAI's GPT-6 Luna.
+	hipaaCtx := routing.WithAttribution(s.ctx, routing.Attribution{HIPAA: true})
+	hipaaSession, err := router.Start(hipaaCtx, Request{CustomerID: "acme", Target: "classify-guardrail"})
+	s.Require().NoError(err)
+	s.Equal("openai", hipaaSession.Provider())
+	s.Equal("gpt-6-luna", hipaaSession.Model())
+
+	// In the EU, classify-guardrail routes to OpenAI's EU Decisions endpoint with its EU key
+	// and never touches TypeSafe's US host.
+	var euSpec routing.Spec
+	euRegistry := NewRegistry()
 	for _, provider := range section.Providers {
 		name := provider.Provider
-		if noJev.Has(name) {
+		if euRegistry.Has(name) {
 			continue
 		}
-		noJev.Register(name, func(spec routing.Spec) (decisionmodel.Provider, error) {
-			if name == "typesafe" || name == "openrouter" {
+		euRegistry.Register(name, func(spec routing.Spec) (decisionmodel.Provider, error) {
+			euSpec = spec
+			return &stubClassifier{model: spec.Model, answered: allowed(0.8)}, nil
+		}, routing.OverrideBaseURL, routing.OverrideAPIKey)
+	}
+	euRouter, err := New(Options{
+		Config:   section,
+		Registry: euRegistry,
+		Logger:   slog.New(slog.DiscardHandler),
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(euRouter.Close)
+
+	euSession, err := euRouter.Start(hipaaCtx, Request{CustomerID: "acme", Region: "eu", Target: "classify-guardrail"})
+	s.Require().NoError(err)
+	s.Equal("openai", euSession.Provider())
+	s.Equal("gpt-6-luna", euSession.Model())
+	s.Equal("https://eu.api.openai.com", euSpec.BaseURL)
+	s.Equal("eu-key", euSpec.APIKey)
+
+	// When both Jev hosts and GPT-6 Luna fail, classify-guardrail refuses to switch to any
+	// other decision model outside Only.
+	noGuardrail := NewRegistry()
+	for _, provider := range section.Providers {
+		name := provider.Provider
+		if noGuardrail.Has(name) {
+			continue
+		}
+		noGuardrail.Register(name, func(spec routing.Spec) (decisionmodel.Provider, error) {
+			if name == "typesafe" || name == "openrouter" || name == "openai" {
 				return nil, errors.New(name + " unavailable")
 			}
 			return &stubClassifier{model: spec.Model, answered: allowed(0.8)}, nil
-		})
+		}, routing.OverrideBaseURL, routing.OverrideAPIKey)
 	}
 	restricted, err := New(Options{
 		Config:   section,
-		Registry: noJev,
+		Registry: noGuardrail,
 		Logger:   slog.New(slog.DiscardHandler),
 	})
 	s.Require().NoError(err)
@@ -390,7 +430,7 @@ func (s *ClassifierRouterSuite) TestAudioInputModalitiesRoutesToAnAudioCapableMo
 				geminiBuilt = spec.Model
 			}
 			return &stubClassifier{model: spec.Model, answered: allowed(0.8)}, nil
-		})
+		}, routing.OverrideBaseURL, routing.OverrideAPIKey)
 	}
 
 	router, err := New(Options{

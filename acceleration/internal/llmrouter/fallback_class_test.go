@@ -33,7 +33,7 @@ func (s *LLMRouterSuite) turnFailing(fails map[string]error, providers []string,
 	for _, name := range providers {
 		list = append(list, name+"/m")
 	}
-	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Providers: list})
+	session, err := router.Start(s.ctx, testRequest("acme", "").WithProviders(list))
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = session.Close() })
 

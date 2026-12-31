@@ -341,19 +341,26 @@ func (s *Server) fillKnowledge(
 	if len(written) == 0 {
 		return read, cut, changes, nil
 	}
-	writer := s.knowledgeFor(ctx, customerID, region)
+	owner, err := s.knowledgeOwner(ctx, customerID, region, namespace)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	writer := s.knowledge.For(owner)
+	if err := knowledgeCovered(ctx, writer, namespace); err != nil {
+		return 0, 0, nil, err
+	}
 	if s.store == nil {
 		if err := writer.Upsert(ctx, namespace, toKnowledgeDocuments(written)); err != nil {
-			return 0, 0, nil, err
+			return 0, 0, nil, knowledgeRefusal(err)
 		}
 		return read, cut, changes, nil
 	}
 	// Refused before any row is written, so a refused ingest leaves nothing listed.
 	if err := writer.Admit(ctx); err != nil {
-		return 0, 0, nil, err
+		return 0, 0, nil, knowledgeRefusal(err)
 	}
 	if err := writer.Keep(ctx, namespace); err != nil {
-		return 0, 0, nil, err
+		return 0, 0, nil, knowledgeRefusal(err)
 	}
 
 	agentID := s.agentOfKnowledge(ctx, customerID, namespace)
@@ -366,7 +373,7 @@ func (s *Server) fillKnowledge(
 	for range postAttempts {
 		unfinished, err = s.writeKnowledge(ctx, writer, agentID, namespace, unfinished, before)
 		if err != nil {
-			return 0, 0, nil, err
+			return 0, 0, nil, knowledgeRefusal(err)
 		}
 		if len(unfinished) == 0 {
 			return read, cut, changes, nil
@@ -374,6 +381,19 @@ func (s *Server) fillKnowledge(
 	}
 	err = conflict("a document was deleted during the write: send the request again")
 	return 0, 0, nil, err
+}
+
+// knowledgeCovered refuses a write into a knowledge base whose vendor has no business associate
+// agreement, when the app's policy asks for one.
+func knowledgeCovered(ctx context.Context, writer metered.OwnedKnowledge, namespace string) error {
+	return knowledgeRefusal(writer.Covered(ctx, namespace))
+}
+
+func knowledgeRefusal(err error) error {
+	if errors.Is(err, metered.ErrNoBAA) {
+		return invalidRequest(err.Error())
+	}
+	return err
 }
 
 // postedDocument is a document and the passages it was cut into.
@@ -689,6 +709,21 @@ func (s *Server) forgetKnowledgeDocument(ctx context.Context, document store.Kno
 // knowledge API's name none, and go where the base is kept; a sync's are its agent's.
 func (s *Server) knowledgeFor(ctx context.Context, customerID, region string) metered.OwnedKnowledge {
 	return s.knowledge.For(routing.Owner{CustomerID: customerID, Attribution: routing.AttributionFrom(ctx), Region: region})
+}
+
+// knowledgeOwner is the owner for work on namespace, inheriting HIPAA whenever a live agent
+// bound to namespace has hipaa set so uploads, text ingests and web page crawls respect agent-
+// level HIPAA even when the app policy does not set it.
+func (s *Server) knowledgeOwner(ctx context.Context, customerID, region, namespace string) (routing.Owner, error) {
+	owner := routing.Owner{CustomerID: customerID, Attribution: routing.AttributionFrom(ctx), Region: region}
+	if !owner.HIPAA && s.store != nil && namespace != "" {
+		hipaa, err := s.store.AgentConfigs.NamespaceHIPAA(ctx, customerID, namespace)
+		if err != nil {
+			return routing.Owner{}, err
+		}
+		owner.HIPAA = hipaa
+	}
+	return owner, nil
 }
 
 // toIndexedKnowledgeDocument is the stored row as the API describes it.

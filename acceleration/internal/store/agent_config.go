@@ -606,6 +606,31 @@ func (r *AgentConfigs) Get(ctx context.Context, customerID, id string) (AgentCon
 	})
 }
 
+// GetMany returns the configs a customer holds with ids in the set, keyed by id, including
+// configs deleted since. Calls that ran under a deleted config still carry its region and
+// data policy.
+func (r *AgentConfigs) GetMany(ctx context.Context, customerID string, ids []string) (map[string]AgentConfig, error) {
+	if customerID == "" {
+		return nil, stack.Wrap(errCustomerRequired)
+	}
+	if len(ids) == 0 {
+		return map[string]AgentConfig{}, nil
+	}
+	var configs []AgentConfig
+	err := r.store.global.NewSelect().Model(&configs).
+		Where("customer_id = ?", customerID).
+		Where("id IN (?)", bun.In(ids)).
+		Scan(ctx)
+	if err != nil {
+		return nil, stack.Wrap(fmt.Errorf("store: agent configs by id: %w", err))
+	}
+	found := make(map[string]AgentConfig, len(configs))
+	for _, config := range configs {
+		found[config.ID] = config
+	}
+	return found, nil
+}
+
 // GetByName returns the config a customer holds under this name, and ErrNoAgentConfig when it
 // holds none. That none is cached too, for missTTL: a session opened by name asks the same
 // question on every conversation.
@@ -713,6 +738,25 @@ func (r *AgentConfigs) GetByChatChannel(ctx context.Context, customerID, channel
 // config called child, oldest first, and none when none does.
 func (r *AgentConfigs) Calling(ctx context.Context, customerID, child, except string) ([]AgentConfig, error) {
 	return configsCalling(ctx, r.store.global, customerID, child, except)
+}
+
+// NamespaceHIPAA reports whether any live agent config of customerID bound to namespace has
+// hipaa set. Work on that namespace outside a session, such as file OCR or web page reads, is
+// held to HIPAA whenever one does.
+func (r *AgentConfigs) NamespaceHIPAA(ctx context.Context, customerID, namespace string) (bool, error) {
+	if customerID == "" || namespace == "" {
+		return false, nil
+	}
+	exists, err := r.store.global.NewSelect().Model((*AgentConfig)(nil)).
+		Where("customer_id = ?", customerID).
+		Where("knowledge_namespace = ?", namespace).
+		Where("hipaa = ?", true).
+		Where("deleted_at IS NULL").
+		Exists(ctx)
+	if err != nil {
+		return false, stack.Wrap(fmt.Errorf("store: knowledge namespace hipaa: %w", err))
+	}
+	return exists, nil
 }
 
 // configsCalling is AgentConfigs.Calling read on db.

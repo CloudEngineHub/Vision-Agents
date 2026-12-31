@@ -1370,6 +1370,11 @@ func runProcess(settings config.Config, logger *slog.Logger, workerOnly bool) er
 	base := newKnowledge(settings, routing.NewRecorderOn(routing.Knowledge, usageWriter, prices, logger), gate, pgStore, customerKeys, logger)
 	if base != nil {
 		defer base.Close()
+		baas, err := vendorBAAs(settings, policies)
+		if err != nil {
+			return err
+		}
+		base.WithBAAs(baas)
 	}
 
 	// Which node is running which session. A socket is reached by the relay below, and
@@ -2548,6 +2553,14 @@ func buildSessions(
 		remembering = metered.NewMemory(recall, routing.NewRecorderOn(routing.Memory, usageWriter, prices, logger))
 	}
 
+	baas, err := vendorBAAs(settings, policies)
+	if err != nil {
+		return nil, err
+	}
+	if remembering != nil {
+		remembering.WithBAAs(baas)
+	}
+
 	options := session.ManagerOptions{
 		LLM:        streams.LLM,
 		STT:        streams.STT,
@@ -2586,7 +2599,7 @@ func buildSessions(
 	if err := sandboxBroker(settings.CodeSandbox, liveClient, &options); err != nil {
 		return nil, err
 	}
-	options.Sandboxes = newSandboxes(settings, usageWriter, prices, keys, policies, logger)
+	options.Sandboxes = newSandboxes(settings, usageWriter, prices, keys, policies, logger).WithBAAs(baas)
 	options.SandboxLimits = policies
 	options.ResumeHistories = policies
 	options.Permissions = permissions
@@ -2707,6 +2720,13 @@ func queueRedis(redis config.Redis, shared rueidis.Client) asynq.RedisConnOpt {
 		return asynq.RedisClusterClientOpt{Addrs: []string{redis.Addr}, Username: redis.Username, Password: redis.Password}
 	}
 	return asynq.RedisClientOpt{Addr: redis.Addr, Username: redis.Username, Password: redis.Password}
+}
+
+// vendorBAAs keeps health data from mem0, turbopuffer and Daytona unless the hipaa_providers of the
+// router's config names them, and asks policies which apps' work is health data.
+func vendorBAAs(settings config.Config, policies *policy.Enforcer) (metered.BAAs, error) {
+	signed, err := routing.LoadBAAs(settings.RoutingConfig)
+	return metered.BAAs{Signed: signed, Policies: policies}, err
 }
 
 // knowledgeHybrid carries the shared hybrid-search dependencies handed to both the

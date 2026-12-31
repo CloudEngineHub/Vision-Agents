@@ -125,12 +125,15 @@ func (s *STSRouterSuite) newStubbedRouterKeyed(built *[]routing.Spec, safetyKey 
 	// capabilities of the model it is built for rather than of the provider.
 	for _, provider := range config[routing.STS].Providers {
 		name := provider.Provider
+		if registry.Has(name) {
+			continue
+		}
 		registry.Register(name, func(spec routing.Spec) (sts.STS, error) {
 			*built = append(*built, spec)
 			stub := newStubSTS()
 			stub.capabilities, _ = capabilitiesFor(name, spec.Model)
 			return stub, nil
-		})
+		}, routing.OverrideBaseURL, routing.OverrideAPIKey)
 	}
 
 	router, err := New(Options{Config: config[routing.STS], Registry: registry, SafetyKey: safetyKey})
@@ -736,6 +739,9 @@ func (s *STSRouterSuite) TestABackendModelOverwriteReachesOpenAIsLiveModelPastTh
 	registry := NewRegistry()
 	for _, provider := range config[routing.STS].Providers {
 		name := provider.Provider
+		if registry.Has(name) {
+			continue
+		}
 		registry.Register(name, func(spec routing.Spec) (sts.STS, error) {
 			built = append(built, name+"/"+spec.Model)
 			// OpenAI's own factory decides what it can read; nothing is dialled.
@@ -747,7 +753,7 @@ func (s *STSRouterSuite) TestABackendModelOverwriteReachesOpenAIsLiveModelPastTh
 			stub := newStubSTS()
 			stub.capabilities, _ = capabilitiesFor(name, spec.Model)
 			return stub, nil
-		})
+		}, routing.OverrideBaseURL, routing.OverrideAPIKey)
 	}
 	router, err := New(Options{Config: config[routing.STS], Registry: registry})
 	s.Require().NoError(err)
@@ -937,4 +943,22 @@ func (s *STSRouterSuite) TestGeminiLive1AndDuplexTargetsRouteWithExpectedShortcu
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = defaultDuplex.Close() })
 	s.Equal("openai/gpt-live-1.2", defaultDuplex.Provider()+"/"+defaultDuplex.Model())
+}
+
+func (s *STSRouterSuite) TestEUSTSRoutesOpenAIToTheEURegionalEndpoints() {
+	s.T().Setenv("OPENAI_EU_API_KEY", "eu-sts-key")
+	var built []routing.Spec
+	router := s.newStubbedRouter(&built)
+
+	rt, err := router.Start(s.ctx, Request{CustomerID: "acme", Region: "eu", Target: "openai/gpt-realtime-2.1"})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = rt.Close() })
+	s.Equal("wss://eu.api.openai.com/v1/realtime", built[len(built)-1].BaseURL)
+	s.Equal("eu-sts-key", built[len(built)-1].APIKey)
+
+	live, err := router.Start(s.ctx, Request{CustomerID: "acme", Region: "eu", Target: "openai/gpt-live-1.2"})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = live.Close() })
+	s.Equal("wss://eu.api.openai.com/v1/live/sessions", built[len(built)-1].BaseURL)
+	s.Equal("eu-sts-key", built[len(built)-1].APIKey)
 }

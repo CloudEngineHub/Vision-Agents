@@ -365,9 +365,26 @@ func (s *Service) ProcessRead(ctx context.Context, payload filestasks.ReadFile) 
 		return err
 	}
 
-	owned := s.knowledge.For(ownerOf(payload))
-	ctx = routing.WithAttribution(ctx, ownerOf(payload).Attribution)
-	err = s.read(ctx, owned, payload, &document)
+	owner := ownerOf(payload)
+	if !owner.HIPAA && s.store != nil {
+		hipaa, err := s.store.AgentConfigs.NamespaceHIPAA(ctx, payload.CustomerID, document.Namespace)
+		if err != nil {
+			return err
+		}
+		owner.HIPAA = hipaa
+	}
+	if owner.Region == "" {
+		place, kept, err := s.knowledge.Place(ctx, payload.CustomerID, document.Namespace)
+		if err != nil {
+			return err
+		}
+		if kept {
+			owner.Region = place.Region
+		}
+	}
+	owned := s.knowledge.For(owner)
+	ctx = routing.WithAttribution(ctx, owner.Attribution)
+	err = s.read(ctx, owned, owner, payload, &document)
 	if errors.Is(err, errOvertaken) {
 		forget()
 		return nil
@@ -427,9 +444,15 @@ func (s *Service) waiting(ctx context.Context, payload filestasks.ReadFile) (sto
 // read reads the file, writes its passages, and removes what the document's last version
 // left past the end of this one. Writing first means a lookup landing mid-update reads
 // the new passages or the old ones rather than a gap.
-func (s *Service) read(ctx context.Context, owned metered.OwnedKnowledge, payload filestasks.ReadFile, document *store.KnowledgeDocument) error {
+func (s *Service) read(ctx context.Context, owned metered.OwnedKnowledge, owner routing.Owner, payload filestasks.ReadFile, document *store.KnowledgeDocument) error {
 	// Reading scans and writing passages are paid for, so a customer whose write would be
 	// refused is not read for.
+	if err := owned.Covered(ctx, document.Namespace); err != nil {
+		if errors.Is(err, metered.ErrNoBAA) {
+			return &unreadable{reason: err.Error(), code: errcode.InvalidRequest}
+		}
+		return err
+	}
 	if err := owned.Admit(ctx); err != nil {
 		if slices.ContainsFunc(spendRefusals, func(refusal error) bool { return errors.Is(err, refusal) }) {
 			return &unpaid{err: err}
@@ -451,7 +474,7 @@ func (s *Service) read(ctx context.Context, owned metered.OwnedKnowledge, payloa
 		}
 		return err
 	}
-	if err := s.readPictures(ctx, payload, &read); err != nil {
+	if err := s.readPictures(ctx, owner, &read); err != nil {
 		return err
 	}
 
@@ -568,7 +591,7 @@ func (s *Service) overtaken(
 // missing without it. A figure that cannot be read is left out: every model in
 // FiguresTarget failed it, which is more likely the picture than an outage, and reading
 // the file again would only pay for its scans twice.
-func (s *Service) readPictures(ctx context.Context, payload filestasks.ReadFile, read *extract.Document) error {
+func (s *Service) readPictures(ctx context.Context, owner routing.Owner, read *extract.Document) error {
 	scanned := read.Scanned()
 	if s.ocr == nil {
 		if len(scanned) > 0 && len(scanned) == len(read.Pages) {
@@ -580,9 +603,13 @@ func (s *Service) readPictures(ctx context.Context, payload filestasks.ReadFile,
 	refusedSpend := func(err error) bool {
 		return slices.ContainsFunc(spendRefusals, func(refusal error) bool { return errors.Is(err, refusal) })
 	}
-	err := ReadPictures(ctx, s.ocr, ocrrouter.Request{CustomerID: payload.CustomerID, Target: FiguresTarget}, read,
+	err := ReadPictures(ctx, s.ocr, ocrrouter.Request{
+		CustomerID: owner.CustomerID,
+		Region:     owner.Region,
+		Target:     FiguresTarget,
+	}, read,
 		PictureLimits{Scanned: MaxScannedPages, Reads: MaxPictureReads}, refusedSpend,
-		s.logger.With("customer_id", payload.CustomerID))
+		s.logger.With("customer_id", owner.CustomerID))
 	var tooMany *TooManyScansError
 	switch {
 	case errors.As(err, &tooMany):

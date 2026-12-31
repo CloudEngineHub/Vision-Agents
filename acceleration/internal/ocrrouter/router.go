@@ -64,6 +64,13 @@ type Options struct {
 type Request struct {
 	// CustomerID owns the request. It is what every statistic is keyed by.
 	CustomerID string
+	// AgentID is the agent the work is for. Empty outside a conversation.
+	AgentID string
+	// CallID is the call the work happens in. Empty outside a conversation.
+	CallID string
+	// Region is where the work is done: the agent's, from its config. Empty is the region
+	// DataPolicy asks for, else pricing.DefaultRegion.
+	Region string
 	// Tags are the customer's own cost labels, recorded on the row this page writes.
 	Tags routing.Tags
 	// DataPolicy is what the caller requires of what happens to the page afterwards, on
@@ -135,6 +142,9 @@ func (r *Router) Read(ctx context.Context, request Request) (Reading, error) {
 		CustomerID:  request.CustomerID,
 		Attribution: routing.AttributionFrom(ctx),
 		Spent:       routing.SpentFrom(ctx),
+		AgentID:     request.AgentID,
+		CallID:      request.CallID,
+		Region:      request.Region,
 		Tags:        request.Tags,
 		DataPolicy:  request.DataPolicy,
 		Target:      request.Target,
@@ -153,14 +163,22 @@ func (r *Router) Read(ctx context.Context, request Request) (Reading, error) {
 	var failures []error
 	// A candidate this walk moves past on a failure is a failover once the next is started.
 	moves := &routing.Failovers{}
+	// Candidates holds every regional instance of a model; Select picks the instance for
+	// this request's region, so each model name is asked once.
+	tried := make(map[string]struct{}, len(candidates))
 	for _, candidate := range candidates {
 		if err := ctx.Err(); err != nil {
 			return Reading{}, ocr.Fail(ocr.CodeOf(err), err)
 		}
+		name := candidate.Config.Name()
+		if _, seen := tried[name]; seen {
+			continue
+		}
+		tried[name] = struct{}{}
 
 		// The list would win over the target, so it is cleared to ask this one alone.
 		one := core
-		one.Target = candidate.Config.Name()
+		one.Target = name
 		one.Providers = nil
 		one.Failovers = moves
 		provider, config, err := r.Select(ctx, one)

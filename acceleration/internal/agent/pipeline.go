@@ -857,6 +857,16 @@ func (a *Agent) openSpeech(ctx context.Context, s Settings, delegating bool, fai
 	return session, nil
 }
 
+// llmRequest builds a policy-aware LLM request carrying this agent's region and data rules.
+func (a *Agent) llmRequest(target string) llmrouter.Request {
+	return llmrouter.ForAgent(a.options.CustomerID, a.options.Region, a.options.LLMDataPolicy, target).
+		WithCaller(a.options.Caller).
+		WithAgent(a.options.AgentID).
+		WithCall(a.options.CallID).
+		WithTags(a.options.Tags).
+		WithLanguageHints(a.options.LanguageHints)
+}
+
 // startLLM opens a session on target, or on target and then each of fallbacks in order: a
 // priority list, so a response target fails, or is late to start, is asked of the next.
 func (a *Agent) startLLM(target string, fallbacks []string) (*llmrouter.Session, error) {
@@ -864,18 +874,7 @@ func (a *Agent) startLLM(target string, fallbacks []string) (*llmrouter.Session,
 	if len(fallbacks) > 0 {
 		providers = append([]string{target}, fallbacks...)
 	}
-	return a.options.LLM.Start(a.ctx, llmrouter.Request{
-		CustomerID:    a.options.CustomerID,
-		Caller:        a.options.Caller,
-		AgentID:       a.options.AgentID,
-		CallID:        a.options.CallID,
-		Region:        a.options.Region,
-		Tags:          a.options.Tags,
-		Target:        target,
-		Providers:     providers,
-		LanguageHints: a.options.LanguageHints,
-		DataPolicy:    a.options.LLMDataPolicy,
-	})
+	return a.options.LLM.Start(a.ctx, a.llmRequest(target).WithProviders(providers))
 }
 
 // CannotAnswerError is the error when the new LLM of a running session fails the test request.

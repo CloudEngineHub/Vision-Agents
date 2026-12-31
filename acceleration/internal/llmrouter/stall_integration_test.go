@@ -78,7 +78,7 @@ func (s *StallSuite) router() (*rig, *Router) {
 
 // start opens a session on the target, as a call opens its flow controller.
 func (s *StallSuite) start(r *rig, router *Router) {
-	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "flow"})
+	session, err := router.Start(s.ctx, testRequest("acme", "flow"))
 	s.Require().NoError(err)
 	r.session = session
 	s.T().Cleanup(func() { s.Require().NoError(session.Close()) })

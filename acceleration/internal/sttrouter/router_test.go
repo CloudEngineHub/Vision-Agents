@@ -601,6 +601,69 @@ func (s *STTRouterSuite) TestDeepgramOptsOutForAnyRetention() {
 	s.True(optsOut(routing.Spec{DataPolicy: options.DataPolicy{Retention: "30d"}}))
 }
 
+func (s *STTRouterSuite) TestDeepgramOptsOutForHIPAA() {
+	yes, no := true, false
+	s.True(optsOut(routing.Spec{DataPolicy: options.DataPolicy{HIPAA: &yes}}))
+	s.False(optsOut(routing.Spec{DataPolicy: options.DataPolicy{HIPAA: &no}}))
+}
+
+func (s *STTRouterSuite) TestDeepgramSendsMipOptOutForAHIPAAAgentInLiveAndBatchSTT() {
+	config, err := routing.DefaultConfig()
+	s.Require().NoError(err)
+
+	hipaaCtx := routing.WithAttribution(s.ctx, routing.Attribution{HIPAA: true})
+
+	var liveSpecs []routing.Spec
+	liveRegistry := NewRegistry()
+	liveRegistry.Register("deepgram", func(spec routing.Spec) (stt.STT, error) {
+		liveSpecs = append(liveSpecs, spec)
+		return &quietSTT{emitter: stt.NewEmitter(1)}, nil
+	}, routing.OverrideAPIKey, routing.OverrideBaseURL)
+	liveRouter, err := New(Options{Config: config[routing.STT], Registry: liveRegistry})
+	s.Require().NoError(err)
+	s.T().Cleanup(liveRouter.Close)
+
+	for _, region := range []string{pricing.RegionUS, pricing.RegionEU} {
+		session, err := liveRouter.Start(hipaaCtx, Request{
+			CustomerID: "acme",
+			Region:     region,
+			Target:     "stt-fast",
+		})
+		s.Require().NoError(err, region)
+		s.Equal("deepgram", session.Provider(), region)
+		s.Require().NoError(session.Close())
+	}
+	s.Require().Len(liveSpecs, 2)
+	for _, spec := range liveSpecs {
+		s.True(optsOut(spec), "live HIPAA request must send mip_opt_out=true")
+	}
+
+	var batchSpecs []routing.Spec
+	batchRegistry := NewTranscriberRegistry()
+	batchRegistry.Register("deepgram", func(spec routing.Spec) (stt.Transcriber, error) {
+		batchSpecs = append(batchSpecs, spec)
+		return &anyModelTranscriber{}, nil
+	}, routing.OverrideAPIKey, routing.OverrideBaseURL)
+	recordings, err := NewRecordings(Options{Config: config[routing.STT], Transcribers: batchRegistry})
+	s.Require().NoError(err)
+	s.T().Cleanup(recordings.Close)
+
+	for _, region := range []string{pricing.RegionUS, pricing.RegionEU} {
+		_, served, err := recordings.Transcribe(hipaaCtx, Recording{
+			CustomerID: "acme",
+			Region:     region,
+			Options:    options.STT{Target: "en-recorded"},
+			Source:     stt.Recording{Audio: []byte("audio")},
+		})
+		s.Require().NoError(err, region)
+		s.Equal("deepgram", served.Provider, region)
+	}
+	s.Require().Len(batchSpecs, 2)
+	for _, spec := range batchSpecs {
+		s.True(optsOut(spec), "batch HIPAA request must send mip_opt_out=true")
+	}
+}
+
 func (s *STTRouterSuite) TestGeminiIsAskedForTheModeTheRequestNamed() {
 	s.Equal(gemini.ModeVerbatim, transcriptionMode(options.ModeVerbatim))
 	s.Equal(gemini.ModeSmart, transcriptionMode(options.ModeSmart))

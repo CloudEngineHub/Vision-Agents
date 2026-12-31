@@ -411,6 +411,8 @@ type RouterSuite struct {
 	knowledgeRedis asynq.RedisClientOpt
 	knowledgeQueue string
 	memories       *keptMemories
+	// signed are the vendors of memory, knowledge bases and sandboxes under a BAA.
+	signed routing.BAAs
 	// voice keeps what every stub voice was told to say. Each socket is given a stub voice
 	// and transcriber of its own, so one a test left open cannot read what the next test
 	// sends; newestVoice and newestEars are the last the router started, read through
@@ -938,7 +940,7 @@ func (s *RouterSuite) SetupSuite() {
 	knowledgeBase := s.knowledgeWriter(policies)
 	var knowledgeURLs *urls.Service
 	if s.withKnowledgeURLs {
-		knowledgeURLs = s.pages(redisAddr)
+		knowledgeURLs = s.pages(redisAddr, policies)
 	}
 	var knowledgeFiles *files.Service
 	if s.withKnowledgeFiles {
@@ -1853,12 +1855,12 @@ func (s *RouterSuite) sessionManager(
 	}
 	var metering *metered.Memory
 	if !s.memoryOff {
-		metering = metered.NewMemory(remembering, s.metering)
+		metering = metered.NewMemory(remembering, s.metering).WithBAAs(s.baas(policies))
 	}
 	var sandboxes *metered.Sandboxes
 	if s.daytona != nil {
 		sandboxes = metered.NewSandboxes(metered.SandboxesOptions{APIKey: "daytona-key", APIURL: s.daytona.APIURL(),
-			Targets: s.sandboxTargets, Recorder: s.metering, Logger: logger})
+			Targets: s.sandboxTargets, Recorder: s.metering, Logger: logger}).WithBAAs(s.baas(policies))
 	}
 	var telephony *phone.Service
 	if s.sessionTelephony {
@@ -2142,11 +2144,15 @@ func (s *RouterSuite) meteringRecorder(logger *slog.Logger) *routing.Recorder {
 	return routing.NewRecorderOn(routing.Knowledge, s.routerWriter(s.store, s.live, nil, logger), pricer, logger)
 }
 
-func (s *RouterSuite) knowledgeWriter(gate routing.Gate) *metered.Knowledge {
+func (s *RouterSuite) baas(policies *policy.Enforcer) metered.BAAs {
+	return metered.BAAs{Signed: s.signed, Policies: policies}
+}
+
+func (s *RouterSuite) knowledgeWriter(policies *policy.Enforcer) *metered.Knowledge {
 	s.knowledge = newKnowledgeBase()
 	backends := map[string]knowledge.Backend{pricing.DefaultRegion: s.knowledge}
 	maps.Copy(backends, s.knowledgeRegions)
-	return metered.NewRegionalKnowledge(backends, s.metering, gate, s.store.KnowledgeNamespaces)
+	return metered.NewRegionalKnowledge(backends, s.metering, policies, s.store.KnowledgeNamespaces).WithBAAs(s.baas(policies))
 }
 
 // schedulingModel is a model that runs the tool calls its test queued in the suite's
@@ -2162,7 +2168,7 @@ func (s *RouterSuite) schedulingModel(routing.Spec) (llmrouter.Provider, error) 
 // pages keeps the knowledge bases filled from pages published elsewhere. Its queue is named
 // uniquely per suite and process on Redis database 0, so neither another suite nor a router
 // running against the same Redis takes the jobs for itself.
-func (s *RouterSuite) pages(redisAddr string) *urls.Service {
+func (s *RouterSuite) pages(redisAddr string, policies *policy.Enforcer) *urls.Service {
 	n := queueSeq.Add(1)
 	redisOpt := asynq.RedisClientOpt{Addr: redisAddr}
 	queue := fmt.Sprintf("knowledge-%s-%d", queueRun, n)
@@ -2173,7 +2179,7 @@ func (s *RouterSuite) pages(redisAddr string) *urls.Service {
 		Queue:         queue,
 		Reader:        pageReader{},
 		PublicURL:     exampleOrPublic,
-		Knowledge:     metered.NewKnowledge(s.pageKnowledge, s.metering, nil),
+		Knowledge:     metered.NewKnowledge(s.pageKnowledge, s.metering, policies).WithBAAs(s.baas(policies)),
 		Limits:        s.knowledgeLimits,
 		CheckInterval: 10 * time.Millisecond,
 	})

@@ -80,7 +80,7 @@ func (s *LLMRouterSuite) TestARefusedDeploymentKeyIsCountedAsOursUnderItsProduct
 	series := router.Config().Providers[0].Model + "/ours/llm/401"
 	before := keypooltest.Series(s.T(), "router_keypool_refused_attempts_total", deploymentKeyEnv)[series]
 
-	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: router.Config().Providers[0].Name()})
+	session, err := router.Start(s.ctx, testRequest("acme", router.Config().Providers[0].Name()))
 	s.Require().NoError(err)
 	defer session.Close()
 	_, err = collected(s.ctx, session)
@@ -103,7 +103,7 @@ func (s *LLMRouterSuite) TestKeysOfAnInstanceVariableAndItsNumberedOnesAreOurs()
 	series := router.Config().Providers[0].Model + "/ours/llm/401"
 	before := keypooltest.Series(s.T(), "router_keypool_refused_attempts_total", deploymentKeyEnv)[series]
 
-	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: router.Config().Providers[0].Name()})
+	session, err := router.Start(s.ctx, testRequest("acme", router.Config().Providers[0].Name()))
 	s.Require().NoError(err)
 	defer session.Close()
 	_, err = collected(s.ctx, session)
@@ -129,7 +129,7 @@ func (s *LLMRouterSuite) TestARefusedKeyOnACustomersOwnModelIsCountedAsTheirs() 
 	s.T().Cleanup(router.Close)
 	before := keypooltest.Series(s.T(), "router_keypool_refused_attempts_total", "unknown")["/customer/llm/401"]
 
-	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "custom/own"})
+	session, err := router.Start(s.ctx, testRequest("acme", "custom/own"))
 	s.Require().NoError(err)
 	defer session.Close()
 	_, err = collected(s.ctx, session)

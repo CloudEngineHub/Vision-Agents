@@ -124,7 +124,11 @@ func (s *Server) listAgentConfigs(ctx context.Context, request *listAgentConfigs
 		if err != nil {
 			return nil, err
 		}
-		return &listAgentConfigsResponse{Body: []AgentConfig{toAgentConfig(found)}}, nil
+		shown, err := s.shownAgentConfigs(ctx, customerID, found)
+		if err != nil {
+			return nil, err
+		}
+		return &listAgentConfigsResponse{Body: shown}, nil
 	}
 
 	// A role is held by one live config at most, so it answers as a name does.
@@ -136,7 +140,11 @@ func (s *Server) listAgentConfigs(ctx context.Context, request *listAgentConfigs
 		if err != nil {
 			return nil, err
 		}
-		return &listAgentConfigsResponse{Body: []AgentConfig{toAgentConfig(found)}}, nil
+		shown, err := s.shownAgentConfigs(ctx, customerID, found)
+		if err != nil {
+			return nil, err
+		}
+		return &listAgentConfigsResponse{Body: shown}, nil
 	}
 
 	stored, err := s.store.AgentConfigs.Select(ctx, customerID)
@@ -144,9 +152,9 @@ func (s *Server) listAgentConfigs(ctx context.Context, request *listAgentConfigs
 		return nil, err
 	}
 
-	listed := make([]AgentConfig, 0, len(stored))
-	for _, config := range stored {
-		listed = append(listed, toAgentConfig(config))
+	listed, err := s.shownAgentConfigs(ctx, customerID, stored...)
+	if err != nil {
+		return nil, err
 	}
 	return &listAgentConfigsResponse{Body: listed}, nil
 }
@@ -162,6 +170,11 @@ func (s *Server) createAgentConfig(ctx context.Context, request *createAgentConf
 	}
 	if refusal, ok := s.residencyRefusal(request.Body.RoutingPolicy); !ok {
 		return nil, refusal
+	}
+	if failure, refused, err := s.hipaaOffRefusal(ctx, customerID, request.Body.Hipaa); err != nil {
+		return nil, err
+	} else if refused {
+		return nil, failure
 	}
 	copied, err := s.copiedBindings(ctx, customerID, request.Body.Tags)
 	if err != nil {
@@ -280,7 +293,11 @@ func (s *Server) createAgentConfig(ctx context.Context, request *createAgentConf
 		Action: store.AuditCreated, Changes: auditDiff(nil, stored),
 	})
 	s.syncChatRetentionForApp(ctx, customerID)
-	return &createAgentConfigResponse{Body: stored}, nil
+	shown, err := s.shownAgentConfig(ctx, config)
+	if err != nil {
+		return nil, err
+	}
+	return &createAgentConfigResponse{Body: shown}, nil
 }
 
 // getAgentConfig returns one config.
@@ -297,7 +314,11 @@ func (s *Server) getAgentConfig(ctx context.Context, request *getAgentConfigRequ
 	if err != nil {
 		return nil, unknownOr(err, store.ErrNoAgentConfig, agentConfigNotFound(request.Id))
 	}
-	return &getAgentConfigResponse{Body: toAgentConfig(config)}, nil
+	shown, err := s.shownAgentConfig(ctx, config)
+	if err != nil {
+		return nil, err
+	}
+	return &getAgentConfigResponse{Body: shown}, nil
 }
 
 // updateAgentConfig replaces a config with what it now is.
@@ -316,6 +337,11 @@ func (s *Server) tryUpdateAgentConfig(ctx context.Context, request *updateAgentC
 	}
 	if refusal, ok := s.residencyRefusal(request.Body.RoutingPolicy); !ok {
 		return nil, refusal
+	}
+	if failure, refused, err := s.hipaaOffRefusal(ctx, customerID, request.Body.Hipaa); err != nil {
+		return nil, err
+	} else if refused {
+		return nil, failure
 	}
 
 	existing, err := s.store.AgentConfigs.Get(ctx, customerID, request.Id)
@@ -517,7 +543,11 @@ func (s *Server) tryUpdateAgentConfig(ctx context.Context, request *updateAgentC
 		ResourceType: store.AuditAgentConfig, ResourceID: config.ID, ResourceName: config.Name,
 		Action: store.AuditUpdated, Changes: auditDiff(toAgentConfig(existing), stored),
 	})
-	return &updateAgentConfigResponse{Body: stored}, nil
+	shown, err := s.shownAgentConfig(ctx, config)
+	if err != nil {
+		return nil, err
+	}
+	return &updateAgentConfigResponse{Body: shown}, nil
 }
 
 // deleteAgentConfig stops a config being usable.
@@ -2343,7 +2373,7 @@ type AgentConfigRequest struct {
 	Guardrail          *string                  `json:"guardrail,omitempty" doc:"A guardrail.md file: frontmatter with the screening method (decision_model, webhook or llm), then the policy as text. A decision_model guardrail can set question to replace the default question to the decision model. By default, or with an empty string, the agent answers every turn."`
 	Harness            *Harness                 `json:"harness,omitempty"`
 	Identity           *AgentIdentity           `json:"identity,omitempty" doc:"The Stream Chat identity of the agent. A session uses each field that it does not set itself: agent_id, user_id and user_name. If you do not set it in an update, the stored identity does not change. With an empty object, the router removes it."`
-	Hipaa              *bool                    `json:"hipaa,omitempty" doc:"If true, the router sends the data of the agent only to providers that have a signed business associate agreement (BAA) with this deployment. For health data that HIPAA protects, set it to true. It applies to each model of the agent and of its subagents: llm, subagent, stt, tts, sts, search, image and the guardrail. The router refuses the agent if one of them has no model of such a provider. With hipaa, the agent cannot use a knowledge base, a sandbox or memory, because their providers have no BAA. It does not apply to connectors, webhooks and your own tools. If you do not set it in an update, the stored value does not change. Defaults to false."`
+	Hipaa              *bool                    `json:"hipaa,omitempty" doc:"If true, the router sends the data of the agent only to providers that have a signed business associate agreement (BAA) with this deployment. For health data that HIPAA protects, set it to true. It applies to each model of the agent and of its subagents: llm, subagent, stt, tts, sts, search, image and the guardrail. The router refuses the agent if one of them has no model of such a provider. The same applies to the providers of knowledge bases, sandboxes and memory: the agent cannot use one whose provider has no signed BAA. If the app policy sets data_policy.hipaa, it is true for every agent of the app, and false is refused. It does not apply to connectors, webhooks and your own tools. If you do not set it in an update, the stored value does not change. Defaults to false."`
 	Moderation         *bool                    `json:"moderation,omitempty" doc:"If true, the router sends user messages and final assistant replies to Stream Moderation with force_moderation enabled. If you do not set it in an update, the stored value does not change. Defaults to false."`
 	Instructions       *string                  `json:"instructions,omitempty"`
 	Keyterms           *[]string                `json:"keyterms,omitempty" doc:"Words that the transcriber can get wrong, for example product or company names. The list must have 100 items or fewer. Providers that cannot use a vocabulary ignore them."`
@@ -2421,7 +2451,7 @@ type AgentConfig struct {
 	Greeting           *Greeting                `json:"greeting,omitempty"`
 	Guardrail          *string                  `json:"guardrail,omitempty"`
 	Harness            *Harness                 `json:"harness,omitempty"`
-	Hipaa              bool                     `json:"hipaa" doc:"Whether the router sends the data of the agent only to providers that have a signed business associate agreement (BAA) with this deployment."`
+	Hipaa              bool                     `json:"hipaa" doc:"Whether the router sends the data of the agent only to providers that have a signed business associate agreement (BAA) with this deployment. It is true if the agent or the app policy sets it."`
 	Moderation         bool                     `json:"moderation" doc:"Whether the router sends user messages and final assistant replies to Stream Moderation with force_moderation enabled."`
 	Id                 string                   `json:"id"`
 	Identity           *AgentIdentity           `json:"identity,omitempty" doc:"The Stream Chat identity of the agent in a session that does not set one."`

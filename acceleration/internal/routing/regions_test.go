@@ -329,3 +329,76 @@ func (s *RoutingSuite) TestAPolicyAskingForARegionNothingRunsInIsNotMet() {
 	s.False(s.regionalConfig().Meets(options.DataPolicy{Region: "ap"}))
 	s.True(s.regionalConfig().Meets(options.DataPolicy{Region: pricing.RegionEU}))
 }
+
+func (s *RoutingSuite) TestAModelMayDeclareItsRegionalEndpointsInAMap() {
+	parsed, err := parseConfig([]byte(`
+llm:
+  providers:
+    - provider: quick
+      model: en
+      languages: [en]
+      realtime: true
+      regions:
+        eu:
+          endpoint: https://eu.quick.example/v1
+          api_key_env: QUICK_EU_KEY
+        us: {}
+`))
+	s.Require().NoError(err)
+
+	providers := parsed[LLM].Providers
+	s.Require().Len(providers, 2)
+	s.Equal(pricing.RegionUS, providers[0].Region, "default region expands first")
+	s.Equal("", providers[0].Endpoint)
+	s.Equal(pricing.RegionEU, providers[1].Region)
+	s.Equal("https://eu.quick.example/v1", providers[1].Endpoint)
+	s.Equal("QUICK_EU_KEY", providers[1].APIKeyEnv)
+
+	s.T().Setenv("QUICK_EU_KEY", "eu-secret")
+	builds := &built{}
+	router, err := s.regionalRouter(parsed[LLM], Admission{}, builds, OverrideBaseURL, OverrideAPIKey)
+	s.Require().NoError(err)
+	s.T().Cleanup(router.Close)
+
+	_, _, err = router.Select(s.ctx, Request{CustomerID: "acme", Target: "quick/en", Region: pricing.RegionEU})
+	s.Require().NoError(err)
+	s.Equal("https://eu.quick.example/v1", builds.last().BaseURL)
+	s.Equal("eu-secret", builds.last().APIKey)
+
+	_, _, err = router.Select(s.ctx, Request{CustomerID: "acme", Target: "quick/en", Region: pricing.RegionUS})
+	s.Require().NoError(err)
+	s.Empty(builds.last().BaseURL)
+	s.Empty(builds.last().APIKey)
+}
+
+func (s *RoutingSuite) TestRegionsMapCannotBeCombinedWithSingleRegionFields() {
+	_, err := parseConfig([]byte(`
+llm:
+  providers:
+    - provider: quick
+      model: en
+      languages: [en]
+      region: us
+      regions:
+        us: {}
+        eu: { endpoint: https://eu.quick.example/v1 }
+`))
+	s.ErrorContains(err, "cannot declare both regions and region, endpoint or api_key_env")
+}
+
+func (s *RoutingSuite) TestAWebSocketRegionalEndpointIsAccepted() {
+	_, err := parseConfig([]byte(`
+sts:
+  providers:
+    - provider: quick
+      model: voice
+      languages: [en]
+      data_policy: { trains_on_data: "no", retention: 30d }
+      regions:
+        us: {}
+        eu:
+          endpoint: wss://eu.quick.example/v1/realtime
+          api_key_env: QUICK_EU_KEY
+`))
+	s.NoError(err)
+}

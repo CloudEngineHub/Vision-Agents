@@ -52,11 +52,7 @@ type caller struct {
 
 // newCaller opens the model that plays the caller.
 func newCaller(ctx context.Context, router *llmrouter.Router, request llmrouter.Request, brief string) (*caller, error) {
-	if request.Target == "" {
-		request.Target = defaultCallerTarget
-	}
-
-	session, err := router.Start(ctx, request)
+	session, err := router.Start(ctx, request.WithDefaultTarget(defaultCallerTarget))
 	if err != nil {
 		return nil, fmt.Errorf("simulation: open the caller: %w", err)
 	}

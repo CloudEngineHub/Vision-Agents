@@ -37,7 +37,7 @@ func (s *HarnessSuite) answerWithThinking(effort string, build func(baseURL stri
 	router, err := llmrouter.New(llmrouter.Options{Config: config, Registry: registry})
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
-	session, err := router.Start(s.ctx, llmrouter.Request{CustomerID: "acme", Target: "en-low-latency"})
+	session, err := router.Start(s.ctx, testLLMRequest("acme", "en-low-latency"))
 	s.Require().NoError(err)
 	// A session's thinking reaches the harness as this reasoning effort (session.Spec.LLMOverwrites).
 	h, err := New(Options{Model: session, Tools: testTools(), Overwrites: llmoptions.LLM{ReasoningEffort: effort}})

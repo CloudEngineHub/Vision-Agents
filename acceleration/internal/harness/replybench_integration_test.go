@@ -105,9 +105,7 @@ func (s *ReplyBenchmarkSuite) SetupSuite() {
 	s.Require().NoError(err)
 	s.T().Cleanup(s.router.Close)
 
-	s.judge, err = s.router.Start(s.ctx, llmrouter.Request{
-		CustomerID: "reply-benchmark", Target: envOr(replyJudgeEnvVar, "llm-judge"),
-	})
+	s.judge, err = s.router.Start(s.ctx, testLLMRequest("reply-benchmark", envOr(replyJudgeEnvVar, "llm-judge")))
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = s.judge.Close() })
 }
@@ -127,9 +125,7 @@ func (s *ReplyBenchmarkSuite) TestReplyBenchmark() {
 		results[name] = map[string][]graded{}
 		var models []string
 		for _, target := range targets(s.config, envOr(replyModelsEnvVar, defaultReplyModels)) {
-			session, err := s.router.Start(s.ctx, llmrouter.Request{
-				CustomerID: "reply-benchmark", Target: target,
-			})
+			session, err := s.router.Start(s.ctx, testLLMRequest("reply-benchmark", target))
 			if err != nil {
 				s.T().Logf("skipping %s, it is out of reach: %v", target, err)
 				continue

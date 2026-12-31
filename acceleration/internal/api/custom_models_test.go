@@ -14,6 +14,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/appkeys"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/appkeys/appkeystest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/providerkeys"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -314,8 +315,8 @@ func (s *CustomModelsSuite) TestAKeyUnderADataKeyThisRouterCannotOpenSaysNothing
 // keyFaultAnswers is what a caller is told for a priority list of the model of that name and a
 // model the app does not have: the HTTP answer and the socket's error frame.
 func keyFaultAnswers(s *RouterSuite, name string) []string {
-	_, err := s.streams.LLM.Start(context.Background(), llmrouter.Request{CustomerID: s.customerID(),
-		Providers: []string{"custom/" + name, "custom/not-there"}})
+	_, err := s.streams.LLM.Start(context.Background(), llmrouter.Direct(s.customerID(), options.DataPolicy{}, "").
+		WithProviders([]string{"custom/" + name, "custom/not-there"}))
 	s.Require().Error(err)
 	answering := s.serverClient.opens("/v1/llm/stream")
 	defer answering.Close() //nolint:errcheck // the test is done with it

@@ -408,6 +408,33 @@ func (s *Service) enqueueAs(ctx context.Context, page store.KnowledgeURL, id str
 	return nil
 }
 
+type namedReader interface{ Provider() string }
+
+func readerProvider(reader search.Reader) string {
+	if named, ok := reader.(namedReader); ok && named.Provider() != "" {
+		return named.Provider()
+	}
+	return "exa"
+}
+
+// Covered refuses reading a web page into namespace when owner's work (or a live agent bound to
+// namespace) requires a business associate agreement that either the knowledge store or the page
+// reader does not have.
+func (s *Service) Covered(ctx context.Context, owner routing.Owner, namespace string) error {
+	if !owner.HIPAA && s.store != nil && namespace != "" {
+		hipaa, err := s.store.AgentConfigs.NamespaceHIPAA(ctx, owner.CustomerID, namespace)
+		if err != nil {
+			return err
+		}
+		owner.HIPAA = hipaa
+	}
+	owned := s.knowledge.For(owner)
+	if err := owned.Covered(ctx, namespace); err != nil {
+		return err
+	}
+	return owned.CoveredFeature(ctx, "reading web pages into a knowledge base", readerProvider(s.reader))
+}
+
 // ProcessIndex is the worker's half of a read: it reads the page, writes its passages and
 // records what happened. Implements urlstasks.Indexer.
 func (s *Service) ProcessIndex(ctx context.Context, payload urlstasks.IndexURL) error {
@@ -420,7 +447,15 @@ func (s *Service) ProcessIndex(ctx context.Context, payload urlstasks.IndexURL) 
 	}
 
 	written := page.Passages
-	owned := s.knowledge.For(ownerOf(payload))
+	owner := ownerOf(payload)
+	if !owner.HIPAA && s.store != nil {
+		hipaa, err := s.store.AgentConfigs.NamespaceHIPAA(ctx, payload.CustomerID, page.Namespace)
+		if err != nil {
+			return err
+		}
+		owner.HIPAA = hipaa
+	}
+	owned := s.knowledge.For(owner)
 	// A read is paid for, so a customer whose write would be refused is not read for.
 	var read search.Page
 	// Checked again at each read: a name public when the page was added can resolve to a
@@ -428,6 +463,9 @@ func (s *Service) ProcessIndex(ctx context.Context, payload urlstasks.IndexURL) 
 	err = s.publicURL(ctx, page.URL)
 	if err != nil {
 		err = fmt.Errorf("%w: %w", errUnreachable, err)
+	}
+	if err == nil {
+		err = s.Covered(ctx, owner, page.Namespace)
 	}
 	if err == nil {
 		err = owned.Admit(ctx)
@@ -551,6 +589,9 @@ func reason(err error) (text, code string) {
 	}
 	if errors.Is(err, errUnreachable) {
 		return errUnreachable.Error(), errcode.InvalidRequest
+	}
+	if errors.Is(err, metered.ErrNoBAA) {
+		return err.Error(), errcode.InvalidRequest
 	}
 	for _, refusal := range spendRefusals {
 		if errors.Is(err, refusal) {

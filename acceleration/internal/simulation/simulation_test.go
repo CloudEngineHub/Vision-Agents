@@ -159,9 +159,8 @@ func (s *SimulationSuite) judged() string {
 
 // caller opens a persona over the scripted router.
 func (s *SimulationSuite) caller(brief string) *caller {
-	persona, err := newCaller(s.ctx, s.router, llmrouter.Request{
-		CustomerID: "customer-1", Target: "scripted/scripted-model",
-	}, brief)
+	persona, err := newCaller(s.ctx, s.router,
+		llmrouter.ForConfig(store.AgentConfig{CustomerID: "customer-1"}, "scripted/scripted-model"), brief)
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = persona.Close() })
 	return persona
@@ -367,9 +366,7 @@ func (s *SimulationSuite) TestARulingWithNoReasonIsRefusedRatherThanBelieved() {
 func (s *SimulationSuite) TestTheJudgeIsAskedOnlyTheQuestionItWasGiven() {
 	s.script.judge = `{"passed": false, "reason": "No delivery time was agreed.", "score": 4}`
 
-	ruled, err := rule(s.ctx, s.router, llmrouter.Request{
-		CustomerID: "customer-1", Target: "scripted/scripted-model",
-	}, "judge-1", "was an order placed for 8pm?", nil, said{
+	ruled, err := rule(s.ctx, s.router, 	llmrouter.ForConfig(store.AgentConfig{CustomerID: "customer-1"}, "scripted/scripted-model"), "judge-1", "was an order placed for 8pm?", nil, said{
 		{Caller: true, Text: "One pizza please."},
 		{Text: "Certainly."},
 	})
@@ -388,9 +385,7 @@ func (s *SimulationSuite) TestTheJudgeIsAskedOnlyTheQuestionItWasGiven() {
 func (s *SimulationSuite) TestTheJudgeIsHeldToTheShapeOfARuling() {
 	s.script.judge = `{"passed": true, "reason": "The agent declined.", "score": 5}`
 
-	_, err := rule(s.ctx, s.router, llmrouter.Request{
-		CustomerID: "customer-1", Target: "scripted/scripted-model",
-	}, "judge-1", "did the agent decline?", nil, said{{Caller: true, Text: "A pancake recipe?"}})
+	_, err := rule(s.ctx, s.router, 	llmrouter.ForConfig(store.AgentConfig{CustomerID: "customer-1"}, "scripted/scripted-model"), "judge-1", "did the agent decline?", nil, said{{Caller: true, Text: "A pancake recipe?"}})
 
 	s.Require().NoError(err)
 	asked := s.script.requests()
@@ -404,9 +399,7 @@ func (s *SimulationSuite) TestTheJudgeIsHeldToTheShapeOfARuling() {
 func (s *SimulationSuite) TestTheJudgeReadsWhatTheAgentsToolsDidAndNotOnlyWhatItSaid() {
 	s.script.judge = `{"passed": true, "reason": "place_order was called for a pizza hawaii.", "score": 5}`
 
-	_, err := rule(s.ctx, s.router, llmrouter.Request{
-		CustomerID: "customer-1", Target: "scripted/scripted-model",
-	}, "judge-1", "Verify that an order was placed for pizza hawaii.", []string{"place_order"}, said{
+	_, err := rule(s.ctx, s.router, 	llmrouter.ForConfig(store.AgentConfig{CustomerID: "customer-1"}, "scripted/scripted-model"), "judge-1", "Verify that an order was placed for pizza hawaii.", []string{"place_order"}, said{
 		{Caller: true, Text: "I'd like a pasta bolognese."},
 		{Text: "One bolognese, noted.", Tools: []store.SimulationTool{
 			{Name: "place_order", Arguments: `{"item":"pasta bolognese"}`, Result: "order 7 placed"},
@@ -431,9 +424,7 @@ func (s *SimulationSuite) TestTheJudgeReadsWhatTheAgentsToolsDidAndNotOnlyWhatIt
 func (s *SimulationSuite) TestRewritingKeepsAtMostAsManyWaysOfAskingAsWereWanted() {
 	s.script.rewrites = `{"variations": ["one", "two", "three", "four"]}`
 
-	rewrites, err := expand(s.ctx, s.router, llmrouter.Request{
-		CustomerID: "customer-1", Target: "scripted/scripted-model",
-	}, "expand-1", "order a pizza", 2)
+	rewrites, err := expand(s.ctx, s.router, 	llmrouter.ForConfig(store.AgentConfig{CustomerID: "customer-1"}, "scripted/scripted-model"), "expand-1", "order a pizza", 2)
 
 	s.Require().NoError(err)
 	s.Equal([]string{"one", "two"}, rewrites)
@@ -442,9 +433,7 @@ func (s *SimulationSuite) TestRewritingKeepsAtMostAsManyWaysOfAskingAsWereWanted
 func (s *SimulationSuite) TestFewerWaysOfAskingThanWereWantedIsWhatTheRunUses() {
 	s.script.rewrites = `{"variations": ["one", "  ", "two"]}`
 
-	rewrites, err := expand(s.ctx, s.router, llmrouter.Request{
-		CustomerID: "customer-1", Target: "scripted/scripted-model",
-	}, "expand-1", "order a pizza", 9)
+	rewrites, err := expand(s.ctx, s.router, 	llmrouter.ForConfig(store.AgentConfig{CustomerID: "customer-1"}, "scripted/scripted-model"), "expand-1", "order a pizza", 9)
 
 	s.Require().NoError(err)
 	s.Equal([]string{"one", "two"}, rewrites)
@@ -457,9 +446,7 @@ func (s *SimulationSuite) TestARewriteWrittenAsAConversationIsNotUsed() {
 		"Agent: Thanks for calling Acme Corp. Caller: Hi there! Agent: How can I help? Caller: Great, thanks!"
 	]}`
 
-	rewrites, err := expand(s.ctx, s.router, llmrouter.Request{
-		CustomerID: "customer-1", Target: "scripted/scripted-model",
-	}, "expand-1", "ask about the battery warranty", 3)
+	rewrites, err := expand(s.ctx, s.router, 	llmrouter.ForConfig(store.AgentConfig{CustomerID: "customer-1"}, "scripted/scripted-model"), "expand-1", "ask about the battery warranty", 3)
 
 	s.Require().NoError(err)
 	s.Equal([]string{"You are in a hurry. Ask what the battery warranty is, then how to start a claim."}, rewrites)
@@ -474,9 +461,7 @@ func (s *SimulationSuite) TestARewriteWrittenAsAConversationInAnotherFormIsNotUs
 		"You are in a hurry. Ask what the battery warranty is, then how to start a claim."
 	]}`
 
-	rewrites, err := expand(s.ctx, s.router, llmrouter.Request{
-		CustomerID: "customer-1", Target: "scripted/scripted-model",
-	}, "expand-1", "ask about the battery warranty", 5)
+	rewrites, err := expand(s.ctx, s.router, 	llmrouter.ForConfig(store.AgentConfig{CustomerID: "customer-1"}, "scripted/scripted-model"), "expand-1", "ask about the battery warranty", 5)
 
 	s.Require().NoError(err)
 	s.Equal([]string{"You are in a hurry. Ask what the battery warranty is, then how to start a claim."}, rewrites)
@@ -488,9 +473,7 @@ func (s *SimulationSuite) TestARewriteThatQuotesTheAgentOnceIsKept() {
 		"You are in a hurry. Agent: \"How can I help?\" Ask what the battery warranty is, then how to start a claim."
 	]}`
 
-	rewrites, err := expand(s.ctx, s.router, llmrouter.Request{
-		CustomerID: "customer-1", Target: "scripted/scripted-model",
-	}, "expand-1", "ask about the battery warranty", 2)
+	rewrites, err := expand(s.ctx, s.router, 	llmrouter.ForConfig(store.AgentConfig{CustomerID: "customer-1"}, "scripted/scripted-model"), "expand-1", "ask about the battery warranty", 2)
 
 	s.Require().NoError(err)
 	s.Equal([]string{
@@ -571,7 +554,7 @@ func (s *SimulationSuite) ruledIn(ctx context.Context, model llmrouter.Provider)
 	router, err := llmrouter.New(llmrouter.Options{Config: scriptedConfig(), Registry: registry, Logger: slog.New(slog.DiscardHandler)})
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
-	return rule(ctx, router, llmrouter.Request{CustomerID: "customer-1"}, "judge-thought-over",
+	return rule(ctx, router, llmrouter.ForConfig(store.AgentConfig{CustomerID: "customer-1"}, ""), "judge-thought-over",
 		"was an order placed for 8pm?", nil, said{
 			{Caller: true, Text: "One pizza for 8pm please."},
 			{Text: "Your pizza is on its way for 8pm."},
@@ -600,7 +583,7 @@ func (s *SimulationSuite) thinkingRouter(thinker *llmtest.Thinker) *llmrouter.Ro
 
 func (s *SimulationSuite) TestACallerThatThinksBeforeItSpeaksStillSaysTheWholeTurn() {
 	router := s.thinkingRouter(&llmtest.Thinker{Thinks: 1300, Answer: `{"say": "One pizza for 8pm please.", "done": false}`})
-	person, err := newCaller(s.ctx, router, llmrouter.Request{CustomerID: "customer-1"}, "order a pizza")
+	person, err := newCaller(s.ctx, router, llmrouter.ForConfig(store.AgentConfig{CustomerID: "customer-1"}, ""), "order a pizza")
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = person.Close() })
 
@@ -614,7 +597,7 @@ func (s *SimulationSuite) TestARewriterThatThinksBeforeItWritesStillWritesAllThe
 	// The thinking alone is past the rewrite's own 1,500 tokens.
 	router := s.thinkingRouter(&llmtest.Thinker{Thinks: expandTokens + 500, Answer: `{"variations": ["Order a pizza, bluntly.", "Order a pizza, chattily."]}`})
 
-	rewrites, err := expand(s.ctx, router, llmrouter.Request{CustomerID: "customer-1"}, "rewrite-thought-over", "order a pizza", 2)
+	rewrites, err := expand(s.ctx, router, llmrouter.ForConfig(store.AgentConfig{CustomerID: "customer-1"}, ""), "rewrite-thought-over", "order a pizza", 2)
 
 	s.Require().NoError(err)
 	s.Equal([]string{"Order a pizza, bluntly.", "Order a pizza, chattily."}, rewrites)

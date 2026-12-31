@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"crypto/rand"
 	"fmt"
 	"log/slog"
@@ -20,6 +21,9 @@ import (
 	persistent "github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/imagejobs"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge/turbopuffer"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/memory/mem0"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/metered"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/permission"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
@@ -270,19 +274,29 @@ func (s *SpecSuite) TestNativeSessionsKeepDelegatedWork() {
 	s.Empty(spec.TTSTarget)
 }
 
-// A config saved before the rule, or a request that adds a feature to it, is refused as the session
+// An agent saved before the rule, or a request that adds a feature to it, is refused as the session
 // opens, since no routing decides who keeps what these are told.
-func (s *SpecSuite) TestASessionUnderABAAIsRefusedWhatHasNoVendorWithOne() {
-	for feature, config := range map[string]store.AgentConfig{
-		"a knowledge base": {KnowledgeNamespace: "faq"},
-		"a sandbox":        {Sandbox: store.AgentSandbox{Provider: daytonaProvider}},
+func (s *SpecSuite) TestASessionWithHipaaIsRefusedAFeatureWhoseVendorHasNoBAA() {
+	manager := func(signed ...string) *Manager {
+		baas := metered.BAAs{Signed: signed}
+		return &Manager{options: ManagerOptions{
+			Memory:    metered.NewMemory(&mem0.Store{}, nil).WithBAAs(baas),
+			Knowledge: metered.NewKnowledge(&turbopuffer.Store{}, nil, nil).WithBAAs(baas),
+			Sandboxes: metered.NewSandboxes(metered.SandboxesOptions{}).WithBAAs(baas),
+		}}
+	}
+	for vendor, spec := range map[string]Spec{
+		"mem0":        {Memory: MemorySpec{UserID: "alice"}},
+		"turbopuffer": {KnowledgeNamespace: "faq"},
+		"daytona":     {Sandbox: daytonaProvider},
 	} {
-		s.Require().NoError(FromConfig(config).uncovered())
+		s.Require().NoError(manager().covered(context.Background(), spec), "a session without it")
 
-		config.HIPAA = true
-		err := FromConfig(config).uncovered()
-		s.Require().ErrorIs(err, ErrInvalid)
-		s.ErrorContains(err, "cannot use "+feature)
+		spec.Attribution.HIPAA = true
+		err := manager().covered(context.Background(), spec)
+		s.ErrorIs(err, routing.ErrRequest)
+		s.ErrorContains(err, "its provider "+vendor+" has no signed BAA")
+		s.NoError(manager(vendor).covered(context.Background(), spec), "once it is signed")
 	}
 }
 

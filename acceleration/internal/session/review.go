@@ -175,15 +175,11 @@ func (r *reviewer) review(ctx context.Context, call store.Call, region, target s
 
 // judge asks the reviewer's model what it made of the call.
 func (r *reviewer) judge(ctx context.Context, call store.Call, region, target string, policy options.DataPolicy, guide string, said []spoken) (judgement, error) {
-	session, err := r.llm.Start(ctx, llmrouter.Request{
-		CustomerID: call.CustomerID,
-		AgentID:    call.AgentID,
-		CallID:     call.CallID,
-		Region:     region,
-		Tags:       call.Tags,
-		Target:     target,
-		DataPolicy: policy,
-	})
+	session, err := r.llm.Start(ctx,
+		llmrouter.ForAgent(call.CustomerID, region, policy, target).
+			WithAgent(call.AgentID).
+			WithCall(call.CallID).
+			WithTags(call.Tags))
 	if err != nil {
 		return judgement{}, err
 	}

@@ -40,7 +40,7 @@ type SyncAgentRequest struct {
 	Role              *AgentRole                 `json:"role,omitempty"`
 	Mode              *AgentMode                 `json:"mode,omitempty"`
 	RoutingPolicy     *RoutingPolicy             `json:"routing_policy,omitempty" doc:"The regions where the router can place the work of the agent. If the routing_policy of the app is us_only, eu_only or canada_only, this value must be empty or the same. The router refuses canada_only. With us_only or eu_only, a region of the router in that geography must serve the app. The region of the agent must be in that geography too: eu_only needs region eu. A sync that changes nothing does not check these rules. With an empty value, the router uses the policy of the app."`
-	Hipaa             *bool                      `json:"hipaa,omitempty" doc:"If true, the router sends the data of the agent only to providers that have a signed business associate agreement (BAA) with this deployment. For health data that HIPAA protects, set it to true. It applies to each model of the agent and of its subagents: llm, subagent, stt, tts, sts, search, image and the guardrail. The sync fails if one of them has no model of such a provider. With hipaa, the agent cannot use a knowledge base, a sandbox or memory, because their providers have no BAA. It does not apply to connectors, webhooks and your own tools. If you do not set it, the stored value does not change. Defaults to false."`
+	Hipaa             *bool                      `json:"hipaa,omitempty" doc:"If true, the router sends the data of the agent only to providers that have a signed business associate agreement (BAA) with this deployment. For health data that HIPAA protects, set it to true. It applies to each model of the agent and of its subagents: llm, subagent, stt, tts, sts, search, image and the guardrail. The sync fails if one of them has no model of such a provider. The same applies to the providers of knowledge bases, sandboxes and memory: the agent cannot use one whose provider has no signed BAA. If the app policy sets data_policy.hipaa, it is true for every agent of the app, and false is refused. It does not apply to connectors, webhooks and your own tools. If you do not set it, the stored value does not change. Defaults to false."`
 	Moderation        *bool                      `json:"moderation,omitempty" doc:"If true, the router sends user messages and final assistant replies to Stream Moderation with force_moderation enabled. If you do not set it, the stored value does not change. Defaults to false."`
 	Region            *string                    `json:"region,omitempty" pattern:"^[a-z][a-z0-9-]{0,31}$" patternDescription:"a letter and up to 31 of a-z, 0-9 and hyphens, such as us or eu" example:"eu" doc:"The region where the router runs the agent. Available regions: \"us\", \"eu\". The models, the knowledge base and the sandbox of the agent must be available in this region. Defaults to us."`
 	Stt               *string                    `json:"stt,omitempty" doc:"The speech-to-text model, as a provider/model or a shortcut. A text agent does not use it. The router selects the model by default."`
@@ -346,6 +346,11 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 	if s.store == nil {
 		return nil, errNoConfigs
 	}
+	if failure, refused, err := s.hipaaOffRefusal(ctx, customerID, body.Hipaa); err != nil {
+		return nil, err
+	} else if refused {
+		return nil, failure
+	}
 	// For the operator's Slack notices; a sync is not refused for them.
 	if err := s.saveOwner(ctx, ownerFrom(ctx)); err != nil {
 		s.logger.Warn("could not record the organization's and the app's names", "app", customerID, "error", err)
@@ -382,7 +387,17 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 			drifted = held.drifted()
 		}
 		if !drifted {
-			unchanged := SyncAgentResult{Unchanged: true, Config: toAgentConfig(existing), Changes: []SyncChange{}}
+			// The app's policy may have come to set hipaa since the agent was written.
+			if failure, refused, err := s.dataRulesRefusal(ctx, existing, &existing); err != nil {
+				return nil, err
+			} else if refused {
+				return nil, failure
+			}
+			shown, err := s.shownAgentConfig(ctx, existing)
+			if err != nil {
+				return nil, err
+			}
+			unchanged := SyncAgentResult{Unchanged: true, Config: shown, Changes: []SyncChange{}}
 			if body.KnowledgeFiles != nil {
 				unchanged.KnowledgeFilesToUpload = &[]string{}
 				unchanged.Warnings = held.unreadable
@@ -560,6 +575,9 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 	if knows || keepsUploads {
 		regional.KnowledgeNamespace = name
 	}
+	// The guardrail this sync writes, which config is given only once syncConflict has read the
+	// stored one.
+	regional.Guardrail = value(body.Guardrail)
 	if failure, refused, err := s.routingPolicyRefusal(ctx, config); err != nil {
 		return nil, err
 	} else if refused {
@@ -581,14 +599,18 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 			return nil, modelRefusal(named, problem)
 		}
 	}
-	// The guardrail this sync writes, which config is given only once syncConflict has read the
-	// stored one.
 	ruled := regional
-	ruled.Guardrail = value(body.Guardrail)
 	if failure, refused, err := s.dataRulesRefusal(ctx, ruled, prior); err != nil {
 		return nil, err
 	} else if refused {
 		return nil, failure
+	}
+	if body.KnowledgeUrls != nil && len(*body.KnowledgeUrls) > 0 && s.pages != nil && s.knowledge != nil {
+		urlOwner := routing.Owner{CustomerID: customerID, Attribution: routing.AttributionFrom(ctx), Region: config.Region}
+		urlOwner.HIPAA = urlOwner.HIPAA || ruled.HIPAA
+		if err := knowledgeRefusal(s.pages.Covered(ctx, urlOwner, name)); err != nil {
+			return nil, err
+		}
 	}
 
 	skills := derefSkills(body.Skills)
@@ -650,7 +672,7 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 		// A page is read later, by work naming no region, which writes where the base is kept.
 		if s.knowledge != nil {
 			if err := s.knowledgeFor(ctx, customerID, config.Region).Keep(ctx, namespace); err != nil {
-				return nil, err
+				return nil, knowledgeRefusal(err)
 			}
 		}
 		subscribed, err := s.pages.List(ctx, customerID, namespace)
@@ -827,8 +849,12 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 	slices.SortFunc(changes, func(a, b SyncChange) int {
 		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Name, b.Name))
 	})
+	shown, err := s.shownAgentConfig(ctx, config)
+	if err != nil {
+		return nil, err
+	}
 	return &syncAgentResponse{Body: SyncAgentResult{
-		Unchanged: false, Config: toAgentConfig(config), Warnings: warnings, Changes: changes,
+		Unchanged: false, Config: shown, Warnings: warnings, Changes: changes,
 		KnowledgeFilesToUpload: toUpload,
 	}}, nil
 }

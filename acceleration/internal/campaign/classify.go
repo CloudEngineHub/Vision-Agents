@@ -61,13 +61,14 @@ func (c *llmClassifier) Classify(ctx context.Context, campaign store.Campaign, c
 	if err != nil {
 		return "", err
 	}
-	session, err := c.llm.Start(ctx, llmrouter.Request{
-		CustomerID: campaign.CustomerID,
-		CallID:     callID,
-		Tags:       campaign.Tags,
-		Target:     classifyTarget,
-		DataPolicy: config.LanguagePolicy(),
-	})
+	return c.classifyWithConfig(ctx, config, campaign, callID, step, said)
+}
+
+func (c *llmClassifier) classifyWithConfig(ctx context.Context, config store.AgentConfig, campaign store.Campaign, callID string, step Step, said []chatlog.Spoken) (string, error) {
+	session, err := c.llm.Start(ctx,
+		llmrouter.ForConfig(config, classifyTarget).
+			WithCall(callID).
+			WithTags(campaign.Tags))
 	if err != nil {
 		return "", err
 	}

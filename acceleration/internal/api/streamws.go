@@ -521,18 +521,13 @@ func (s *Server) streamLLM(
 	if err := held.Validate(); err != nil {
 		return startRefused{err}
 	}
-	session, err := s.streams.LLM.Start(ctx, llmrouter.Request{
-		CustomerID:    request.CustomerID,
-		Caller:        request.Caller,
-		AgentID:       request.AgentID,
-		CallID:        request.CallID,
-		Tags:          request.Tags,
-		Region:        held.DataPolicy.Region,
-		Target:        held.Target,
-		Providers:     held.Providers,
-		LanguageHints: nil,
-		DataPolicy:    held.DataPolicy,
-	})
+	session, err := s.streams.LLM.Start(ctx,
+		llmrouter.Direct(request.CustomerID, held.DataPolicy, held.Target).
+			WithCaller(request.Caller).
+			WithAgent(request.AgentID).
+			WithCall(request.CallID).
+			WithTags(request.Tags).
+			WithProviders(held.Providers))
 	if err != nil {
 		return err
 	}

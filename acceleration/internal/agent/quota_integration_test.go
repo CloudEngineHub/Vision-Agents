@@ -67,7 +67,8 @@ func (s *AgentQuotaSuite) join(spent bool) error {
 	config, err := routing.DefaultConfig()
 	s.Require().NoError(err)
 	models := stsrouter.NewRegistry()
-	models.Register("openai", func(spec routing.Spec) (sts.STS, error) { return newStubSTS(spec.STS.Instructions), nil })
+	models.Register("openai", func(spec routing.Spec) (sts.STS, error) { return newStubSTS(spec.STS.Instructions), nil },
+		routing.OverrideBaseURL, routing.OverrideAPIKey)
 	conversing, err := stsrouter.New(stsrouter.Options{Config: config[routing.STS], Registry: models, Quota: limiter})
 	s.Require().NoError(err)
 	s.T().Cleanup(conversing.Close)

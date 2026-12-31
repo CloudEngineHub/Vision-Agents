@@ -72,7 +72,8 @@ func (s *FallbackAnswerSuite) TestATurnWhoseFallbackThePolicyDoesNotAllowSaysOnl
 	}})
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
-	session, err := router.Start(s.T().Context(), llmrouter.Request{CustomerID: "acme", Providers: []string{"openai/gpt-5.6-luna", "anthropic/claude-opus-5"}})
+	session, err := router.Start(s.T().Context(), llmrouter.Direct("acme", options.DataPolicy{}, "").
+		WithProviders([]string{"openai/gpt-5.6-luna", "anthropic/claude-opus-5"}))
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = session.Close() })
 

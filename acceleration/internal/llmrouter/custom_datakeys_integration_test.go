@@ -243,8 +243,8 @@ func (s *CustomModelDataKeysSuite) TestAKeyThatDoesNotOpenIsLoggedWhenTheNextEnt
 	s.T().Cleanup(router.Close)
 	logs := captureLogs(s.T())
 
-	session, err := router.Start(s.ctx, Request{CustomerID: s.app,
-		Providers: []string{routing.CustomProvider + "/" + model.Name, mock.ProviderName + "/mock"}})
+	session, err := router.Start(s.ctx, testRequest(s.app, "").
+		WithProviders([]string{routing.CustomProvider + "/" + model.Name, mock.ProviderName + "/mock"}))
 
 	s.Require().NoError(err, "the next entry serves")
 	defer session.Close() //nolint:errcheck // the test is done with it
@@ -348,7 +348,7 @@ func (s *CustomModelDataKeysSuite) TestAModelUnderTheAppsDataKeyGetsTheVendorsRe
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
 
-	session, err := router.Start(s.ctx, Request{CustomerID: s.app, Target: routing.CustomProvider + "/" + model.Name})
+	session, err := router.Start(s.ctx, testRequest(s.app, routing.CustomProvider+"/"+model.Name))
 	s.Require().NoError(err)
 	defer session.Close() //nolint:errcheck // the test is done with it
 	stream, err := session.Create(s.ctx, llm.ResponseParams{Input: []llm.Message{{Role: llm.User, Content: "hello"}}})

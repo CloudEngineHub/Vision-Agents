@@ -17,7 +17,6 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/live"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -90,38 +89,6 @@ type Options struct {
 // llm.Stream.Screen takes it.
 type Screen func(ctx context.Context, owner routing.Owner, input []llm.Message) <-chan error
 
-// Request is what a caller wants a model for.
-type Request struct {
-	// CustomerID owns the request. It is what every statistic is keyed by.
-	CustomerID string
-	// Caller is the end user the work is for, when the request came from a device rather
-	// than from the customer's own backend. It is what daily limits are counted against,
-	// and it is empty for work nothing is counted against.
-	Caller routing.Caller
-	// AgentID is the agent the work is for. Empty outside a conversation.
-	AgentID string
-	// CallID is the call the work happens in. Empty outside a conversation.
-	CallID string
-	// Region is where the work is done: the agent's, from its config. Empty is
-	// pricing.DefaultRegion.
-	Region string
-	// Tags are the customer's own cost labels, recorded on every row this session writes.
-	Tags routing.Tags
-	// Target is a "provider/model" name or a capability shortcut.
-	Target string
-	// Providers is a priority list of where to try, in the order given, and it wins over
-	// Target when it holds anything. A response that fails falls back down it in order.
-	Providers []string
-	// LanguageHints narrow the candidates to models that cover them.
-	LanguageHints []string
-	// InputModalities restrict candidates to models that accept those extra input kinds.
-	InputModalities []string
-	// DataPolicy is what the caller requires of what happens to what the model is sent. A
-	// model whose declared handling does not meet it never serves, nor does a failover or a
-	// hedge on one.
-	DataPolicy options.DataPolicy
-}
-
 // Router selects an LLM provider and opens sessions.
 type Router struct {
 	*routing.Router[Provider]
@@ -167,20 +134,29 @@ func New(options Options) (*Router, error) {
 // Start selects a provider and opens a session, falling back to the next candidate when one
 // fails to build. One session answers many turns.
 func (r *Router) Start(ctx context.Context, request Request) (*Session, error) {
+	if !request.built {
+		return nil, stack.Wrap(errors.New("llmrouter: request must be built with ForConfig, ForAgent, ForOwner or Direct"))
+	}
+	attribution := routing.AttributionFrom(ctx)
+	// Secondary work on this session (such as prompt-injection screening) reads owner.Attribution,
+	// so a request-level BAA requirement must be carried on attribution too.
+	if request.dataPolicy.NeedsBAA() {
+		attribution.HIPAA = true
+	}
 	core := routing.Request{
-		CustomerID:      request.CustomerID,
-		Attribution:     routing.AttributionFrom(ctx),
+		CustomerID:      request.customerID,
+		Attribution:     attribution,
 		Spent:           routing.SpentFrom(ctx),
-		Caller:          request.Caller,
-		AgentID:         request.AgentID,
-		CallID:          request.CallID,
-		Region:          request.Region,
-		Tags:            request.Tags,
-		Target:          request.Target,
-		Providers:       request.Providers,
-		LanguageHints:   request.LanguageHints,
-		InputModalities: request.InputModalities,
-		DataPolicy:      request.DataPolicy,
+		Caller:          request.caller,
+		AgentID:         request.agentID,
+		CallID:          request.callID,
+		Region:          request.region,
+		Tags:            request.tags,
+		Target:          request.target,
+		Providers:       request.providers,
+		LanguageHints:   request.languageHints,
+		InputModalities: request.inputModalities,
+		DataPolicy:      request.dataPolicy,
 	}
 	provider, config, err := r.Select(ctx, core)
 	if err != nil {

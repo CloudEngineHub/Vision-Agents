@@ -70,7 +70,7 @@ func (s *LLMRouterSuite) TestAnEUInstanceIsServedAtItsEndpointWithItsOwnKey() {
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
 
-	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Region: pricing.RegionEU, Target: "anthropic/claude-haiku-5-5"})
+	session, err := router.Start(s.ctx, ForAgent("acme", pricing.RegionEU, options.DataPolicy{}, "anthropic/claude-haiku-5-5"))
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { session.Close() })
 	stream, err := session.Create(s.ctx, llm.ResponseParams{Input: []llm.Message{{Role: llm.User, Content: "hello"}}})

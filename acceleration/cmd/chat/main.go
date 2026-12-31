@@ -22,6 +22,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/live"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
+	routeroptions "github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -100,12 +101,10 @@ func run(options options, logger *slog.Logger) error {
 	}
 	defer cleanup()
 
-	session, err := router.Start(routing.WithAttribution(ctx, routing.Attribution{APIKey: routing.CLIOrigin("chat")}), llmrouter.Request{
-		CustomerID:    options.customerID,
-		Tags:          options.tags,
-		Target:        options.target,
-		LanguageHints: options.languages(),
-	})
+	session, err := router.Start(routing.WithAttribution(ctx, routing.Attribution{APIKey: routing.CLIOrigin("chat")}),
+		llmrouter.Direct(options.customerID, routeroptions.DataPolicy{}, options.target).
+			WithTags(options.tags).
+			WithLanguageHints(options.languages()))
 	if err != nil {
 		return err
 	}

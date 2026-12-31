@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/guardrail"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/metered"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
@@ -49,6 +50,12 @@ func (s *Server) regionComplaint(ctx context.Context, config store.AgentConfig, 
 	if err != nil {
 		return APIError{}, false, err
 	}
+	hipaa := config.HIPAA
+	if !hipaa {
+		if hipaa, err = s.appRequiresBAA(ctx, config.CustomerID); err != nil {
+			return APIError{}, false, err
+		}
+	}
 	var unmet []string
 	// billed is the work in the region the agent's save asks about, each named by its setting,
 	// which must have a price: work with none is recorded at nothing and reserves nothing.
@@ -81,6 +88,25 @@ func (s *Server) regionComplaint(ctx context.Context, config store.AgentConfig, 
 		}
 		models = append(models, setting{fmt.Sprintf("agents[%d].llm", i), routing.LLM, child.LLM, stood})
 	}
+	if guardrail.Screens(config.Guardrail) {
+		if screening, err := guardrail.Parse(config.Guardrail); err == nil {
+			var target string
+			var modality routing.Modality
+			switch screening.Kind {
+			case guardrail.KindDecisionModel:
+				modality, target = routing.DecisionModel, s.guardrailClassifierTarget(screening)
+			case guardrail.KindLLM:
+				modality, target = routing.LLM, cmp.Or(screening.Target, llmDefaultTarget)
+			}
+			var stood string
+			if config.Guardrail == was.Guardrail {
+				stood = target
+			}
+			if target != "" {
+				models = append(models, setting{"guardrail", modality, target, stood})
+			}
+		}
+	}
 	for _, model := range models {
 		if model.target == "" || (!moved && model.target == model.stood) {
 			continue
@@ -90,9 +116,9 @@ func (s *Server) regionComplaint(ctx context.Context, config store.AgentConfig, 
 			continue
 		}
 		served, err := router.InRegion(ctx, model.target, region, nil)
-		if err == nil && !served && config.HIPAA {
+		if err == nil && !served && hipaa {
 			// A shortcut can have a model in the region that only an agent with hipaa reaches.
-			served, err = router.Meets(ctx, config.CustomerID, model.target, region, options.DataPolicy{HIPAA: &config.HIPAA})
+			served, err = router.Meets(ctx, config.CustomerID, model.target, region, options.DataPolicy{HIPAA: &hipaa})
 		}
 		switch {
 		case err != nil && model.modality != routing.Image:

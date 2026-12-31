@@ -241,9 +241,7 @@ func (s *KnowledgeSimulationSuite) runParaphrasedSimulation(embedder knowledge.E
 	s.T().Cleanup(func() { _ = over.Close() })
 	over.(*written).within = 5 * time.Second
 
-	persona, err := newCaller(s.ctx, simLLM, llmrouter.Request{
-		CustomerID: "acme", Target: "scripted/scripted-model",
-	}, "Ask how long until your money comes back and what happens if the zipper breaks after a year.")
+	persona, err := newCaller(s.ctx, simLLM, llmrouter.ForConfig(store.AgentConfig{CustomerID: "acme"}, "scripted/scripted-model"), "Ask how long until your money comes back and what happens if the zipper breaks after a year.")
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = persona.Close() })
 
@@ -251,9 +249,7 @@ func (s *KnowledgeSimulationSuite) runParaphrasedSimulation(embedder knowledge.E
 	s.Require().NoError(err)
 	s.Equal(store.EndedComplete, why)
 
-	ruled, err := rule(s.ctx, simLLM, llmrouter.Request{
-		CustomerID: "acme", Target: "scripted/scripted-model",
-	}, "judge-paraphrase", "The agent answers both the refund timeline (5 to 7 business days) and the two-year warranty.", over.Session().Tools(), transcript)
+	ruled, err := rule(s.ctx, simLLM, llmrouter.ForConfig(store.AgentConfig{CustomerID: "acme"}, "scripted/scripted-model"), "judge-paraphrase", "The agent answers both the refund timeline (5 to 7 business days) and the two-year warranty.", over.Session().Tools(), transcript)
 	s.Require().NoError(err)
 	return ruled, transcript
 }
@@ -360,9 +356,7 @@ func (s *KnowledgeSimulationSuite) TestUnrelatedQuestionReturnsNoPassagesAndAgen
 	s.T().Cleanup(func() { _ = over.Close() })
 	over.(*written).within = 5 * time.Second
 
-	persona, err := newCaller(s.ctx, simLLM, llmrouter.Request{
-		CustomerID: "acme", Target: "scripted/scripted-model",
-	}, "Ask about the weather in Tokyo.")
+	persona, err := newCaller(s.ctx, simLLM, llmrouter.ForConfig(store.AgentConfig{CustomerID: "acme"}, "scripted/scripted-model"), "Ask about the weather in Tokyo.")
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = persona.Close() })
 

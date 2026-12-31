@@ -231,7 +231,7 @@ func (s *AgentSuite) joinNativeOver(
 	for _, provider := range []string{"openai", "gemini", "xai", "qwen"} {
 		speech.Register(provider, func(spec routing.Spec) (sts.STS, error) {
 			return adapter("ws"+strings.TrimPrefix(server.URL, "http"), spec)
-		})
+		}, routing.OverrideBaseURL, routing.OverrideAPIKey)
 	}
 	router, err := stsrouter.New(stsrouter.Options{Config: config[routing.STS], Registry: speech})
 	s.Require().NoError(err)
@@ -1033,7 +1033,7 @@ func (s *AgentSuite) newLiveRetryFixture(mode liveRetryMode, tools harness.Tools
 			return failedAudioWriteSTS{STS: session}, nil
 		}
 		return session, nil
-	})
+	}, routing.OverrideBaseURL, routing.OverrideAPIKey)
 	var ending Ender
 	if s.ender != nil {
 		ending = s.ender
@@ -2489,7 +2489,8 @@ func (s *AgentSuite) startNativeWithStubSTS(edge Edge) (*Agent, *stubSTS, *colle
 	s.Require().NoError(err)
 	model := newStubSTS("")
 	registry := stsrouter.NewRegistry()
-	registry.Register("openai", func(routing.Spec) (sts.STS, error) { return model, nil })
+	registry.Register("openai", func(routing.Spec) (sts.STS, error) { return model, nil },
+		routing.OverrideBaseURL, routing.OverrideAPIKey)
 	router, err := stsrouter.New(stsrouter.Options{Config: cfg[routing.STS], Registry: registry})
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)

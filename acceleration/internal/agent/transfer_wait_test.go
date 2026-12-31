@@ -1000,7 +1000,7 @@ func (s *takingBackSTS) registry() *stsrouter.Registry {
 			return nil, errors.New("connection refused")
 		}
 		return cmp.Or(s.next, s), nil
-	})
+	}, routing.OverrideBaseURL, routing.OverrideAPIKey)
 	return registry
 }
 

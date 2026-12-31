@@ -3919,6 +3919,42 @@ sts:
         trains_on_data: "no"
         retention: unspecified
 
+    # Alibaba's Qwen-Audio-4-Live (2026-12-30), the full-duplex successor to the Qwen-Audio
+    # 3.1 realtime models above and the first on the /api-ws/v1/live socket. It listens and
+    # speaks at once, decides for itself when to answer from the caller's tone and pauses,
+    # takes typed turns, and calls frontend functions itself, with no backend model billed.
+    # Alibaba's own full-duplex benchmark puts it ahead of GPT-Live-1.2 and SeedDuplex on
+    # five of six metrics. Session time is the bill: $0.00065 a second active ($2.34 an
+    # hour), standby at half that, with no standby requested here
+    # (docs.qwencloud.com, alibabacloud.com Qwen-Audio-4-Live pages, read 2026-12-31). The
+    # socket is on the QwenCloud host the Qwen text models use, so QWEN_BASE_URL moves this
+    # one's region too. Alibaba say they never train on Model Studio data and publish no
+    # retention window. The 138 languages Alibaba published are the TTS model's; these are
+    # the ones the Qwen-Audio 3.1 models above are declared for.
+    - provider: qwen
+      model: qwen-audio-4-live
+      description: "Alibaba's Qwen-Audio-4-Live: full-duplex voice that listens while it speaks, takes typed turns and calls frontend tools. Billed by session time."
+      languages: [de, en, es, fr, id, it, ja, ko, pt, ru, zh]
+      voices:
+        - { id: zhixia, name: Zhixia, description: "Friendly, candid, natural", default: true }
+        - { id: yunshu, name: Yunshu, description: "Calm, clear and rational" }
+        - { id: xiaoman, name: Xiaoman, description: "Bright, enthusiastic, open" }
+        - { id: wanfeng, name: Wanfeng, description: "Gentle, considerate, patient" }
+        - { id: qingyou, name: Qingyou, description: "Fresh, straightforward, logical" }
+        - { id: poxiao, name: Poxiao, description: "Positive, decisive, crisp" }
+        - { id: maiya, name: Maiya, description: "Curious, playful, witty" }
+        - { id: wulong, name: Wulong, description: "Sophisticated, humorous, relaxed" }
+        - { id: xuesong, name: Xuesong, description: "Calm, confident, warm" }
+        - { id: tinglan, name: Tinglan, description: "Empathetic, attentive listener" }
+        - { id: xiyu, name: Xiyu, description: "Insightful, natural" }
+        - { id: nanchuan, name: Nanchuan, description: "Relatable, expressive, clear" }
+      realtime: true
+      tier: high-quality
+      supports: [full_duplex, tools, text, input_transcript, output_transcript]
+      data_policy:
+        trains_on_data: "no"
+        retention: unspecified
+
     # Fish Audio's Realtime1-Mini (2026-12-14), on a socket that speaks OpenAI's Realtime
     # events. Fifth on the Artificial Analysis speech-to-speech index at 85, with 1.45s to
     # first audio there. It ends a turn by the words alone, ignores a silence timer's

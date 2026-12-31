@@ -8,6 +8,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/muse"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/openailive"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/openairealtime"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/qwenlive"
 )
 
 // NewRegistry returns an empty registry.
@@ -47,7 +48,29 @@ func DefaultRegistry() *Registry {
 		})
 	}, routing.OverrideAPIKey, routing.OverrideBaseURL)
 	registry.Register(openairealtime.XAI.Provider, realtime(openairealtime.XAI))
-	registry.Register(openairealtime.Qwen.Provider, realtime(openairealtime.Qwen))
+	// Alibaba serves two speech-to-speech dialects on the same key: the Realtime models on
+	// dashscope, and Qwen-Audio-Live on its own socket and events, which the model says.
+	// Qwen-Audio-Live takes no tools through a backend and no tuning of a turn detector, so
+	// only the model and the voice go to it from here.
+	qwenRealtime := realtime(openairealtime.Qwen)
+	registry.Register(openairealtime.Qwen.Provider, func(spec routing.Spec) (sts.STS, error) {
+		if !qwenlive.Serves(spec.Model) {
+			return qwenRealtime(spec)
+		}
+		// Qwen-Audio-Live takes no settings of its own, so the block is decoded into an
+		// empty struct: a request that sends one has its fields refused, as every other
+		// provider's, rather than accepted and dropped.
+		if err := spec.Settings(&struct{}{}); err != nil {
+			return nil, err
+		}
+		return qwenlive.New(qwenlive.Options{
+			Model:        spec.Model,
+			Voice:        spec.Voice,
+			Instructions: spec.STS.Instructions,
+			Tools:        spec.Tools,
+			Logger:       spec.Logger,
+		})
+	})
 	registry.Register(openairealtime.Fish.Provider, realtime(openairealtime.Fish))
 
 	registry.Register(gemini.ProviderName, func(spec routing.Spec) (sts.STS, error) {
@@ -152,6 +175,9 @@ func capabilitiesFor(provider, model string) (sts.Capabilities, bool) {
 	case openairealtime.XAI.Provider:
 		return openairealtime.CapabilitiesFor(openairealtime.XAI, model), true
 	case openairealtime.Qwen.Provider:
+		if qwenlive.Serves(model) {
+			return qwenlive.CapabilitiesFor(model), true
+		}
 		return openairealtime.CapabilitiesFor(openairealtime.Qwen, model), true
 	case openairealtime.Fish.Provider:
 		return openairealtime.CapabilitiesFor(openairealtime.Fish, model), true

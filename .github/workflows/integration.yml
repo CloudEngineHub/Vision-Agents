@@ -8,8 +8,8 @@ name: Integration (router)
 # internal/searchrouter and internal/simulation are Postgres suites left out of the matrix too
 # (simulation also needs an OpenAI key). imagerouter and dlc are left out of the matrix: AI-2040.
 # mem0 is the exception: whose memories a session reads is decided by mem0's own filters, so
-# the jobs marked `mem0` run its live suites with the MEM0_API_KEY secret on a push, and skip them
-# on a pull request, which is given no secrets.
+# the jobs marked `mem0` run its live suites on a push, with MEM0_API_KEY read from the `agents`
+# vault in Google Secret Manager, and skip them on a pull request, which is given no secrets.
 on:
   push:
     branches: [ "main" ]
@@ -43,8 +43,11 @@ jobs:
     if: github.event.pull_request.draft != true
     name: integration (${{ matrix.group }})
     runs-on: ubuntu-latest
-    # MEM0_API_KEY lives in this environment, which a pull request's code never enters.
-    environment: ${{ github.event_name == 'push' && matrix.mem0 && 'integration' || '' }}
+    # The vault gives MEM0_API_KEY only to jobs in this environment, and only main can enter it.
+    environment: ${{ github.event_name == 'push' && matrix.mem0 && 'agents-ci' || '' }}
+    permissions:
+      contents: read
+      id-token: write # the sign-in to Google; on its own it reads nothing from the vault
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -150,6 +153,32 @@ jobs:
         if: matrix.ffmpeg
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
 
+      - name: Sign in to Google
+        id: vault
+        if: github.event_name == 'push' && matrix.mem0
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/274750220422/locations/global/workloadIdentityPools/github/providers/github-actions
+          create_credentials_file: false
+          export_environment_variables: false
+
+      # A key that can't be read fails the job here: without one the mem0 suites skip themselves,
+      # and the job would pass having tested nothing.
+      - name: Read MEM0_API_KEY from the vault
+        id: mem0
+        if: github.event_name == 'push' && matrix.mem0
+        run: |
+          key="$(curl -fsS --retry 4 --retry-connrefused --max-time 30 \
+            -H @<(printf 'Authorization: Bearer %s\n' "$VAULT_TOKEN") \
+            https://secretmanager.googleapis.com/v1/projects/stream-secrets-github/secrets/agents__MEM0_API_KEY/versions/latest:access \
+            | jq -er '.payload.data' | base64 -d)"
+          test -n "$key"
+          echo "::add-mask::$key"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+        shell: bash
+        env:
+          VAULT_TOKEN: ${{ steps.vault.outputs.auth_token }}
+
       # Pre-compile test binaries across all cores first, then run packages in parallel (-p 4)
       # alongside parallel tests within each package (-parallel 12).
       # ROUTER_TEST_*_PORT redirects embedded testing.yaml at runtime without editing it,
@@ -164,6 +193,6 @@ jobs:
           ROUTER_TEST_REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
           PACKAGES: ${{ matrix.packages }}
           SKIP: ${{ matrix.skip }}
-          MEM0_API_KEY: ${{ github.event_name == 'push' && matrix.mem0 && secrets.MEM0_API_KEY || '' }}
-          RUN_MEM0_SUITE: ${{ github.event_name == 'push' && matrix.mem0 && secrets.MEM0_API_KEY != '' && '1' || '' }}
+          MEM0_API_KEY: ${{ steps.mem0.outputs.key }}
+          RUN_MEM0_SUITE: ${{ steps.mem0.outputs.key != '' && '1' || '' }}
         working-directory: acceleration

@@ -2594,7 +2594,7 @@ func buildSessions(
 		logger.Warn("not serving sessions, which need an llm router configured")
 		return nil, nil
 	}
-	edges, err := edgeFor(stream, settings.Phone)
+	edges, err := edgeFor(stream, settings.Phone, settings.Agent.Transport)
 	if err != nil {
 		return nil, err
 	}

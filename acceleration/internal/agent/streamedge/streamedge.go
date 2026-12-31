@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GetStream/PiccoloRTC/go/piccolo"
 	rtc "github.com/GetStream/getstream-go-webrtc"
 	audiortc "github.com/GetStream/getstream-go-webrtc/audio/rtc"
 	"github.com/GetStream/getstream-go-webrtc/coordinator"
@@ -89,9 +90,12 @@ type Options struct {
 	// Keypad has the edge listen for the keys pressed in the call. With the keypad off, the edge hears
 	// no key.
 	Keypad bool
+	// Transport selects WebRTC, Piccolo, or auto (Piccolo with WebRTC fallback). Empty defaults to WebRTC.
+	Transport Transport
 
 	// clientOptions are the SDK's, for a test to point the client at a coordinator of its own.
-	clientOptions []rtc.Option
+	clientOptions    []rtc.Option
+	piccoloConnector piccolo.Connector
 }
 
 // EchoCancellation is whose audio has the agent's voice taken out of it, and how.
@@ -129,6 +133,7 @@ type Edge struct {
 
 	client *rtc.Client
 	call   *rtc.Call
+	pcall  *piccolo.Call
 	// ctx is the context of the call that Join got. The goroutines that decode the audio
 	// of a participant start under it.
 	ctx context.Context
@@ -136,7 +141,14 @@ type Edge struct {
 	mu sync.Mutex
 	// listening holds what stops the decoding of each subscribed track, so a track that
 	// goes away stops being decoded.
-	listening map[string]chan struct{}
+	listening           map[string]chan struct{}
+	piccoloRosterMu     sync.Mutex
+	piccoloReady        bool
+	piccoloSFU          agent.SFU
+	piccoloPumpDone     chan struct{}
+	piccoloTracks       map[piccoloTrackKey]*piccoloTrack
+	piccoloParticipants map[string]piccoloParticipant
+	piccoloByPID        map[uint32]stt.Participant
 	// present are the sessions reported as in the call, with the name they were reported
 	// under, so one announced both by joining and by publishing arrives once.
 	present     map[string]string
@@ -171,6 +183,12 @@ func New(options Options) (*Edge, error) {
 	}
 	if options.APISecret == "" && options.UserToken == "" {
 		return nil, stack.Wrap(errors.New("streamedge: a secret or a user token is required"))
+	}
+	if err := ValidateTransport(options.Transport); err != nil {
+		return nil, err
+	}
+	if options.Transport == "" {
+		options.Transport = TransportWebRTC
 	}
 	if options.Logger == nil {
 		options.Logger = slog.Default()
@@ -214,8 +232,24 @@ var publisherPeer = pc.PeerConfig{Config: webrtc.Configuration{ICEServers: []web
 // The SFU auto-subscribes every participant to audio tracks on both the fast and legacy
 // join flows, so no separate subscription RPC is needed.
 func (e *Edge) Join(ctx context.Context) error {
-	started := time.Now()
 	e.ctx = ctx
+	switch e.options.Transport {
+	case TransportPiccolo:
+		return e.joinPiccolo(ctx)
+	case TransportAuto:
+		err := e.joinPiccolo(ctx)
+		if err == nil || errors.Is(err, agent.ErrNoVideo) || errors.Is(err, errEdgeLeft) || ctx.Err() != nil {
+			return err
+		}
+		e.logger.Warn("piccolo join failed, falling back to webrtc", "error", err)
+		return e.joinWebRTC(ctx)
+	default:
+		return e.joinWebRTC(ctx)
+	}
+}
+
+func (e *Edge) joinWebRTC(ctx context.Context) error {
+	started := time.Now()
 	// The voice track is built before the join, so the SDK's fast join publishes it in
 	// the same round trip that joins (FastJoin carries the publisher offer).
 	info, voice, err := e.voice()
@@ -291,12 +325,16 @@ func (e *Edge) joinCall(ctx context.Context, call *rtc.Call, info *sfu_models.Tr
 			e.listen(remote)
 		})), rtc.WithPublisherPeerConfiguration(publisherPeer))
 	if err != nil {
-		if videoOff(err) {
-			err = noVideo{err}
-		}
-		return nil, stack.Wrap(fmt.Errorf("streamedge: join %s:%s: %w", e.options.CallType, e.options.CallID, err))
+		return nil, e.joinErr(err)
 	}
 	return joined, nil
+}
+
+func (e *Edge) joinErr(err error) error {
+	if videoOff(err) {
+		err = noVideo{err}
+	}
+	return stack.Wrap(fmt.Errorf("streamedge: join %s:%s: %w", e.options.CallType, e.options.CallID, err))
 }
 
 // codeNotAllowed is the code Stream refuses a video request with when the customer's account
@@ -330,10 +368,12 @@ func (n noVideo) Unwrap() error { return n.error }
 
 // SFU is the SFU the call is on now, satisfying agent.SFUReporter. It is zero before the join.
 func (e *Edge) SFU() agent.SFU {
-	if e.call == nil {
-		return agent.SFU{}
+	if e.call != nil {
+		return sfuOf(e.call.GetState())
 	}
-	return sfuOf(e.call.GetState())
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.piccoloSFU
 }
 
 // Audio carries what the participants said, as 16 kHz mono PCM.
@@ -396,20 +436,31 @@ func (e *Edge) leave() error {
 	close(e.leftDone)
 	e.mu.Lock()
 	e.left = true
+	e.piccoloReady = false
 	unregisters := e.unregisters
 	e.unregisters = nil
+	pumpDone := e.piccoloPumpDone
+	e.piccoloPumpDone = nil
+	pcall := e.pcall
+	tracks := e.stopPiccoloTracksLocked()
 	for _, stop := range e.listening {
 		close(stop)
 	}
 	e.listening = map[string]chan struct{}{}
 	e.mu.Unlock()
 
+	for _, tr := range tracks {
+		tr.src.close()
+	}
 	for _, unregister := range unregisters {
 		unregister()
 	}
 	e.inbound.Close()
 	e.attending.Close()
 	e.keys.Close()
+	if pumpDone != nil {
+		<-pumpDone
+	}
 
 	// Read before the call is left, while the outgoing connection still holds its ICE totals.
 	var publisher *webrtc.PeerConnection
@@ -421,6 +472,13 @@ func (e *Edge) leave() error {
 	var failures []error
 	if err := e.speaker.Close(); err != nil {
 		failures = append(failures, err)
+	}
+	if pcall != nil {
+		leaveCtx, cancel := context.WithTimeout(context.WithoutCancel(e.ctx), piccoloLeaveTimeout)
+		if err := pcall.Leave(leaveCtx); err != nil {
+			failures = append(failures, fmt.Errorf("streamedge: leave: %w", err))
+		}
+		cancel()
 	}
 	if e.call != nil {
 		if err := e.call.Leave("the agent finished"); err != nil {

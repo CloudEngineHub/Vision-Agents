@@ -655,6 +655,8 @@ type Agent struct {
 	// floor control's model alone, not a mode: which transcriber writes the words does not
 	// change, and agent.chorus_asr_mode, which once did both, is not back.
 	FloorControlDefault string `koanf:"floor_control_default"`
+	// Transport selects how the router joins Stream calls: empty or webrtc, piccolo, or auto.
+	Transport string `koanf:"transport"`
 }
 
 // Connectors is whether agents may reach the customer's accounts elsewhere.
@@ -891,6 +893,7 @@ var variables = map[string]string{
 
 	"agent.chorus_asr_overlap_timeout":  "ROUTER_CHORUS_ASR_OVERLAP_TIMEOUT",
 	"agent.floor_control_default":       "ROUTER_FLOOR_CONTROL_DEFAULT",
+	"agent.transport":                   "ROUTER_AGENT_TRANSPORT",
 	"connectors.proxy_calls_per_minute": "ROUTER_CONNECTORS_PROXY_CALLS_PER_MINUTE",
 	"runs.concurrent_per_app":           "ROUTER_RUNS_CONCURRENT_PER_APP",
 
@@ -1337,6 +1340,12 @@ func (c Config) validate() error {
 	default:
 		return fmt.Errorf("config: agent.floor_control_default (ROUTER_FLOOR_CONTROL_DEFAULT) is %s, or %s or empty for the flow controller, got %q",
 			floorControlChorusASR, floorControlFlowController, c.Agent.FloorControlDefault)
+	}
+	switch c.Agent.Transport {
+	case "", "webrtc", "piccolo", "auto":
+	default:
+		return fmt.Errorf("config: agent.transport (ROUTER_AGENT_TRANSPORT) is webrtc, piccolo or auto, got %q",
+			c.Agent.Transport)
 	}
 	switch c.Stream.Tenancy {
 	case "", TenancyDeployment:
@@ -1944,6 +1953,7 @@ func (c Config) export() error {
 		"agent.chat_timings":            fmt.Sprint(c.Agent.ChatTimings),
 		"agent.reply_hedge":             c.Agent.ReplyHedge.String(),
 		"agent.flow_hedge":              c.Agent.FlowHedge.String(),
+		"agent.transport":               c.Agent.Transport,
 		"connectors.enabled":            fmt.Sprint(c.Connectors.Enabled),
 		"episodes.idle_after":           c.Episodes.IdleAfter.String(),
 		"phone.agent_join_timeout":      c.Phone.AgentJoinTimeout.String(),

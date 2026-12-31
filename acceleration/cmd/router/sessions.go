@@ -28,7 +28,10 @@ const agentTokenValidity = 12 * time.Hour
 // answer, so a customer's call is never joined in whichever app the deployment names. With
 // phone.echo_cancellation on, a phone caller's audio has the agent's voice taken out of it;
 // a config the canceller refuses is refused here, at start, rather than on every call.
-func edgeFor(clients *streamapp.Clients, phoneSettings config.Phone) (session.EdgeFactory, error) {
+func edgeFor(clients *streamapp.Clients, phoneSettings config.Phone, transport string) (session.EdgeFactory, error) {
+	if err := streamedge.ValidateTransport(streamedge.Transport(transport)); err != nil {
+		return nil, err
+	}
 	var echo *streamedge.EchoCancellation
 	if phoneSettings.EchoCancellation {
 		cancelling := echocancel.Config{MaxDelay: phoneSettings.EchoMaxDelay}
@@ -72,6 +75,7 @@ func edgeFor(clients *streamapp.Clients, phoneSettings config.Phone) (session.Ed
 
 			EchoCancellation: echo,
 			Keypad:           spec.Calls.KeypadOn(),
+			Transport:        streamedge.Transport(transport),
 		})
 	}, nil
 }

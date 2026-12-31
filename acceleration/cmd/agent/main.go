@@ -108,6 +108,8 @@ func main() {
 		"how long a flow decision, or the flow controller's answer to whether a person refuses a warm transfer, may say nothing before it is asked of another candidate as well, 0 asks once")
 	flag.StringVar(&options.floorControl, "floor-control", "",
 		"the model that controls the agent's floor: stream/chorus-asr, which needs ROUTER_CHORUS_ASR_URL, or empty for the default flow controller")
+	flag.StringVar(&options.transport, "transport", string(streamedge.TransportWebRTC),
+		"how the agent joins the Stream call: webrtc, piccolo, or auto")
 	verbose := flag.Bool("verbose", false, "log lifecycle events")
 	flag.Parse()
 
@@ -151,6 +153,7 @@ type options struct {
 	replyHedge     time.Duration
 	flowHedge      time.Duration
 	floorControl   string
+	transport      string
 
 	number       string
 	vendor       string
@@ -255,6 +258,7 @@ func run(options options, logger *slog.Logger) error {
 		APISecret: streamSecret,
 		UserToken: os.Getenv("STREAM_USER_TOKEN"),
 		Logger:    logger,
+		Transport: streamedge.Transport(options.transport),
 	})
 	if err != nil {
 		return err

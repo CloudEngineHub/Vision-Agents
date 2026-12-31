@@ -1495,6 +1495,29 @@ func (s *ConfigSuite) TestTheFloorControlDefaultIsChorusASROrTheFlowController()
 	s.Contains(chorusASRModeRetired, "ROUTER_FLOOR_CONTROL_DEFAULT")
 }
 
+func (s *ConfigSuite) TestTheAgentTransportIsWebRTCPiccoloOrAuto() {
+	settings, _, err := Load("")
+	s.Require().NoError(err)
+	s.Empty(settings.Agent.Transport)
+
+	file := filepath.Join(s.T().TempDir(), "router.yaml")
+	s.Require().NoError(os.WriteFile(file, []byte("agent:\n  transport: piccolo\n"), 0o600))
+	settings, _, err = Load(file)
+	s.Require().NoError(err)
+	s.Equal("piccolo", settings.Agent.Transport)
+
+	for _, named := range []string{"webrtc", "piccolo", "auto", ""} {
+		s.T().Setenv("ROUTER_AGENT_TRANSPORT", named)
+		settings, _, err = Load("")
+		s.Require().NoError(err, named)
+		s.Equal(named, settings.Agent.Transport)
+	}
+	s.T().Setenv("ROUTER_AGENT_TRANSPORT", "carrier-pigeon")
+	_, _, err = Load("")
+	s.Require().Error(err)
+	s.ErrorContains(err, "agent.transport (ROUTER_AGENT_TRANSPORT)")
+}
+
 func (s *ConfigSuite) TestTheLogLevelIsOneOrOnePerLogger() {
 	for _, level := range []string{"warn", `{"*": "warn", "turn": "info"}`} {
 		s.T().Setenv("ROUTER_LOG_LEVEL", level)
